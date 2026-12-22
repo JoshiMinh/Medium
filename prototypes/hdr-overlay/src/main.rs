@@ -12,12 +12,13 @@
 //   add --vulkan            use Vulkan instead of DX12
 
 use std::cell::Cell;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use slint::platform::femtovg_renderer::FemtoVGWGPURenderer;
-use slint::platform::{Platform, PlatformError, PointerEventButton, Renderer, WindowAdapter};
+use hdr_overlay::{Adapter, Overlay, create_overlay};
+use slint::ComponentHandle;
+use slint::platform::PointerEventButton;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -29,92 +30,6 @@ const BAR_NITS: [f32; 5] = [80.0, 203.0, 400.0, 600.0, 1000.0];
 const UI_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const WARMUP: usize = 60;
 const PHASE_FRAMES: usize = 500;
-
-slint::slint! {
-    #[edition = "1.19"]
-    export component Overlay inherits Window {
-        in property <float> progress: 0.3;
-        in property <string> status: "";
-        in-out property <bool> playing: true;
-        in property <bool> show-text: true;
-        background: transparent;
-
-        // Markers read back by --test.
-        Rectangle { x: 10px; y: 10px; width: 30px; height: 30px; background: white; }
-        Rectangle {
-            x: parent.width * 0.9 - 20px; y: 10px; width: 40px; height: 40px;
-            background: #00000080;
-        }
-
-        Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: parent.height - self.height - 24px;
-            width: min(parent.width - 48px, 720px);
-            height: 84px;
-            border-radius: 16px;
-            background: #14161ccc;
-            border-width: 1px;
-            border-color: #ffffff22;
-
-            touch := TouchArea { clicked => { root.playing = !root.playing; } }
-
-            if root.show-text: Text {
-                x: 20px; y: 14px;
-                text: root.playing ? "Playing" : "Paused";
-                color: white; font-size: 16px; font-weight: 600;
-            }
-            if root.show-text: Text {
-                x: parent.width - self.width - 20px; y: 16px;
-                text: root.status;
-                color: #ffffffb0; font-size: 13px;
-            }
-            Rectangle {
-                x: 20px; y: 54px; width: parent.width - 40px; height: 6px;
-                border-radius: 3px; background: #ffffff30;
-                Rectangle {
-                    x: 0; width: parent.width * root.progress; height: 100%;
-                    border-radius: 3px; background: touch.has-hover ? #8ab4ff : #5b8cff;
-                }
-            }
-        }
-    }
-}
-
-struct Adapter {
-    window: slint::Window,
-    renderer: FemtoVGWGPURenderer,
-    size: Cell<slint::PhysicalSize>,
-    dirty: Cell<bool>,
-}
-
-impl WindowAdapter for Adapter {
-    fn window(&self) -> &slint::Window {
-        &self.window
-    }
-    fn size(&self) -> slint::PhysicalSize {
-        self.size.get()
-    }
-    fn renderer(&self) -> &dyn Renderer {
-        &self.renderer
-    }
-    fn request_redraw(&self) {
-        self.dirty.set(true);
-    }
-}
-
-struct SlintPlatform {
-    adapter: Rc<Adapter>,
-    start: Instant,
-}
-
-impl Platform for SlintPlatform {
-    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
-        Ok(self.adapter.clone())
-    }
-    fn duration_since_start(&self) -> Duration {
-        self.start.elapsed()
-    }
-}
 
 const SHADER: &str = r#"
 struct Params { size: vec2f, time: f32, ui_white: f32, hdr: f32, pad: vec3f }
@@ -595,35 +510,16 @@ impl ApplicationHandler for App {
         if self.state.is_some() {
             return;
         }
-        let attrs = Window::default_attributes()
-            .with_title("Medium prototype: Slint over HDR")
-            .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0));
         stage("event loop");
-        let window = Arc::new(el.create_window(attrs).expect("window"));
+        let window = Arc::new(test_window::open(el, "Medium prototype: Slint over HDR"));
         stage("window");
         let (gpu, instance) = Gpu::new(window.clone(), self.low_power, self.vulkan);
         let size = slint::PhysicalSize::new(gpu.config.width, gpu.config.height);
-        let renderer = FemtoVGWGPURenderer::new(instance, gpu.device.clone(), gpu.queue.clone())
-            .expect("slint renderer");
-        stage("slint renderer");
-        let adapter = Rc::new_cyclic(|weak: &Weak<Adapter>| Adapter {
-            window: slint::Window::new(weak.clone() as Weak<dyn WindowAdapter>),
-            renderer,
-            size: Cell::new(size),
-            dirty: Cell::new(true),
-        });
-        slint::platform::set_platform(Box::new(SlintPlatform {
-            adapter: adapter.clone(),
-            start: self.start,
-        }))
-        .expect("platform");
-        let ui = Overlay::new().expect("ui");
-        ui.set_status(if gpu.hdr { "scRGB output" } else { "SDR output" }.into());
         let scale = window.scale_factor() as f32;
-        use slint::platform::WindowEvent as E;
-        adapter.window.dispatch_event(E::ScaleFactorChanged { scale_factor: scale });
-        adapter.window.dispatch_event(E::Resized { size: size.to_logical(scale) });
-        adapter.window.dispatch_event(E::WindowActiveChanged(true));
+        let (adapter, ui) = create_overlay(
+            instance, gpu.device.clone(), gpu.queue.clone(), size, scale, self.start,
+        );
+        ui.set_status(if gpu.hdr { "scRGB output" } else { "SDR output" }.into());
         ui.show().expect("show");
         stage("slint component");
         window.request_redraw();

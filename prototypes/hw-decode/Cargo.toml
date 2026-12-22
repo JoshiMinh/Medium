@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+test-window = { path = "../test-window" }
 bytemuck = "1.25.2"
 env_logger = "0.11"
 half = { version = "2", features = ["bytemuck"] }

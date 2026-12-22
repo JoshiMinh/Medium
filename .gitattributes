@@ -1,0 +1,2 @@
+# Keep copies of other projects byte for byte.
+third_party/** -text

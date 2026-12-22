@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+test-window = { path = "../test-window" }
 bytemuck = "1.25.2"
 pollster = "1.0.3"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "unstable-wgpu-30", "renderer-femtovg-wgpu"] }

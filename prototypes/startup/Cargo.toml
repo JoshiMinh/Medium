@@ -1,0 +1,21 @@
+[package]
+name = "startup"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+test-window = { path = "../test-window" }
+hdr-overlay = { path = "../hdr-overlay" }
+hw-decode = { path = "../hw-decode" }
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std"] }
+wgpu = "30"
+winit = "0.30"
+windows = { version = "0.62", features = [
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
