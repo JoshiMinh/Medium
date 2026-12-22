@@ -1,6 +1,6 @@
 # Phase 0 findings
 
-Status: in progress. Measured 2026-12-22 on an i7-11800H laptop (Intel UHD, RTX 3050 Ti), 1080p display at 146 Hz, 1280x720 window. Single runs or small samples: good for spotting problems, not for marketing claims.
+Status: Windows part done except the items under Remaining. Measured 2026-12-22 on an i7-11800H laptop (Intel UHD, RTX 3050 Ti), 1080p display at 146 Hz, 1280x720 window. Single runs or small samples: good for spotting problems, not for marketing claims.
 
 | Question | Answer |
 |---|---|
@@ -68,34 +68,53 @@ To run it, set `FFMPEG_DIR` to an LGPL shared build, add its `bin` folder to `PA
 
 ## Startup
 
-Prototype: `prototypes/startup`. The GPU, the file and the window open at the same time. Video starts as soon as a frame is ready, and Slint loads afterwards without holding it up.
+Prototype: `prototypes/startup`. The GPU, the file and the window open at the same time, and video never waits for Slint.
 
-1080p H.264, DXC shader compiler, counted from the start of `main`. Windows needs another 20 to 35 ms before that. "Before" is wgpu as published, "after" uses our patch that opens only one GPU.
+Time from the start of `main`, 1080p H.264. Windows needs another 20 to 35 ms before that.
 
-| Step | NVIDIA before | NVIDIA after | Intel before | Intel after | Target |
-|---|---|---|---|---|---|
-| Video on screen, quiet PC | 382 ms | 335 ms | 538 ms | 328 ms | under 600 ms |
-| Video on screen, other apps busy | 502 ms | 410 ms | 664 ms | 375 ms | under 600 ms |
-| Interface visible, quiet PC | 544 ms | 499 ms | 720 ms | 507 ms | under 400 ms |
-| Interface visible, other apps busy | 704 ms | 626 ms | 889 ms | 608 ms | under 400 ms |
+| | NVIDIA | Intel | Target |
+|---|---|---|---|
+| Video on screen | 300 ms | 288 ms | under 600 ms |
+| Interface visible | 300 ms | 288 ms | under 400 ms |
+| Interface, first start after installing | about 465 ms | about 405 ms | none set |
 
-Medians of 6 runs (quiet, with an early version of the patch) and 8 runs (busy, final version). In the busy set the slowest single Intel run took 873 ms. Video typically meets its target on a warm start. The interface does not yet. 4K60 HEVC with the final patch took 426 ms on NVIDIA and 341 ms on Intel, one run each.
+Medians of 8 warm runs (ranges 296 to 313 and 281 to 297) and 4 first starts. A first start is imitated by running the program under a new name, because the driver then converts all shaders again.
+
+How each change helped, as measured at the time:
+
+| Change | Interface on NVIDIA | Interface on Intel |
+|---|---|---|
+| Work overlaps, video first | 544 ms | 720 ms |
+| Only one GPU opened | 499 ms | 507 ms |
+| Shaders compiled in advance, surface set up on the render thread | 324 ms | 284 ms |
 
 ### What we learned
 
-1. **Ship DXC.** With Windows' default compiler (FXC) the first prototype took 1130 to 1340 ms on NVIDIA and 1600 to 1870 ms on Intel. The two DXC DLLs add 15 MB before compression, which matters for the 40 MB installer target.
-2. **Show video first.** The interface appears about 160 to 230 ms after the video, and no frame was dropped while Slint loaded.
-3. **wgpu opens every GPU in the machine.** wgpu 30 and 31.0.1 have no way to open only one, so we carry a small patch in [third_party](../third_party/README.md). wgpu has since added its own version, not released yet. Opening all GPUs in parallel does not help.
-4. **The first run is much slower.** The first Intel run after a build took 1713 ms, against about 600 ms afterwards. The likely cause is the driver compiling shaders it has not seen before. Not investigated, and it is what a new user would see first.
-5. **Intel spends about 170 to 210 ms on its first present**, NVIDIA under 10 ms. The only active display is attached to the NVIDIA GPU, and Windows loads the NVIDIA driver during exactly that step. Decoding without a window never loads it. Using the GPU the display is attached to may therefore be the better default. Not tested with a display attached to Intel.
+1. **Compile shaders in advance.** Slint's main shader took 160 to 200 ms to compile at every start, even with Microsoft's faster DXC compiler. The compiled shaders are now part of the program (`prototypes/shader-store`, 83 KB). Shader model 5.1 is enough and one set works on both GPUs, so **DXC is not shipped**, which saves 15 MB before compression.
+2. **Open only one GPU.** wgpu 30 and 31.0.1 open every GPU in the machine first. This and the previous point need a small patched copy of wgpu, described in [third_party](../third_party/README.md). Opening all GPUs in parallel does not help.
+3. **Turn off wgpu's indirect draw checks.** We make no indirect draws. With the checks on, Intel's first start takes about 1620 ms instead of 405 ms, in 4 of 4 runs each. Opening the GPU gets about 310 ms faster. The rest is saved in Slint's first drawing, and we do not know why.
+4. **Set up the window surface on the render thread.** On Intel it takes about 200 ms, because the only active display is attached to the NVIDIA GPU and Windows loads that driver to show the picture. Decoding without a window never loads it. Using the GPU the display is attached to may therefore be the better default. Not tested with a display attached to Intel.
+
+## Long playback
+
+4K60 HEVC 10-bit for 10 minutes, about 41 Mbit/s, with the interface animating and the PC in normal use:
+
+| | NVIDIA | Intel | Target |
+|---|---|---|---|
+| Dropped frames of 36,000 | 1 | 14 | 0 |
+| Longest gap | 24.9 ms | 41.2 ms | none set |
+| CPU, whole machine | 0.6% | 1.1% | under 5% |
+| Memory | 292 MB | 669 MB | not set for 4K |
+
+At every drop, 2 or 3 decoded frames were ready, and the program was waiting 19 to 41 ms for Windows to free the next picture. So the decoder is not the limit. Intel's drops came in short bursts. Its extra handover to the display's GPU is a possible cause, not a proven one.
+
+Ideas for Phase 1: give each frame a presentation time instead of drawing at every refresh, and draw only when the picture or interface changes.
 
 ### Not proven
 
-- Playing 4K60 on Intel for 5 seconds dropped 5 of 301 frames in one run and none in the next. The target needs a 10 minute run.
-- These runs used a window outside the desktop. NVIDIA and Intel times matched earlier visible runs within normal variation.
+- These runs used a window outside the desktop. Startup times matched earlier visible runs, but a visible or fullscreen window may drop fewer or more frames.
 
 Prototype windows open outside the desktop and never take focus, so tests do not disturb whoever is using the computer. Add `--visible` to see them.
-
 ## Memory: also above target
 
 | App, no video loaded | Working set |
@@ -112,12 +131,11 @@ The new Windows Media Player is not installed on this machine, so it was not mea
 
 ## Remaining
 
-1. Bring the interface under 400 ms.
-2. Measure and shorten the first run after installation.
-3. Validate frame sharing with the DX12 debug layer.
-4. Repeat with FFmpeg 9.1.
-5. Play 4K60 for 10 minutes on Intel and find any dropped frames.
-6. Verify HDR on a real HDR display.
-7. Test the Metal and Linux import paths.
+1. Repeat with FFmpeg 9.1, as an LGPL build.
+2. Validate frame sharing with the DX12 debug layer.
+3. Remove the last dropped frames in long 4K playback.
+4. Bring idle memory under target.
+5. Verify HDR on a real HDR display.
+6. Test the Metal and Linux import paths.
 
-Items 1 to 5 can be done on this machine. Items 6 and 7 need other hardware and do not block Phase 1 on Windows.
+Items 1 and 2 need something installed first. Items 3 and 4 belong to the Phase 1 engine. Items 5 and 6 need other hardware. None of them blocks Phase 1 on Windows.

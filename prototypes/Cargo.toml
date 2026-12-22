@@ -1,7 +1,7 @@
 # Phase 0 experiments. Throwaway: nothing here is reused by the app.
 [workspace]
 resolver = "3"
-members = ["hdr-overlay", "hw-decode", "startup", "test-window"]
+members = ["hdr-overlay", "hw-decode", "startup", "test-window", "shader-store"]
 
 # Opens one GPU instead of all of them. See third_party/README.md for when to remove it.
 [patch.crates-io]

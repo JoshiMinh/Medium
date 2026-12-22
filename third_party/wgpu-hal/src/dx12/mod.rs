@@ -88,10 +88,12 @@ mod instance;
 mod pipeline_desc;
 mod sampler;
 mod shader_compilation;
+mod shader_store; // Added for Medium, see third_party/README.md
 mod suballocation;
 mod types;
 mod view;
 
+pub use shader_store::{ShaderStore, SHADER_STORE};
 use alloc::{borrow::ToOwned as _, string::String, sync::Arc, vec::Vec};
 use core::{ffi, fmt, mem, ops::Deref, sync::atomic::AtomicU64};
 

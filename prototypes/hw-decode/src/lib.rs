@@ -477,6 +477,10 @@ fn open_one_adapter(instance: &wgpu::Instance, low: bool) -> Option<wgpu::Adapte
 pub fn instance() -> wgpu::Instance {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
     desc.backends = wgpu::Backends::DX12;
+    shader_store::install(&mut desc);
+    // Loads two shaders to check indirect draws, which we never make. On Intel that adds 400 ms
+    // to the first start after installing.
+    desc.flags.remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
     wgpu::Instance::new(desc)
 }
 

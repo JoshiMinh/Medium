@@ -84,9 +84,21 @@ fn prepare(path: String, low_power: bool, start: Instant, proxy: EventLoopProxy<
     let _ = proxy.send_event(Event::Ready(Box::new(ready)));
 }
 
+/// What the render loop was doing when a frame came too late.
+struct Drop {
+    at: f64,
+    frames: u32,
+    since_present: f64,
+    acquire_ms: f64,
+    present_ms: f64,
+    /// Decoded frames that were ready. 0 means the decoder was late.
+    queued: usize,
+}
+
 /// Shows video at the display's pace. Runs until the file, the time limit or the window ends.
 struct Renderer {
     window: Arc<Window>,
+    adapter: wgpu::Adapter,
     surface: wgpu::Surface<'static>,
     gpu: Arc<Gpu>,
     video: wgpu::RenderPipeline,
@@ -100,6 +112,14 @@ struct Renderer {
 
 impl Renderer {
     fn run(self) {
+        let size = self.window.inner_size();
+        let mut config = self
+            .surface
+            .get_default_config(&self.adapter, size.width, size.height)
+            .expect("config");
+        config.format = SURFACE_FORMAT;
+        config.present_mode = wgpu::PresentMode::Fifo;
+        self.surface.configure(&self.gpu.device, &config);
         let mut waiting: VecDeque<TimedFrame> = VecDeque::new();
         let mut current: Option<Picture> = None;
         let mut clock: Option<(Instant, f64)> = None;
@@ -107,8 +127,11 @@ impl Renderer {
         let (mut interface_at, mut last): (Option<Duration>, Option<Instant>) = (None, None);
         let (mut worst_before, mut worst_after) = (0f64, 0f64);
         let mut cpu_at_start = 0.0;
+        let mut drops: Vec<Drop> = Vec::new();
+        let (mut acquire_ms, mut present_ms) = (0f64, 0f64);
 
         while !self.stop.load(Ordering::Relaxed) {
+            let had = waiting.len();
             while waiting.len() < 3 {
                 // Before the first frame there is nothing to show, so waiting is right.
                 let next = if clock.is_none() && waiting.is_empty() {
@@ -130,8 +153,19 @@ impl Renderer {
                 None => waiting.front().map_or(f64::MIN, |f| f.0),
             };
             let mut due = None;
+            let dropped_before = dropped;
             while waiting.front().is_some_and(|f| f.0 <= now) {
                 dropped += u32::from(due.replace(waiting.pop_front().unwrap()).is_some());
+            }
+            if dropped > dropped_before {
+                drops.push(Drop {
+                    at: clock.map_or(0.0, |(at, _)| at.elapsed().as_secs_f64()),
+                    frames: dropped - dropped_before,
+                    since_present: last.map_or(0.0, |l| l.elapsed().as_secs_f64() * 1e3),
+                    acquire_ms,
+                    present_ms,
+                    queued: had,
+                });
             }
             if let Some((pts, frame)) = due {
                 clock.get_or_insert_with(|| (Instant::now(), pts));
@@ -145,6 +179,7 @@ impl Renderer {
             if clock.is_some_and(|(at, _)| at.elapsed() > self.limit) {
                 break;
             }
+            let before = Instant::now();
             use wgpu::CurrentSurfaceTexture as T;
             let (Some(picture), T::Success(target) | T::Suboptimal(target)) =
                 (&current, self.surface.get_current_texture())
@@ -152,6 +187,7 @@ impl Renderer {
                 std::thread::sleep(Duration::from_millis(2));
                 continue;
             };
+            acquire_ms = before.elapsed().as_secs_f64() * 1e3;
             let view = target.texture.create_view(&Default::default());
             let mut encoder = self.gpu.draw(&view, &self.video, picture);
             let interface = self.interface.lock().unwrap().clone();
@@ -172,9 +208,11 @@ impl Renderer {
                 pass.set_bind_group(0, bind, &[]);
                 pass.draw(0..3, 0..1);
             }
+            let before = Instant::now();
             self.gpu.queue.submit([encoder.finish()]);
             self.window.pre_present_notify();
             self.gpu.queue.present(target);
+            present_ms = before.elapsed().as_secs_f64() * 1e3;
 
             let at = Instant::now();
             if let Some(last) = last.replace(at) {
@@ -196,6 +234,14 @@ impl Renderer {
             let (cpu, memory) = process_usage();
             let cores = std::thread::available_parallelism().unwrap().get() as f64;
             println!("shown {shown}, dropped {dropped} in {wall:.1} s");
+            for d in &drops {
+                println!(
+                    "  drop at {:.2} s: {} frame(s), queue {}, last loop: wait {:.1} ms, present {:.1} ms, then {:.1} ms",
+                    d.at, d.frames, d.queued, d.acquire_ms, d.present_ms, d.since_present
+                );
+            }
+            let (found, compiled) = shader_store::counts();
+            println!("shaders          {found} built in, {compiled} compiled");
             println!("longest gap      {worst_before:.1} ms while Slint loads, {worst_after:.1} ms after");
             println!(
                 "cpu {:.1}% of the machine, memory {memory:.0} MB",
@@ -239,15 +285,13 @@ impl App {
         let Ready { instance, adapter, gpu, video, frames, decoding } = *ready;
         let size = window.inner_size();
         let surface = instance.create_surface(window.clone()).expect("surface");
-        let mut config = surface.get_default_config(&adapter, size.width, size.height).expect("config");
-        config.format = SURFACE_FORMAT;
-        config.present_mode = wgpu::PresentMode::Fifo;
-        surface.configure(&gpu.device, &config);
 
-        // Video starts here, before any interface work.
+        // Video starts here, before any interface work. The render thread also sets up the
+        // surface: that takes 200 ms when the display belongs to another GPU.
         let slot = Arc::new(Mutex::new(None));
         let renderer = Renderer {
             window: window.clone(),
+            adapter,
             surface,
             gpu: gpu.clone(),
             video,

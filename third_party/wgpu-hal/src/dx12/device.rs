@@ -424,14 +424,31 @@ impl super::Device {
             key.shader_model.to_str()
         );
 
-        let compiled_shader = self.compiler_container.compile(
-            self,
-            &key.source,
-            source_name,
-            &key.entry_point,
-            stage_bit,
-            &full_stage,
-        )?;
+        // Modified for Medium: ask the app for a compiled shader first. See third_party/README.md.
+        let store = super::SHADER_STORE.get().map(|store| {
+            let key = super::shader_store::key(self, &key.source, &key.entry_point, &full_stage);
+            (store, key)
+        });
+        let stored = store.as_ref().and_then(|(store, key)| (store.load)(key));
+        let compiled_shader = if let Some(bytecode) = stored {
+            super::CompiledShader::Precompiled(bytecode)
+        } else {
+            let compiled = self.compiler_container.compile(
+                self,
+                &key.source,
+                source_name,
+                &key.entry_point,
+                stage_bit,
+                &full_stage,
+            )?;
+            if let Some((store, key)) = &store {
+                let code = compiled.create_native_shader();
+                (store.compiled)(key, unsafe {
+                    core::slice::from_raw_parts(code.pShaderBytecode.cast(), code.BytecodeLength)
+                });
+            }
+            compiled
+        };
 
         {
             let mut shader_cache = self.shader_cache.lock();

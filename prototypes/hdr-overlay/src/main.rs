@@ -128,6 +128,7 @@ impl Gpu {
         desc.backends = if vulkan {
             wgpu::Backends::VULKAN
         } else if cfg!(windows) { wgpu::Backends::DX12 } else { wgpu::Backends::PRIMARY };
+        shader_store::install(&mut desc);
         let instance = wgpu::Instance::new(desc);
         stage("wgpu instance");
         let surface = instance.create_surface(window.clone()).expect("surface");
@@ -473,6 +474,8 @@ fn report(s: &mut Running) -> bool {
             s.ui_ms[s.ui_ms.len() / 2], s.ui_ms[s.ui_ms.len() * 99 / 100]
         );
     }
+    let (found, compiled) = shader_store::counts();
+    println!("shaders          {found} built in, {compiled} compiled");
     println!("UI redraws       {} animating, {} idle", s.ui_draws[0], s.ui_draws[1]);
 
     let scale = s.gpu.window.scale_factor() as f32;

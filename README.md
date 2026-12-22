@@ -14,7 +14,8 @@ Results so far, on Windows:
 
 - Slint can draw its interface over a video surface that we own.
 - Hardware-decoded frames can be used without copying them through the CPU.
-- On a warm start, video typically appears within its target time. The interface takes longer than its target.
+- On a warm start, video and interface both appear in about 0.3 seconds, within target.
+- Playing 4K60 for 10 minutes drops 1 frame on NVIDIA and 14 on Intel. The target is 0.
 - Idle memory is above target.
 - HDR output has not been verified on an HDR display.
 - macOS and Linux have not been tested.
