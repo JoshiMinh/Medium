@@ -125,6 +125,7 @@ Enforced automatically, not by good intentions:
 ```
 Medium/
   app/            the one executable for all three OSes
+  assets/         logo.svg (the only hand-edited source), app icons, build-icons.ps1
   crates/
     core/         state, commands, events, clock, playlists, format registry
     media/        reading, demuxing, decoding; the only crate touching FFmpeg
@@ -267,7 +268,7 @@ Each phase ends with something that runs and must meet its exit test.
 | Phase | Work | Exit test |
 |---|---|---|
 | **0. Prove the risky parts** | Throwaway programs: hardware-decoded frame without a CPU copy, HDR output, Slint over that video. Measure the Windows apps | Works on Windows with a baseline; Metal and Linux paths confirmed or a fallback chosen; UI framework final |
-| **1. Engine** | Registries, reader, decode, clock, audio, seeking, picture display, plain window. Builds on all three OSes from the first commit | Test set plays in sync; speed targets met on Windows |
+| **1. Engine** | Registries, reader, decode, clock, audio, seeking, picture display, plain window. Builds on all three OSes from the first commit. `app/` uses the icons in `assets/`: `medium.ico` embedded on Windows, `medium.icns` in the macOS bundle, `logo.svg` and `medium.png` on Linux | Test set plays in sync; speed targets met on Windows |
 | **2. Usable app** | Mock-ups, then the interface, subtitles, tracks, playlists, folder browsing, settings | Replaces Media Player and Photos for daily local files |
 | **3. macOS and Linux** | Hardware decoding, packaging, native touches | Same test set passes on all three |
 | **4. Colour, HDR, more formats** | HDR output, tone mapping, ICC, RAW, extended formats, network streams | Reference images pass; correct on real displays |
