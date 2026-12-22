@@ -31,6 +31,8 @@ skip = [
     # bindgen reads the FFmpeg headers while building. Not shipped.
     { crate = "rustc-hash@2.1.5", reason = "bindgen" },
     { crate = "shlex@1.3.0", reason = "bindgen" },
+    # flate2, which png uses too, has moved on to 0.9.
+    { crate = "miniz_oxide@0.8.9", reason = "png" },
     # Newer versions come through wgpu 30, which Slint requires.
     { crate = "hashbrown@0.16.1", reason = "wgpu 30" },
     { crate = "thiserror@1.0.69", reason = "Linux only: winit" },

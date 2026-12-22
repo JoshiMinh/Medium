@@ -3,6 +3,7 @@
 //! The render thread. It alone touches the window's surface, and it never waits for the window's
 //! own thread.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
@@ -41,13 +42,19 @@ impl Rendering {
             .name("render".into())
             .spawn(move || {
                 let size = window.inner_size().into();
-                let result = Screen::new(gpu.clone(), surface, size)
-                    .and_then(|screen| run(screen, &window, &shared, &report));
+                let draw = || {
+                    Screen::new(gpu.clone(), surface, size)
+                        .and_then(|screen| run(screen, &window, &shared, &report))
+                };
+                // wgpu panics if the GPU is lost at the wrong moment. Nothing that was in use
+                // then is used again.
+                let result = catch_unwind(AssertUnwindSafe(draw));
                 // A lost GPU makes everything else fail too, so ask about it first.
                 match (gpu.problem(), result) {
                     (Some(problem), _) => report(Report::GpuLost(problem)),
-                    (None, Err(problem)) => report(Report::Failed(problem)),
-                    (None, Ok(())) => {}
+                    (None, Err(_)) => report(Report::GpuLost("drawing stopped".into())),
+                    (None, Ok(Err(problem))) => report(Report::Failed(problem)),
+                    (None, Ok(Ok(()))) => {}
                 }
             })
             .map_err(|e| e.to_string())?;
@@ -89,7 +96,7 @@ fn run(
                 }
                 let time = frame.as_ref().map(|f| f.time);
                 if clear || frame.is_some() {
-                    screen.show(frame)?;
+                    screen.show(frame.map(|f| f.content))?;
                 }
                 screen.draw(|| window.pre_present_notify());
                 // A hidden window shows nothing, but its time goes on.

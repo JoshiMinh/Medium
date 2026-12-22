@@ -7,9 +7,10 @@ mod common;
 
 use std::collections::VecDeque;
 
-use common::{Decoding, Player, compare, gpus, values};
+use common::{Decoding, FORMAT, Player, compare, draw, gpus, values};
+use medium_images::Image;
 use medium_media::Pixels;
-use medium_render::{Compositor, Screen, compiled_shaders};
+use medium_render::{Compositor, Content, Screen, compiled_shaders};
 use test_media::Recipe;
 
 /// Compares frames on every GPU, and checks which decoder was used.
@@ -108,6 +109,69 @@ fn changing_the_decoder_loses_and_repeats_nothing() {
             assert_eq!(names, ["DX12", "DX11", "software"]);
             assert_eq!(times, expected, "changed at {first} and {second}");
         }
+    }
+}
+
+/// An image with one value for red, green, blue and opacity per pixel.
+fn image(width: u32, height: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> Image {
+    let pixels = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
+    Image {
+        width,
+        height,
+        pixels: pixels.flat_map(|(x, y)| pixel(x, y)).collect(),
+    }
+}
+
+#[test]
+fn images_are_drawn_exactly() {
+    for gpu in gpus() {
+        let mut compositor = Compositor::new(&gpu, FORMAT);
+        let colours = image(300, 200, |x, y| [x as u8, y as u8, (x ^ y) as u8, 255]);
+        let expected: Vec<u8> = colours.pixels.clone();
+        // Twice, because the second one reuses the texture.
+        for _ in 0..2 {
+            let content = Content::Image(colours.clone());
+            let drawn = draw(&gpu, &mut compositor, content, (300, 200)).unwrap();
+            let drawn: Vec<u8> = drawn.iter().map(|v| (v * 255.0).round() as u8).collect();
+            assert!(drawn == expected, "{}", gpu.name());
+        }
+    }
+}
+
+/// Without smaller versions, single black and white pixels would flicker or turn into stripes.
+#[test]
+fn large_images_are_reduced_smoothly() {
+    for gpu in gpus() {
+        let mut compositor = Compositor::new(&gpu, FORMAT);
+        let checks = image(3000, 2000, |x, y| {
+            let value = ((x ^ y) as u8 & 1) * 255;
+            [value, value, value, 255]
+        });
+        let drawn = draw(&gpu, &mut compositor, Content::Image(checks), (333, 222)).unwrap();
+        for pixel in drawn.chunks(4) {
+            assert!(
+                (pixel[0] - 0.5).abs() < 0.02,
+                "{} on {}",
+                pixel[0],
+                gpu.name()
+            );
+        }
+    }
+}
+
+/// The longest side a GPU can hold.
+#[test]
+fn very_large_images_can_be_drawn() {
+    let side = medium_images::LARGEST_SIDE;
+    for gpu in gpus() {
+        let mut compositor = Compositor::new(&gpu, FORMAT);
+        let grey = Image {
+            width: side,
+            height: side / 2,
+            pixels: vec![128; (side * side * 2) as usize],
+        };
+        let drawn = draw(&gpu, &mut compositor, Content::Image(grey), (256, 128)).unwrap();
+        assert!(drawn.iter().all(|v| (v - 128.0 / 255.0).abs() < 0.005));
     }
 }
 

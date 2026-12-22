@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 medium-audio = { path = "crates/audio" }
 medium-core = { path = "crates/core" }
+medium-images = { path = "crates/images" }
 medium-media = { path = "crates/media" }
 medium-platform = { path = "crates/platform" }
 medium-render = { path = "crates/render" }

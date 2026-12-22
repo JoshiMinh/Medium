@@ -5,11 +5,11 @@
 use std::sync::mpsc::channel;
 
 use medium_media::{Chroma, Frame, GpuDevice, Input, Output, Pixels, Plane, VideoDecoder};
-use medium_render::{Compositor, Gpu, GpuChoice};
+use medium_render::{Compositor, Content, Gpu, GpuChoice};
 use test_media::Recipe;
 
 /// Precise enough to see a tenth of a step in 10-bit video.
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 pub enum Decoding {
     /// Shares the renderer's device if it is given.
@@ -80,9 +80,19 @@ pub fn gpus() -> Vec<Gpu> {
     found
 }
 
-/// Draws a frame at its own size and reads the result back. Fails if the GPU was lost.
-fn draw(gpu: &Gpu, compositor: &mut Compositor, frame: Frame) -> Result<Vec<f32>, String> {
-    let (width, height) = (frame.layout.width, frame.layout.height);
+/// Draws a frame at its own size.
+fn draw_frame(gpu: &Gpu, compositor: &mut Compositor, frame: Frame) -> Result<Vec<f32>, String> {
+    let size = (frame.layout.width, frame.layout.height);
+    draw(gpu, compositor, Content::Video(frame), size)
+}
+
+/// Draws into a target of this size and reads the result back. Fails if the GPU was lost.
+pub fn draw(
+    gpu: &Gpu,
+    compositor: &mut Compositor,
+    content: Content,
+    (width, height): (u32, u32),
+) -> Result<Vec<f32>, String> {
     let size = wgpu::Extent3d {
         width,
         height,
@@ -105,7 +115,7 @@ fn draw(gpu: &Gpu, compositor: &mut Compositor, frame: Frame) -> Result<Vec<f32>
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let prepared = compositor.prepare(gpu, frame);
+    let prepared = compositor.prepare(gpu, content);
     if let Some(problem) = gpu.problem() {
         return Err(problem);
     }
@@ -199,10 +209,10 @@ pub fn compare(
         assert!(is_same, "frame {number} was decoded differently");
         // In steps of 8-bit video.
         let step = 1.0 / 256.0;
-        let a = draw(gpu, &mut compositor, a)?;
-        let copy = draw(gpu, &mut compositor, copy)?;
+        let a = draw_frame(gpu, &mut compositor, a)?;
+        let copy = draw_frame(gpu, &mut compositor, copy)?;
         assert!(a == copy, "frame {number} was not taken over correctly");
-        let b = draw(gpu, &mut compositor, b)?;
+        let b = draw_frame(gpu, &mut compositor, b)?;
         assert!(b.iter().any(|v| *v != b[0]), "the picture is empty");
         for (x, y) in a.iter().zip(&b) {
             let difference = (x - y).abs() / step;

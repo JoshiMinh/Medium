@@ -5,10 +5,9 @@
 
 use std::sync::Arc;
 
-use medium_media::Frame;
 use wgpu::CurrentSurfaceTexture;
 
-use crate::compositor::{Compositor, Picture};
+use crate::compositor::{Compositor, Content, Picture};
 use crate::gpu::Gpu;
 
 pub struct Screen {
@@ -58,9 +57,9 @@ impl Screen {
     }
 
     /// Sets the picture to draw, or none.
-    pub fn show(&mut self, frame: Option<Frame>) -> Result<(), String> {
-        self.picture = match frame {
-            Some(frame) => Some(self.compositor.prepare(&self.gpu, frame)?),
+    pub fn show(&mut self, content: Option<Content>) -> Result<(), String> {
+        self.picture = match content {
+            Some(content) => Some(self.compositor.prepare(&self.gpu, content)?),
             None => None,
         };
         Ok(())

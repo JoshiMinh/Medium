@@ -2,15 +2,14 @@
 
 //! Plays one file: a thread that reads it, and one each that decodes its video and its sound.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use medium_media::{Frame, Input, Message, Output, Reader, Seek, VideoDecoder};
-use medium_render::Gpu;
+use medium_render::{Content, Gpu};
 
 use crate::sound::Sounding;
-use crate::stage::Stage;
+use crate::stage::{self, Stage};
 
 /// Frames this close before the requested time count as reaching it.
 const TOLERANCE: f64 = 0.0005;
@@ -37,14 +36,13 @@ pub struct Player {
 }
 
 impl Player {
-    /// Opens a file and starts playing it.
+    /// Starts playing a file.
     pub fn open(
-        path: &Path,
+        input: Input,
         settings: Settings,
         stage: Arc<Stage>,
         gpu: Arc<Gpu>,
     ) -> Result<Self, String> {
-        let input = Input::open(path).map_err(|e| e.to_string())?;
         let video = input.video().map_err(|e| e.to_string())?;
         let sound = input.audio().map_err(|e| e.to_string())?;
         let both = [&video, &sound];
@@ -128,6 +126,14 @@ struct Watching {
 }
 
 impl Watching {
+    fn show(&self, frame: Frame) {
+        let frame = stage::Frame {
+            time: frame.time,
+            content: Content::Video(frame),
+        };
+        self.stage.add(self.seek.generation, frame);
+    }
+
     fn run(mut self) {
         let mut name = "";
         loop {
@@ -144,7 +150,7 @@ impl Watching {
                     if frame.time >= self.seek.time - TOLERANCE {
                         // If the frame is refused, a seek or a stop is on its way to us.
                         self.skipped = None;
-                        self.stage.add(self.seek.generation, frame);
+                        self.show(frame);
                     } else {
                         self.skipped = Some(frame);
                     }
@@ -153,7 +159,7 @@ impl Watching {
                 Ok(Output::NeedsPacket) => {}
                 Ok(Output::End) | Err(_) => {
                     if let Some(frame) = self.skipped.take() {
-                        self.stage.add(self.seek.generation, frame);
+                        self.show(frame);
                     }
                     self.stage.end_video(self.seek.generation);
                 }

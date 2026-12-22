@@ -116,6 +116,52 @@ pub const FLAC: Recipe = recipe(
     "-f lavfi -i sine=440:r=44100:d=3 -c:a flac",
 );
 
+/// The same still picture in every format, 300 by 200 pixels.
+pub const STILLS: [Recipe; 4] = [
+    recipe(
+        "still.png",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1",
+    ),
+    recipe(
+        "still.jpg",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -q:v 1 -pix_fmt yuvj444p",
+    ),
+    recipe(
+        "still.webp",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -c:v libwebp -lossless 1 -pix_fmt bgra",
+    ),
+    // Without its own palette, ffmpeg uses 256 fixed colours.
+    recipe(
+        "still.gif",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 \
+         -vf split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none",
+    ),
+];
+
+/// Five images of 0.2 seconds each. The brightness goes up with every image.
+pub const MOVING: [Recipe; 3] = [
+    recipe(
+        "moving.gif",
+        "-f lavfi -i color=black:s=64x48:r=5:d=1,format=rgb24,geq=r=N*50:g=N*50:b=N*50 -loop 0 \
+         -vf split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none",
+    ),
+    recipe(
+        "moving.apng",
+        "-f lavfi -i color=black:s=64x48:r=5:d=1,format=rgb24,geq=r=N*50:g=N*50:b=N*50 -f apng -plays 0",
+    ),
+    recipe(
+        "moving.webp",
+        "-f lavfi -i color=black:s=64x48:r=5:d=1,format=rgb24,geq=r=N*50:g=N*50:b=N*50 \
+         -c:v libwebp_anim -lossless 1 -loop 0",
+    ),
+];
+
+/// A photo of 24 million pixels.
+pub const PHOTO: Recipe = recipe(
+    "photo-24mp.jpg",
+    "-f lavfi -i testsrc2=s=6000x4000:r=1:d=1,noise=alls=20 -frames:v 1 -q:v 3 -pix_fmt yuvj420p",
+);
+
 impl Recipe {
     /// The path of the file, made now if it is missing. Fails with ffmpeg's own words, for
     /// example if this computer lacks the encoder.

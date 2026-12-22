@@ -5,22 +5,22 @@
 
 mod keys;
 mod messages;
+mod opening;
 mod options;
 mod player;
 mod rendering;
 mod sound;
 mod stage;
+mod viewer;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use medium_core::PRODUCT_NAME;
 use medium_core::commands::{self, Command, Shortcut};
-use medium_core::formats;
 use medium_platform::{Os, Place, Platform};
 use medium_render::Gpu;
 use winit::application::ApplicationHandler;
@@ -31,8 +31,9 @@ use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
 use messages::{say, warn};
+use opening::{GpuPlace, Opened, Turns};
 use options::Options;
-use player::{Player, Settings};
+use player::Settings;
 use rendering::{Rendering, Report};
 use stage::Stage;
 
@@ -44,9 +45,10 @@ const GPU_PATIENCE: Duration = Duration::from_secs(5);
 
 /// Results from other threads.
 enum Event {
-    Gpu(Result<Arc<Gpu>, String>),
-    /// The number says which call of `open` it answers.
-    Opened(u32, Result<Player, String>),
+    /// The GPU is open, or why not.
+    Gpu(Result<(), String>),
+    /// The number says which request it answers.
+    Opened(u32, Result<Opened, String>),
     Rendering(Report),
 }
 
@@ -83,15 +85,12 @@ struct App {
     /// Why the program ends with an error.
     problem: Option<String>,
     current: Option<Current>,
-    /// Counts calls of `open`.
-    opens: Arc<AtomicU32>,
-    /// Held while a file opens, so one opens at a time.
-    opening: Arc<Mutex<()>>,
+    turns: Arc<Turns>,
     stage: Arc<Stage>,
     // Dropped in this order: the decoder closes after the render thread returned its frames.
     rendering: Option<Rendering>,
-    player: Option<Player>,
-    gpu: Option<Arc<Gpu>>,
+    file: Option<Opened>,
+    gpu: Arc<GpuPlace>,
     window: Option<Arc<Window>>,
 }
 
@@ -115,34 +114,37 @@ impl App {
     }
 
     fn seek(&self, time: f64) {
-        if let Some(player) = &self.player {
-            player.seek(time);
+        if let Some(file) = &self.file {
+            file.seek(time);
         }
     }
 
     /// Windows returns a lost GPU only after everything on it is gone, so this waits for the old one.
     fn open_gpu(&self, old: Weak<Gpu>) {
         let (events, choice) = (self.events.clone(), self.options.gpu.clone());
+        let place = self.gpu.clone();
         std::thread::spawn(move || {
             let asked = Instant::now();
             while old.strong_count() > 0 && asked.elapsed() < GPU_PATIENCE {
                 std::thread::sleep(Duration::from_millis(5));
             }
             let gpu = Gpu::open(&choice).map(Arc::new);
-            let _ = events.send_event(Event::Gpu(gpu));
+            let result = gpu.as_ref().map(|_| ()).map_err(String::clone);
+            place.set(gpu);
+            let _ = events.send_event(Event::Gpu(result));
         });
     }
 
-    /// Opens the current file. Needs the GPU; without it, does nothing until it is here.
+    /// Opens the current file.
     fn open(&mut self) {
-        let number = self.opens.fetch_add(1, Ordering::Relaxed) + 1;
-        let (Some(current), Some(gpu)) = (&self.current, &self.gpu) else {
+        let Some(current) = &self.current else {
             return;
         };
-        let old = self.player.take();
+        let number = self.turns.ask();
+        let old = self.file.take();
         let (stage, events) = (self.stage.clone(), self.events.clone());
-        let (opens, opening) = (self.opens.clone(), self.opening.clone());
-        let (path, gpu) = (current.path.clone(), gpu.clone());
+        let (gpu, turns) = (self.gpu.clone(), self.turns.clone());
+        let path = current.path.clone();
         let settings = Settings {
             time: current.time,
             // After a loss, decode apart from the renderer, so it can't happen again.
@@ -152,30 +154,23 @@ impl App {
         };
         std::thread::spawn(move || {
             drop(old);
-            let _turn = opening.lock();
-            if opens.load(Ordering::Relaxed) != number {
-                return; // The user has already opened something else.
+            let result = Opened::open(&path, settings, stage, &gpu, &turns, number);
+            if let Some(result) = result.transpose() {
+                let _ = events.send_event(Event::Opened(number, result));
             }
-            let result = formats::identify_file(&path).map_err(|e| e.to_string());
-            let result = result.and_then(|format| {
-                let format = format.ok_or("the format is not recognised")?;
-                say(format_args!("format: {} ({:?})", format.name, format.kind));
-                Player::open(&path, settings, stage, gpu)
-            });
-            let _ = events.send_event(Event::Opened(number, result));
         });
     }
 
     /// Needs both the window and the GPU, whichever comes last.
     fn start_rendering(&mut self) {
-        let (Some(window), Some(gpu)) = (&self.window, &self.gpu) else {
+        let (Some(window), Some(gpu)) = (&self.window, self.gpu.get()) else {
             return;
         };
         let events = self.events.clone();
         let report = move |report| {
             let _ = events.send_event(Event::Rendering(report));
         };
-        match Rendering::start(gpu.clone(), window.clone(), self.stage.clone(), report) {
+        match Rendering::start(gpu, window.clone(), self.stage.clone(), report) {
             Ok(rendering) => self.rendering = Some(rendering),
             Err(problem) => self.show_problem(&problem),
         }
@@ -185,13 +180,9 @@ impl App {
     fn recover(&mut self, problem: String) {
         warn(format_args!("the GPU stopped working: {problem}"));
         self.rendering = None;
-        self.player = None;
-        // A file that is still opening uses the old GPU.
-        self.opens.fetch_add(1, Ordering::Relaxed);
-        let old = self
-            .gpu
-            .take()
-            .map_or(Weak::new(), |gpu| Arc::downgrade(&gpu));
+        self.file = None;
+        let old = self.gpu.take();
+        let old = old.map_or(Weak::new(), |gpu| Arc::downgrade(&gpu));
         let losses = self.current.as_mut().map_or(MOST_GPU_LOSSES, |current| {
             current.time = self.stage.position();
             current.gpu_losses += 1;
@@ -199,7 +190,10 @@ impl App {
         });
         if losses < MOST_GPU_LOSSES {
             self.open_gpu(old);
+            self.open();
         } else {
+            // A file that is still opening uses the old GPU.
+            self.turns.ask();
             self.show_problem(&problem);
         }
     }
@@ -229,11 +223,11 @@ impl App {
             .map(|at| (at - self.started).as_millis());
         say(format_args!(
             "gpu: {}",
-            self.gpu.as_ref().map_or("none".into(), |g| g.name())
+            self.gpu.get().map_or("none".into(), |g| g.name())
         ));
         say(format_args!(
             "decoder: {}",
-            self.player.as_ref().map_or("none".into(), Player::decoder)
+            self.file.as_ref().map_or("none".into(), Opened::decoder)
         ));
         say(format_args!(
             "first picture: {} ms",
@@ -286,18 +280,14 @@ impl ApplicationHandler<Event> for App {
 
     fn user_event(&mut self, events: &ActiveEventLoop, event: Event) {
         match event {
-            Event::Gpu(Ok(gpu)) => {
-                self.gpu = Some(gpu);
-                self.start_rendering();
-                self.open();
-            }
+            Event::Gpu(Ok(())) => self.start_rendering(),
             Event::Gpu(Err(problem)) => self.show_problem(&problem),
             // The user has already opened something else. Closing this can take a moment.
-            Event::Opened(number, result) if number != self.opens.load(Ordering::Relaxed) => {
+            Event::Opened(number, result) if !self.turns.is_current(number) => {
                 std::thread::spawn(move || drop(result));
             }
-            Event::Opened(_, Ok(player)) => {
-                self.player = Some(player);
+            Event::Opened(_, Ok(file)) => {
+                self.file = Some(file);
                 self.set_title(None);
             }
             Event::Opened(_, Err(problem)) => {
@@ -369,18 +359,18 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         later: VecDeque::new(),
         problem: None,
         current: None,
-        opens: Arc::default(),
-        opening: Arc::default(),
+        turns: Arc::default(),
         stage: Arc::default(),
         rendering: None,
-        player: None,
-        gpu: None,
+        file: None,
+        gpu: Arc::default(),
         window: None,
     };
     // Opening the GPU takes longest, so it starts before the window.
     app.open_gpu(Weak::new());
     if let Some(Command::Open(path)) = command {
         app.current = Some(Current::new(path));
+        app.open();
     }
     events.run_app(&mut app).map_err(|e| e.to_string())?;
     if app.options.stats {

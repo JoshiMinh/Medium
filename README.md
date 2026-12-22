@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 1: building the engine. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Drop a file on the window to open it. Space pauses, the left and right arrows skip five seconds, and Home goes to the start. Pictures come next. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
+Phase 1: building the engine. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Drop a file on the window to open it. Space pauses, the left and right arrows skip five seconds, and Home goes to the start. Pictures work too: JPEG, PNG, WebP and GIF. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
 
 Phase 0 results, on Windows:
 
@@ -43,6 +43,7 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 |---|---|
 | `app/` | The program |
 | `crates/core/` | Format and command registries, clock |
+| `crates/images/` | Decoding of picture files |
 | `crates/media/` | Reading and decoding. The only crate that uses FFmpeg |
 | `crates/audio/` | Sound output, and the clock that playback follows |
 | `crates/render/` | Drawing with the GPU |

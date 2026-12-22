@@ -41,3 +41,8 @@ struct Corner {
     let rgb = vec3f(dot(params.red, stored), dot(params.green, stored), dot(params.blue, stored));
     return vec4f(rgb, 1.0);
 }
+
+// Pictures from image files are red, green and blue already, multiplied by their opacity.
+@fragment fn image(corner: Corner) -> @location(0) vec4f {
+    return textureSample(first, smooth_sampler, corner.at);
+}

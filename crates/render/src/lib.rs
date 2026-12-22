@@ -7,6 +7,6 @@ mod compositor;
 mod gpu;
 mod screen;
 
-pub use compositor::{Compositor, Picture};
+pub use compositor::{Compositor, Content, Picture};
 pub use gpu::{Gpu, GpuChoice, compiled_shaders};
 pub use screen::Screen;

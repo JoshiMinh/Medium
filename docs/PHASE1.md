@@ -1,6 +1,6 @@
 # Phase 1 findings
 
-Status: steps 1 to 4 of 6 done (workspace, video, sound, pause and seeking). Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) with FFmpeg 9.0.2. The window was 1280x720 and off-screen, so these numbers count pictures handed to Windows, not pictures seen on the display. Other programs were running.
+Status: steps 1 to 5 of 6 done (workspace, video, sound, pause and seeking, pictures). Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) with FFmpeg 9.0.2. The window was 1280x720 and off-screen, so these numbers count pictures handed to Windows, not pictures seen on the display. Other programs were running.
 
 ## Video
 
@@ -50,7 +50,25 @@ A seek lands on the exact picture: decoding starts at the keyframe before it, an
 - After a seek, FFmpeg prints "Could not get surface index" for HEVC. The pictures are still correct.
 - Not done: a minimised window still decodes and draws. Dragging a future seek bar should show keyframes first, because exact 4K seeks are too slow for that.
 
+## Pictures
+
+JPEG, PNG, WebP and GIF, still and moving, through the `image` crate. Photos are turned as the camera noted. Files now open while the GPU is still starting.
+
+| | Target | NVIDIA | Intel |
+|---|---|---|---|
+| 24-megapixel JPEG to first picture, 5 warm starts | 500 ms | 304 to 429 ms | 294 to 329 ms |
+| Small PNG, 5 warm starts | none | 267 to 321 ms | 262 to 339 ms |
+| Memory with the 24-megapixel JPEG open, private / working set | none | 384 / 196 MB | 420 / 393 MB |
+
+- PNG, WebP and GIF decode to equal pixels, and are drawn exactly on both GPUs. JPEG at the best quality is 1.4 steps of 255 away on average.
+- Pictures larger than the window are drawn from smaller versions made by the GPU, so fine patterns do not flicker.
+- Drawn up to 16384 by 8192 pixels. Sides longer than 16384 are reduced after decoding; that path was not tested.
+- Damaged files show an error or the part that is intact.
+- Not done: other formats of the registry, colour profiles and more than 8 bits (Phase 4), tiles and zoom (Phase 2).
+
 ## Lessons
+
+- wgpu panics if the GPU is lost while it copies data. It happened once in many runs under load. The render thread catches it and opens the GPU again. Proven with a panic put in by hand, because the real one could not be repeated in 36 tries.
 
 1. **A failing decoder can take the whole GPU with it.** FFmpeg 9.0.2 cannot decode 4K HEVC from NVIDIA's encoder with DX12 on NVIDIA. Windows then removes the DX12 device, which the renderer shares. Switching decoder is not enough: the app opens the GPU again and continues with DX11 decoding. The test file then shows all 120 pictures, the first after about 0.8 s.
 2. **FFmpeg 9.0 keeps a reference to a DX12 device it was given,** although its header says it releases it. A lost GPU cannot be opened again while one reference is left. We release it ourselves in `crates/media/src/gpu/windows.rs`.
@@ -59,7 +77,6 @@ A seek lands on the exact picture: decoding starts at the keyframe before it, an
 
 ## Not done yet
 
-- Pictures: step 5.
 - Rotated videos play unrotated. HDR video is shown without tone mapping (Phase 4).
 - FFmpeg 9.1: winget had no shared LGPL build on 2026-12-22.
-- macOS and Linux: `core` and `platform` pass a type check for both, and `audio` for macOS. The other crates were not built there, because the FFmpeg and ALSA files for those systems are missing here. Nothing was run on them.
+- macOS and Linux: `core`, `images` and `platform` pass a type check for both, and `audio` for macOS. The other crates were not built there, because the FFmpeg and ALSA files for those systems are missing here. Nothing was run on them.

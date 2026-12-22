@@ -18,7 +18,8 @@ fn repository(path: &str) -> PathBuf {
 
 fn run(arguments: &[&str]) -> Output {
     Command::new(PROGRAM)
-        .arg("--background")
+        // A later --exit-after replaces this one.
+        .args(["--background", "--exit-after", "30"])
         .args(arguments)
         .output()
         .expect("start the program")
@@ -26,7 +27,7 @@ fn run(arguments: &[&str]) -> Output {
 
 /// Plays a whole file and returns what the program printed.
 fn play(recipe: &Recipe) -> String {
-    play_with(recipe, &["--exit-at-end", "--exit-after", "30"])
+    play_with(recipe, &["--exit-at-end"])
 }
 
 fn play_with(recipe: &Recipe, options: &[&str]) -> String {
@@ -62,6 +63,53 @@ fn names_the_format_of_a_file() {
     let logo = repository("assets/medium.png");
     let text = assert_clean(&run(&[logo.to_str().unwrap(), "--exit-after", "1"]));
     assert_eq!(text.trim(), "format: PNG (Picture)");
+}
+
+#[test]
+fn shows_every_kind_of_picture() {
+    for recipe in &test_media::STILLS {
+        let text = play(recipe);
+        assert_eq!(number(&text, "shown"), 1.0, "{}", recipe.name);
+    }
+}
+
+#[test]
+fn moving_pictures_repeat_until_paused() {
+    let pause = ["--at", "3", PAUSE, "--exit-after", "4"];
+    for recipe in &test_media::MOVING {
+        let text = play_with(recipe, &pause);
+        let (shown, position) = (number(&text, "shown"), number(&text, "position"));
+        // Five images a second, and one repetition takes a second.
+        assert!(position > 1.5 && position < 3.0, "{}", recipe.name);
+        assert!((shown - position * 5.0).abs() < 1.5, "{}", recipe.name);
+    }
+}
+
+#[test]
+fn a_picture_replaces_a_video_and_the_other_way_round() {
+    let open = |recipe: &Recipe| format!("Open={}", recipe.file().unwrap().display());
+    let picture = open(&test_media::STILLS[0]);
+    let video = open(&test_media::SEEKING[0]);
+    let text = play_with(
+        &test_media::H264,
+        &["--at", "2", &picture, "--exit-after", "3"],
+    );
+    assert_eq!(
+        (number(&text, "picture"), number(&text, "position")),
+        (0.0, 0.0)
+    );
+    let both = [
+        "--at",
+        "2",
+        &picture,
+        "--at",
+        "2.5",
+        &video,
+        "--exit-after",
+        "8",
+    ];
+    let text = play_with(&test_media::H264, &both);
+    assert_eq!(number(&text, "picture"), 3.96);
 }
 
 #[test]

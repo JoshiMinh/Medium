@@ -12,13 +12,21 @@ use std::time::{Duration, Instant};
 
 use medium_audio::Timeline;
 use medium_core::clock::Clock;
-use medium_media::{Frame, Seek};
+use medium_media::Seek;
+use medium_render::Content;
 
 /// Decoded pictures waiting for their time. Each 4K picture is 12 to 25 MB.
 const WAITING_FRAMES: usize = 3;
 
 /// The longest the render thread sleeps before it looks for something new, such as a resize.
 const LONGEST_SLEEP: Duration = Duration::from_millis(10);
+
+/// Something to show, and when.
+pub struct Frame {
+    /// Seconds from the start of the file.
+    pub time: f64,
+    pub content: Content,
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
