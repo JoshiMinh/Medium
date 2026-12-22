@@ -1,0 +1,4 @@
+# Phase 0 experiments. Throwaway: nothing here is reused by the app.
+[workspace]
+resolver = "3"
+members = ["hdr-overlay", "hw-decode"]

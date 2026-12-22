@@ -1,0 +1,11 @@
+[package]
+name = "hdr-overlay"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytemuck = "1.25.2"
+pollster = "1.0.3"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "unstable-wgpu-30", "renderer-femtovg-wgpu"] }
+wgpu = "30"
+winit = "0.30"

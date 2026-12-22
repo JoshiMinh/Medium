@@ -1,0 +1,21 @@
+[package]
+name = "hw-decode"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytemuck = "1.25.2"
+env_logger = "0.11"
+half = { version = "2", features = ["bytemuck"] }
+pollster = "1.0.3"
+wgpu = "30"
+windows = { version = "0.62", features = [
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
+winit = "0.30"
+
+[build-dependencies]
+bindgen = "0.72"
