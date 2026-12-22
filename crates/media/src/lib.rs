@@ -5,6 +5,8 @@
 // C enums are signed on Windows and unsigned elsewhere, so a cast needed there looks useless here.
 #![allow(clippy::unnecessary_cast)]
 
+mod audio;
+mod codec;
 mod error;
 mod frame;
 mod gpu;
@@ -12,6 +14,7 @@ mod input;
 mod reader;
 mod video;
 
+pub use audio::{AudioDecoder, Samples, Sound};
 pub use error::Error;
 pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
 pub use gpu::{GpuDevice, GpuTexture};

@@ -1,6 +1,6 @@
 # Phase 1 findings
 
-Status: steps 1 and 2 of 6 done (workspace, video playback). Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) with FFmpeg 9.0.2. The window was 1280x720 and off-screen, so these numbers count pictures handed to Windows, not pictures seen on the display. Other programs were running.
+Status: steps 1 to 3 of 6 done (workspace, video, sound). Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) with FFmpeg 9.0.2. The window was 1280x720 and off-screen, so these numbers count pictures handed to Windows, not pictures seen on the display. Other programs were running.
 
 ## Video
 
@@ -19,6 +19,20 @@ Not measured yet: the 10 minute 4K60 run that dropped 1 (NVIDIA) and 14 (Intel) 
 
 Decoded values equal software decoding exactly for H.264, AV1, 10-bit HEVC and three formats without hardware support, on both GPUs. Drawn pictures are also equal, except 10-bit HEVC on NVIDIA, which differs from software by at most 0.27 of one 8-bit step. Software keeps 10 bits at the bottom of 16, where the GPU rounds more when it blends colour samples.
 
+## Sound
+
+Sound is the master clock: the device reports when each sample will be heard, and pictures are shown when that time reaches them. Played muted, because tests must not disturb anyone.
+
+| | Target | NVIDIA | Intel |
+|---|---|---|---|
+| Dropped, 32 s of 4K60 with sound | 0 | 0, twice | 0 |
+| Latest picture after its sound | 20 ms | 3.3 and 8.1 ms | 4.2 ms |
+| Times the device ran out of sound | 0 | 0 | 0 |
+
+- Flashes and tones decoded from MP4 with AAC, Matroska with Opus and MPEG-TS with AC-3 match within 0.1 ms.
+- Two copies playing 4K60 at the same time, one on each GPU, dropped 20 pictures (NVIDIA) and 1 (Intel) in 60 s, up to 71 ms late. Sound had no gaps.
+- Not measured: the delay of the display and the loudspeakers, which needs a camera or a microphone. Not tested: unplugging the sound device, and more than two channels.
+
 ## Lessons
 
 1. **A failing decoder can take the whole GPU with it.** FFmpeg 9.0.2 cannot decode 4K HEVC from NVIDIA's encoder with DX12 on NVIDIA. Windows then removes the DX12 device, which the renderer shares. Switching decoder is not enough: the app opens the GPU again and continues with DX11 decoding. The test file then shows all 120 pictures, the first after about 0.8 s.
@@ -28,7 +42,7 @@ Decoded values equal software decoding exactly for H.264, AV1, 10-bit HEVC and t
 
 ## Not done yet
 
-- Sound, pause, seeking and pictures: steps 3 to 5.
+- Pause, seeking and pictures: steps 4 and 5.
 - Rotated videos play unrotated. HDR video is shown without tone mapping (Phase 4).
 - FFmpeg 9.1: winget had no shared LGPL build on 2026-12-22.
-- macOS and Linux: `core` and `platform` pass a type check. `media`, `render` and the app were not built there, because the FFmpeg headers for those systems are missing here. Nothing was run on them.
+- macOS and Linux: `core` and `platform` pass a type check for both, and `audio` for macOS. The other crates were not built there, because the FFmpeg and ALSA files for those systems are missing here. Nothing was run on them.

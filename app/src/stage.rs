@@ -1,12 +1,16 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-//! Where the decoder, the render thread and the window meet. Each holds the lock for only a
+//! Where the decoders, the render thread and the window meet. Each holds the lock for only a
 //! moment, so none of them waits for another's work.
+//!
+//! Playback starts once the first picture is visible and sound is ready. Then sound is the
+//! clock, and pictures follow it. Without sound, an ordinary clock takes its place.
 
 use std::collections::VecDeque;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use medium_audio::Timeline;
 use medium_core::clock::Clock;
 use medium_media::{Frame, Seek};
 
@@ -23,18 +27,41 @@ pub struct Stats {
     pub dropped: u32,
     /// The longest time between two pictures.
     pub longest_gap: Duration,
+    /// The most a picture came after its time, in seconds.
+    pub latest: f64,
+    /// How often the sound device ran out of samples.
+    pub sound_gaps: u32,
     pub first_picture: Option<Instant>,
     last_picture: Option<Instant>,
+}
+
+/// How far the pictures or the sound of a file are.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Part {
+    /// The file has none.
+    #[default]
+    Missing,
+    Preparing,
+    Ready,
+    Ended,
 }
 
 #[derive(Default)]
 struct State {
     seek: Seek,
     frames: VecDeque<Frame>,
-    /// No more frames will come.
-    ended: bool,
+    /// The first frame is on its way to the window.
+    first_taken: bool,
+    video: Part,
+    sound: Part,
+    /// The first frame is still on its way, and nothing follows after those that wait.
+    last_frame_added: bool,
+    /// The clock runs, or would if sound came in time.
+    started: bool,
     end_reported: bool,
     clock: Clock,
+    /// Replaces `clock` while sound plays.
+    timeline: Option<Arc<Timeline>>,
     resize: Option<(u32, u32)>,
     redraw: bool,
     quit: bool,
@@ -49,7 +76,7 @@ pub enum Task {
         /// Which seek the frame belongs to.
         generation: u64,
     },
-    /// The last picture was drawn.
+    /// Everything was shown and heard.
     ReportEnd,
     Quit,
 }
@@ -59,7 +86,7 @@ pub struct Stage {
     state: Mutex<State>,
     /// Something for the render thread.
     task: Condvar,
-    /// Room for another frame.
+    /// Something for the decoders: room for another frame, or a new generation.
     room: Condvar,
 }
 
@@ -68,28 +95,31 @@ impl Stage {
         self.state.lock().unwrap()
     }
 
-    /// Forgets waiting frames and stops the clock at a new position. The clock runs again when
-    /// the first frame from there is visible. Frames of an earlier generation are refused.
-    pub fn restart(&self, time: f64) -> Seek {
-        let mut state = self.state();
-        state.seek = Seek {
-            generation: state.seek.generation + 1,
-            time,
+    /// Prepares for a file that starts playing at a time. Everything of an earlier generation is
+    /// refused from now on.
+    pub fn open(&self, time: f64, has_video: bool, has_sound: bool) -> Seek {
+        let part = |exists| match exists {
+            true => Part::Preparing,
+            false => Part::Missing,
         };
-        state.frames.clear();
-        state.ended = false;
-        state.end_reported = false;
-        state.clock.stop_at(time);
-        state.stats.last_picture = None;
+        let mut state = self.state();
+        (state.video, state.sound) = (part(has_video), part(has_sound));
+        let seek = state.restart(time);
         self.room.notify_all();
-        state.seek
+        seek
+    }
+
+    /// Stops where playback is now, and frees every thread that waits for room.
+    pub fn close(&self) {
+        let time = self.position();
+        self.open(time, false, false);
     }
 
     /// Adds a frame, waiting for room. Returns whether it was still wanted.
     pub fn add(&self, generation: u64, frame: Frame) -> bool {
         let mut state = self.state();
         loop {
-            if state.quit || state.seek.generation != generation {
+            if !state.wants(generation) {
                 return false;
             }
             if state.frames.len() < WAITING_FRAMES {
@@ -101,12 +131,65 @@ impl Stage {
         }
     }
 
-    pub fn end(&self, generation: u64) {
+    /// No more frames will come.
+    pub fn end_video(&self, generation: u64) {
         let mut state = self.state();
-        if state.seek.generation == generation {
-            state.ended = true;
+        if state.wants(generation) {
+            // With a frame still on its way, the clock starts when it is visible.
+            if state.video == Part::Preparing && (state.first_taken || !state.frames.is_empty()) {
+                state.last_frame_added = true;
+            } else {
+                state.video = Part::Ended;
+                state.start();
+            }
             self.task.notify_one();
         }
+    }
+
+    /// Sound is waiting in the timeline. Without one there is no device, and time goes on
+    /// silently.
+    pub fn sound_ready(&self, generation: u64, timeline: Option<Arc<Timeline>>) {
+        let mut state = self.state();
+        if !state.wants(generation) || state.sound == Part::Ended {
+            return;
+        }
+        state.sound = Part::Ready;
+        if let (true, Some(timeline)) = (state.started, &timeline) {
+            // A new device takes over from the ordinary clock.
+            timeline.play();
+        }
+        state.timeline = timeline;
+        state.start();
+        self.task.notify_one();
+    }
+
+    /// The device is gone. Time goes on without it.
+    pub fn sound_lost(&self, generation: u64) {
+        let mut state = self.state();
+        if state.wants(generation) {
+            state.leave_timeline();
+        }
+    }
+
+    /// The last sound was heard. Pictures may go on.
+    pub fn end_sound(&self, generation: u64) {
+        let mut state = self.state();
+        if state.wants(generation) {
+            state.leave_timeline();
+            state.sound = Part::Ended;
+            state.start();
+            self.task.notify_one();
+        }
+    }
+
+    /// Lets the sound thread wait. Returns whether its generation is still wanted.
+    pub fn wait(&self, generation: u64, time: Duration) -> bool {
+        let is_wanted = |state: &mut State| state.wants(generation);
+        let waited = self
+            .room
+            .wait_timeout_while(self.state(), time, is_wanted)
+            .unwrap();
+        waited.0.wants(generation)
     }
 
     pub fn resize(&self, size: (u32, u32)) {
@@ -130,12 +213,17 @@ impl Stage {
         self.state().quit = false;
     }
 
+    /// Seconds from the start of the file.
     pub fn position(&self) -> f64 {
-        self.state().clock.position(Instant::now())
+        let state = self.state();
+        // Before the first sound reaches the loudspeaker, the clock is a moment behind.
+        state.position(Instant::now()).max(state.seek.time)
     }
 
     pub fn stats(&self) -> Stats {
-        self.state().stats
+        let mut state = self.state();
+        state.count_gaps();
+        state.stats
     }
 
     /// Waits until there is something to draw.
@@ -159,15 +247,18 @@ impl Stage {
                     generation,
                 };
             }
-            if state.ended && state.frames.is_empty() && !state.end_reported {
+            if state.has_ended() && !state.end_reported {
                 state.end_reported = true;
+                let position = state.position(Instant::now());
+                state.clock.stop_at(position);
                 return Task::ReportEnd;
             }
-            let Some(next) = state.frames.front() else {
+            let next = state.frames.front().map(|frame| frame.time);
+            let Some(next) = next.filter(|_| state.started) else {
                 state = self.task.wait(state).unwrap();
                 continue;
             };
-            let wait = next.time - state.clock.position(Instant::now());
+            let wait = next - state.position(Instant::now());
             drop(state);
             // Waiting on a lock would oversleep by up to 16 ms on Windows. This sleep is precise.
             std::thread::sleep(Duration::from_secs_f64(wait.max(0.0)).min(LONGEST_SLEEP));
@@ -179,28 +270,107 @@ impl Stage {
     pub fn shown(&self, generation: u64, time: f64) {
         let now = Instant::now();
         let mut state = self.state();
-        if state.seek.generation != generation {
+        if !state.wants(generation) {
             return;
         }
-        if !state.clock.is_running() {
-            state.clock.run_from(time, now);
+        let late = state.position(now) - time;
+        let was_started = state.started;
+        if state.video == Part::Preparing {
+            state.video = match state.last_frame_added {
+                true => Part::Ended,
+                false => Part::Ready,
+            };
+            state.start();
         }
         let stats = &mut state.stats;
         stats.shown += 1;
         stats.first_picture.get_or_insert(now);
-        if let Some(last) = stats.last_picture.replace(now) {
-            stats.longest_gap = stats.longest_gap.max(now - last);
+        // The time after the first picture depends on when sound is ready.
+        if was_started {
+            stats.latest = stats.latest.max(late);
+            if let Some(last) = stats.last_picture.replace(now) {
+                stats.longest_gap = stats.longest_gap.max(now - last);
+            }
         }
     }
 }
 
 impl State {
-    /// The newest frame whose time has come. Before the clock runs, that is the first one.
-    fn due(&mut self, now: Instant) -> Option<Frame> {
-        if !self.clock.is_running() {
-            return self.frames.pop_front();
+    fn wants(&self, generation: u64) -> bool {
+        !self.quit && self.seek.generation == generation
+    }
+
+    fn position(&self, now: Instant) -> f64 {
+        match &self.timeline {
+            Some(timeline) if self.started => timeline.position(now),
+            _ => self.clock.position(now),
         }
-        let position = self.clock.position(now);
+    }
+
+    fn restart(&mut self, time: f64) -> Seek {
+        self.count_gaps();
+        if let Some(timeline) = self.timeline.take() {
+            timeline.pause();
+        }
+        self.seek = Seek {
+            generation: self.seek.generation + 1,
+            time,
+        };
+        self.frames.clear();
+        self.first_taken = false;
+        self.last_frame_added = false;
+        self.started = false;
+        self.end_reported = false;
+        self.clock.stop_at(time);
+        self.stats.last_picture = None;
+        self.seek
+    }
+
+    /// Starts the clock if nothing is still being prepared.
+    fn start(&mut self) {
+        if self.started || self.video == Part::Preparing || self.sound == Part::Preparing {
+            return;
+        }
+        self.started = true;
+        match &self.timeline {
+            Some(timeline) => timeline.play(),
+            None => self.clock.run_from(self.seek.time, Instant::now()),
+        }
+    }
+
+    /// Continues with the ordinary clock from where sound is.
+    fn leave_timeline(&mut self) {
+        self.count_gaps();
+        let now = Instant::now();
+        let position = self.position(now);
+        if self.timeline.take().is_some() && self.started {
+            self.clock.run_from(position, now);
+        }
+    }
+
+    fn count_gaps(&mut self) {
+        if let Some(timeline) = &self.timeline {
+            self.stats.sound_gaps += timeline.take_gaps();
+        }
+    }
+
+    fn has_ended(&self) -> bool {
+        let is_done = |part| matches!(part, Part::Missing | Part::Ended);
+        let had_any = self.video != Part::Missing || self.sound != Part::Missing;
+        had_any && is_done(self.video) && is_done(self.sound) && self.frames.is_empty()
+    }
+
+    /// The newest frame whose time has come. The first one is due at once.
+    fn due(&mut self, now: Instant) -> Option<Frame> {
+        if !self.first_taken {
+            let first = self.frames.pop_front();
+            self.first_taken = first.is_some();
+            return first;
+        }
+        if !self.started {
+            return None;
+        }
+        let position = self.position(now);
         let mut due = None;
         while self.frames.front().is_some_and(|f| f.time <= position) {
             if due.is_some() {

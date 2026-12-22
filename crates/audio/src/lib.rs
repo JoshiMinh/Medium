@@ -1,0 +1,9 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! Sound output, and the clock it gives to everything else.
+
+mod output;
+mod timeline;
+
+pub use output::Output;
+pub use timeline::Timeline;

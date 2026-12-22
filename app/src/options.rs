@@ -3,7 +3,7 @@
 //! The command line:
 //!
 //! ```text
-//! medium [FILE] [--gpu NAME] [--stats]
+//! medium [FILE] [--gpu NAME] [--mute] [--stats]
 //!        [--background] [--exit-after SECONDS] [--exit-at-end]
 //! ```
 
@@ -23,6 +23,7 @@ pub struct Options {
     /// Close after the last picture.
     pub exit_at_end: bool,
     pub gpu: GpuChoice,
+    pub muted: bool,
     /// Print measurements when closing.
     pub stats: bool,
 }
@@ -35,6 +36,7 @@ impl Options {
             exit_after: None,
             exit_at_end: false,
             gpu: GpuChoice::Display,
+            muted: false,
             stats: false,
         };
         let mut arguments = arguments.into_iter();
@@ -42,6 +44,7 @@ impl Options {
             match argument.to_str() {
                 Some("--background") => options.place = Place::Background,
                 Some("--exit-at-end") => options.exit_at_end = true,
+                Some("--mute") => options.muted = true,
                 Some("--stats") => options.stats = true,
                 Some("--gpu") => {
                     let name = arguments.next().and_then(|name| name.into_string().ok());
@@ -82,6 +85,7 @@ mod tests {
             exit_after: Some(Duration::from_millis(1500)),
             exit_at_end: true,
             gpu: GpuChoice::Named("Intel".into()),
+            muted: true,
             stats: true,
         };
         let parsed = parse(&[
@@ -91,6 +95,7 @@ mod tests {
             "--background",
             "--gpu",
             "Intel",
+            "--mute",
             "--stats",
             "--exit-at-end",
         ]);

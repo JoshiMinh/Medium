@@ -1,0 +1,220 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! Decodes the sound of a file and keeps the sound device supplied.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use medium_audio::Output;
+use medium_media::{AudioDecoder, Error, Message, Reader, Samples, Seek, Sound, Stream};
+
+use crate::stage::Stage;
+
+/// Enough sound to start with, in seconds.
+const ENOUGH: f64 = 0.1;
+
+/// How often to look for room in the device's buffer, which holds half a second.
+const LOOK: Duration = Duration::from_millis(50);
+
+/// How often to look for a device if there is none.
+const RETRY: Duration = Duration::from_secs(1);
+
+/// Timestamps are rounded and drift a little. A larger difference is a real gap or overlap.
+const TOLERANCE: f64 = 0.010;
+
+/// Used while there is no device.
+const USUAL_FORMAT: (u32, usize) = (48_000, 2);
+
+/// The thread that decodes sound.
+pub struct Sounding {
+    decoder: AudioDecoder,
+    index: usize,
+    seek: Seek,
+    reader: Arc<Reader>,
+    stage: Arc<Stage>,
+    muted: bool,
+    output: Option<Output>,
+    tried: Instant,
+    /// The time in the file of the next sample the device gets.
+    next: f64,
+    /// Nothing was given to the device since the last seek.
+    is_first: bool,
+    /// The stage knows that sound is waiting.
+    is_ready: bool,
+}
+
+impl Sounding {
+    pub fn new(
+        stream: Stream,
+        seek: Seek,
+        reader: Arc<Reader>,
+        stage: Arc<Stage>,
+        muted: bool,
+    ) -> Result<Self, Error> {
+        let (rate, channels) = USUAL_FORMAT;
+        let index = stream.index;
+        Ok(Self {
+            decoder: AudioDecoder::new(stream, rate, channels)?,
+            index,
+            seek,
+            reader,
+            stage,
+            muted,
+            output: None,
+            tried: Instant::now(),
+            next: 0.0,
+            is_first: true,
+            is_ready: false,
+        })
+    }
+
+    pub fn run(mut self) {
+        self.open_output();
+        self.restart(self.seek);
+        loop {
+            // Before decoding, because the samples are made for the device.
+            self.check_output();
+            match self.decoder.decode() {
+                Ok(Sound::Samples(samples)) => {
+                    self.play(samples);
+                    continue;
+                }
+                Ok(Sound::NeedsPacket) => {}
+                Ok(Sound::End) | Err(_) => self.finish(),
+            }
+            match self.reader.take(self.index) {
+                Message::Packet(packet) => self.decoder.push(Some(packet)),
+                Message::End => self.decoder.push(None),
+                Message::Seeked(seek) => {
+                    self.decoder.flush();
+                    self.restart(seek);
+                }
+                Message::Stopped => return,
+            }
+        }
+    }
+
+    fn open_output(&mut self) {
+        self.tried = Instant::now();
+        match Output::open(self.muted) {
+            Ok(output) => {
+                let timeline = output.timeline();
+                self.decoder
+                    .convert_to(timeline.rate(), timeline.channels());
+                self.output = Some(output);
+            }
+            Err(problem) => eprintln!("no sound: {problem}"),
+        }
+    }
+
+    fn restart(&mut self, seek: Seek) {
+        self.seek = seek;
+        self.begin_at(seek.time);
+    }
+
+    fn begin_at(&mut self, time: f64) {
+        self.next = time;
+        self.is_first = true;
+        self.is_ready = false;
+        if let Some(output) = &self.output {
+            output.timeline().restart(time);
+        }
+    }
+
+    /// Replaces a lost device, or looks for one from time to time.
+    fn check_output(&mut self) {
+        if self.output.as_ref().is_some_and(Output::is_lost) {
+            self.stage.sound_lost(self.seek.generation);
+            self.output = None;
+        } else if self.output.is_some() || self.tried.elapsed() < RETRY {
+            return;
+        }
+        self.open_output();
+        // Sound that should have been heard meanwhile is skipped.
+        self.begin_at(self.stage.position());
+    }
+
+    /// Gives samples to the device, so that each is heard at its time. Returns when they fit, or
+    /// when they are no longer wanted.
+    fn play(&mut self, samples: Samples) {
+        let Some(output) = &self.output else {
+            return self.skip(samples);
+        };
+        let timeline = output.timeline().clone();
+        let (rate, channels) = (timeline.rate() as f64, timeline.channels());
+        let gap = samples.time - self.next;
+        let gap = if self.is_first || gap.abs() > TOLERANCE {
+            (gap * rate).round() as i64
+        } else {
+            0
+        };
+        let have = samples.data.len() / channels;
+        if gap < 0 && gap.unsigned_abs() as usize >= have {
+            return; // All of it is too early.
+        }
+        self.is_first = false;
+        let silence = vec![0.0; channels * (timeline.rate() as usize / 10)];
+        let mut missing = gap.max(0) as usize * channels;
+        let mut data = &samples.data[gap.min(0).unsigned_abs() as usize * channels..];
+        while missing > 0 || !data.is_empty() {
+            let piece = match missing {
+                0 => data,
+                _ => &silence[..missing.min(silence.len())],
+            };
+            let taken = timeline.write(piece);
+            if missing > 0 {
+                missing -= taken;
+            } else {
+                data = &data[taken..];
+            }
+            self.next += (taken / channels) as f64 / rate;
+            if !self.is_ready && (taken == 0 || timeline.buffered() >= ENOUGH) {
+                self.is_ready = true;
+                let generation = self.seek.generation;
+                self.stage.sound_ready(generation, Some(timeline.clone()));
+            }
+            if taken == 0 {
+                let is_lost = self.output.as_ref().is_some_and(Output::is_lost);
+                if is_lost || !self.stage.wait(self.seek.generation, LOOK) {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Keeps pace without a device.
+    fn skip(&mut self, samples: Samples) {
+        let generation = self.seek.generation;
+        if !self.is_ready {
+            self.is_ready = true;
+            self.stage.sound_ready(generation, None);
+        }
+        while samples.time > self.stage.position() + ENOUGH {
+            if !self.stage.wait(generation, LOOK) {
+                return;
+            }
+        }
+    }
+
+    /// Waits until the last sound was heard.
+    fn finish(&mut self) {
+        let generation = self.seek.generation;
+        if let Some(output) = &self.output {
+            let timeline = output.timeline();
+            timeline.finish();
+            if !self.is_first && !self.is_ready {
+                self.is_ready = true;
+                self.stage.sound_ready(generation, Some(timeline.clone()));
+            }
+            // Half a sample, because the position is rounded.
+            let end = self.next - 0.5 / timeline.rate() as f64;
+            while !self.is_first && self.stage.position() < end && !output.is_lost() {
+                let left = Duration::from_secs_f64((end - self.stage.position()).max(0.001));
+                if !self.stage.wait(generation, left.min(LOOK)) {
+                    return;
+                }
+            }
+        }
+        self.stage.end_sound(generation);
+    }
+}

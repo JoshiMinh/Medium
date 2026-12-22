@@ -11,6 +11,9 @@ windows = { workspace = true, features = ["Win32_Graphics_Direct3D12"] }
 [build-dependencies]
 bindgen = "0.72"
 
+[dev-dependencies]
+test-media.workspace = true
+
 [lints.rust]
 # FFmpeg is a C library. Unsafe code stays inside this crate.
 unsafe_op_in_unsafe_fn = "deny"

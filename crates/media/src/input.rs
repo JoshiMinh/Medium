@@ -47,7 +47,8 @@ impl Drop for Packet {
 pub struct Stream {
     pub index: usize,
     pub(crate) parameters: *mut ff::AVCodecParameters,
-    /// Seconds per timestamp unit.
+    /// Seconds per timestamp unit, as FFmpeg writes it and as a number.
+    pub(crate) time_base: ff::AVRational,
     pub(crate) time_unit: f64,
     /// The timestamp in seconds at which the file starts.
     pub(crate) start: f64,
@@ -104,6 +105,10 @@ impl Input {
         self.best(ff::AVMEDIA_TYPE_VIDEO)
     }
 
+    pub fn audio(&self) -> Result<Option<Stream>, Error> {
+        self.best(ff::AVMEDIA_TYPE_AUDIO)
+    }
+
     fn best(&self, kind: ff::AVMediaType) -> Result<Option<Stream>, Error> {
         unsafe {
             let index = ff::av_find_best_stream(self.format, kind, -1, -1, null_mut(), 0);
@@ -120,6 +125,7 @@ impl Input {
             let result = Stream {
                 index: index as usize,
                 parameters: allocated(ff::avcodec_parameters_alloc())?,
+                time_base: source.time_base,
                 time_unit: source.time_base.num as f64 / source.time_base.den as f64,
                 start: self.start().unwrap_or(0) as f64 / ff::AV_TIME_BASE as f64,
                 pixel_shape: if shape.num > 0 && shape.den > 0 {

@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+medium-audio.workspace = true
 medium-core.workspace = true
 medium-media.workspace = true
 medium-platform.workspace = true

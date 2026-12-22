@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 1: building the engine. The app opens a plain window and plays video without sound, decoded by the GPU where possible. Sound, pause, seeking and pictures come next. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
+Phase 1: building the engine. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Pause, seeking and pictures come next. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
 
 Phase 0 results, on Windows:
 
@@ -44,6 +44,7 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | `app/` | The program |
 | `crates/core/` | Format and command registries, clock |
 | `crates/media/` | Reading and decoding. The only crate that uses FFmpeg |
+| `crates/audio/` | Sound output, and the clock that playback follows |
 | `crates/render/` | Drawing with the GPU |
 | `crates/platform/` | Everything specific to one operating system |
 | `assets/` | Logo, app icons and the icon build script |
@@ -64,7 +65,7 @@ You need:
 cargo run --release -- FILE
 ```
 
-`--background` keeps the window off the desktop and never takes focus. `--exit-after SECONDS` and `--exit-at-end` close it again. `--gpu NAME` picks a GPU by part of its name, and `--stats` prints measurements when the app closes.
+`--background` keeps the window off the desktop and never takes focus or makes a sound. `--mute` only silences it. `--exit-after SECONDS` and `--exit-at-end` close it again. `--gpu NAME` picks a GPU by part of its name, and `--stats` prints measurements when the app closes.
 
 Checks before each commit. The tests use background windows only, and need an `ffmpeg` program with x264, x265 and SVT-AV1 to make their videos:
 

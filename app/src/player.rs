@@ -1,70 +1,91 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-//! Plays one file: a thread that reads it and a thread that decodes its video.
+//! Plays one file: a thread that reads it, and one each that decodes its video and its sound.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use medium_media::{Input, Message, Output, Reader, Seek, VideoDecoder};
-
 use medium_render::Gpu;
 
+use crate::sound::Sounding;
 use crate::stage::Stage;
 
 /// Frames this close before the requested time count as reaching it.
 const TOLERANCE: f64 = 0.0005;
 
+pub struct Settings {
+    /// Where to start, in seconds.
+    pub time: f64,
+    /// Lets the video decoder use the renderer's own device, which is fastest.
+    pub share_gpu: bool,
+    pub muted: bool,
+}
+
 pub struct Player {
     reader: Arc<Reader>,
     stage: Arc<Stage>,
-    video: Option<JoinHandle<()>>,
-    /// The decoder in use, and what happened to those before it.
+    threads: Vec<JoinHandle<()>>,
+    /// The video decoder in use, and what happened to those before it.
     decoder: Arc<Mutex<String>>,
     /// Closing a decoder after its GPU would crash.
     _gpu: Arc<Gpu>,
 }
 
 impl Player {
-    /// Starts playing from a time. `seek` comes from `Stage::restart`. `share` lets the decoder use
-    /// the renderer's own device, which is fastest.
+    /// Opens a file and starts playing it.
     pub fn open(
         path: &Path,
-        seek: Seek,
+        settings: Settings,
         stage: Arc<Stage>,
         gpu: Arc<Gpu>,
-        share: bool,
     ) -> Result<Self, String> {
-        let device = share.then(|| gpu.decoder_device()).flatten();
         let input = Input::open(path).map_err(|e| e.to_string())?;
-        let stream = input.video().map_err(|e| e.to_string())?;
-        let stream = stream.ok_or("there is no video in this file")?;
-        let index = stream.index;
-        let decoder = VideoDecoder::new(stream, device).map_err(|e| e.to_string())?;
-        let reader = Arc::new(Reader::start(input, &[index]));
-        if seek.time > 0.0 {
-            reader.seek(seek);
+        let video = input.video().map_err(|e| e.to_string())?;
+        let sound = input.audio().map_err(|e| e.to_string())?;
+        let both = [&video, &sound];
+        let streams: Vec<usize> = both.into_iter().flatten().map(|s| s.index).collect();
+        if streams.is_empty() {
+            return Err("there is no video or sound in this file".into());
         }
-        let description = Arc::new(Mutex::new(String::new()));
-        let task = Decoding {
-            decoder,
-            index,
-            seek,
-            reader: reader.clone(),
-            stage: stage.clone(),
-            description: description.clone(),
-        };
-        let video = std::thread::Builder::new()
-            .name("video".into())
-            .spawn(move || task.run())
-            .map_err(|e| e.to_string())?;
-        Ok(Self {
-            reader,
+        let time = settings.time;
+        let seek = stage.open(time, video.is_some(), sound.is_some());
+        let mut player = Self {
+            reader: Arc::new(Reader::start(input, &streams)),
             stage,
-            video: Some(video),
-            decoder: description,
-            _gpu: gpu,
-        })
+            threads: Vec::new(),
+            decoder: Arc::default(),
+            _gpu: gpu.clone(),
+        };
+        if time > 0.0 {
+            player.reader.seek(seek);
+        }
+        if let Some(stream) = video {
+            let device = settings.share_gpu.then(|| gpu.decoder_device()).flatten();
+            let task = Watching {
+                index: stream.index,
+                decoder: VideoDecoder::new(stream, device).map_err(|e| e.to_string())?,
+                seek,
+                reader: player.reader.clone(),
+                stage: player.stage.clone(),
+                description: player.decoder.clone(),
+            };
+            player.start("video", move || task.run())?;
+        }
+        if let Some(stream) = sound {
+            let (reader, stage) = (player.reader.clone(), player.stage.clone());
+            let task = Sounding::new(stream, seek, reader, stage, settings.muted);
+            let task = task.map_err(|e| e.to_string())?;
+            player.start("sound", move || task.run())?;
+        }
+        Ok(player)
+    }
+
+    fn start(&mut self, name: &str, work: impl FnOnce() + Send + 'static) -> Result<(), String> {
+        let thread = std::thread::Builder::new().name(name.into()).spawn(work);
+        self.threads.push(thread.map_err(|e| e.to_string())?);
+        Ok(())
     }
 
     pub fn decoder(&self) -> String {
@@ -74,16 +95,16 @@ impl Player {
 
 impl Drop for Player {
     fn drop(&mut self) {
-        // Frees the video thread if it waits for room.
-        self.stage.restart(self.stage.position());
+        self.stage.close();
         self.reader.stop();
-        if let Some(thread) = self.video.take() {
+        for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
     }
 }
 
-struct Decoding {
+/// The thread that decodes video.
+struct Watching {
     decoder: VideoDecoder,
     index: usize,
     seek: Seek,
@@ -92,7 +113,7 @@ struct Decoding {
     description: Arc<Mutex<String>>,
 }
 
-impl Decoding {
+impl Watching {
     fn run(mut self) {
         let mut name = "";
         loop {
@@ -113,7 +134,7 @@ impl Decoding {
                     continue;
                 }
                 Ok(Output::NeedsPacket) => {}
-                Ok(Output::End) | Err(_) => self.stage.end(self.seek.generation),
+                Ok(Output::End) | Err(_) => self.stage.end_video(self.seek.generation),
             }
             match self.reader.take(self.index) {
                 Message::Packet(packet) => self.decoder.push(Some(packet)),

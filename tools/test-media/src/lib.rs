@@ -54,6 +54,35 @@ pub const YUV444_10_BIT: Recipe = recipe(
     "-f lavfi -i testsrc2=s=640x360:r=25:d=1 -c:v ffv1 -pix_fmt yuv444p10le",
 );
 
+/// A white flash and a tone at every full second, in containers and codecs that keep time in
+/// different ways.
+pub const FLASH_AND_TONE: [Recipe; 3] = [
+    recipe(
+        "flash-aac.mp4",
+        "-f lavfi -i color=black:s=320x180:r=50:d=5,drawbox=t=fill:color=white:enable=lt(mod(t\\,1)\\,0.1) \
+         -f lavfi -i aevalsrc=0.8*sin(2*PI*1000*t)*lt(mod(t\\,1)\\,0.1):s=44100:d=5 \
+         -c:v libx264 -bf 2 -pix_fmt yuv420p -c:a aac",
+    ),
+    recipe(
+        "flash-opus.mkv",
+        "-f lavfi -i color=black:s=320x180:r=50:d=5,drawbox=t=fill:color=white:enable=lt(mod(t\\,1)\\,0.1) \
+         -f lavfi -i aevalsrc=0.8*sin(2*PI*1000*t)*lt(mod(t\\,1)\\,0.1):s=48000:d=5 \
+         -c:v libx264 -bf 2 -pix_fmt yuv420p -c:a libopus",
+    ),
+    // Its timestamps do not start at zero.
+    recipe(
+        "flash-ac3.ts",
+        "-f lavfi -i color=black:s=320x180:r=50:d=5,drawbox=t=fill:color=white:enable=lt(mod(t\\,1)\\,0.1) \
+         -f lavfi -i aevalsrc=0.8*sin(2*PI*1000*t)*lt(mod(t\\,1)\\,0.1):s=48000:d=5 \
+         -c:v libx264 -bf 2 -pix_fmt yuv420p -c:a ac3",
+    ),
+];
+/// Sound without video.
+pub const FLAC: Recipe = recipe(
+    "tone-44khz-3s.flac",
+    "-f lavfi -i sine=440:r=44100:d=3 -c:a flac",
+);
+
 impl Recipe {
     /// The path of the file, made now if it is missing. Fails with ffmpeg's own words, for
     /// example if this computer lacks the encoder.

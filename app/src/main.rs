@@ -6,6 +6,7 @@
 mod options;
 mod player;
 mod rendering;
+mod sound;
 mod stage;
 
 use std::path::PathBuf;
@@ -26,7 +27,7 @@ use winit::keyboard::{Key, ModifiersState};
 use winit::window::{Window, WindowId};
 
 use options::Options;
-use player::Player;
+use player::{Player, Settings};
 use rendering::{Rendering, Report};
 use stage::Stage;
 
@@ -115,16 +116,20 @@ impl App {
         let old = self.player.take();
         let (stage, events, number) = (self.stage.clone(), self.events.clone(), self.opens);
         let (path, gpu) = (current.path.clone(), gpu.clone());
-        // After a loss, decode apart from the renderer, so it can't happen again.
-        let share = current.gpu_losses == 0;
+        let settings = Settings {
+            time,
+            // After a loss, decode apart from the renderer, so it can't happen again.
+            share_gpu: current.gpu_losses == 0,
+            // Tests run in the background and must not be heard either.
+            muted: self.options.muted || self.options.place == Place::Background,
+        };
         std::thread::spawn(move || {
             drop(old);
             let result = formats::identify_file(&path).map_err(|e| e.to_string());
             let result = result.and_then(|format| {
                 let format = format.ok_or("the format is not recognised")?;
                 println!("format: {} ({:?})", format.name, format.kind);
-                let seek = stage.restart(time);
-                Player::open(&path, seek, stage, gpu, share)
+                Player::open(&path, settings, stage, gpu)
             });
             let _ = events.send_event(Event::Opened(number, result));
         });
@@ -207,6 +212,8 @@ impl App {
             "longest gap: {:.1} ms",
             stats.longest_gap.as_secs_f64() * 1e3
         );
+        println!("latest picture: {:.1} ms", stats.latest * 1e3);
+        println!("sound gaps: {}", stats.sound_gaps);
         println!("position: {:.3} s", self.stage.position());
     }
 }

@@ -74,6 +74,13 @@ fn plays_every_picture_of_a_video() {
     assert!(dropped < 30, "{dropped} pictures were dropped");
 }
 
+#[test]
+fn plays_sound_without_video() {
+    let text = play(&test_media::FLAC);
+    assert_eq!(number(&text, "sound gaps"), 0);
+    assert!(text.contains("position: 3.0"), "{text}");
+}
+
 /// On NVIDIA with FFmpeg 9.0 this loses the GPU while the file opens.
 #[test]
 fn plays_a_file_that_breaks_the_decoder() {

@@ -4,6 +4,8 @@
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
+#include <libavutil/opt.h>
+#include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 #ifdef _WIN32
 #include <libavutil/hwcontext_d3d12va.h>

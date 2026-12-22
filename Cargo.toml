@@ -10,6 +10,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+medium-audio = { path = "crates/audio" }
 medium-core = { path = "crates/core" }
 medium-media = { path = "crates/media" }
 medium-platform = { path = "crates/platform" }

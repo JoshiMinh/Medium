@@ -11,13 +11,13 @@ fn main() {
     let folder = std::env::var("FFMPEG_DIR")
         .expect("set FFMPEG_DIR to the folder of an LGPL shared FFmpeg build");
     println!("cargo:rustc-link-search=native={folder}/lib");
-    for library in ["avcodec", "avformat", "avutil", "swscale"] {
+    for library in ["avcodec", "avformat", "avutil", "swresample", "swscale"] {
         println!("cargo:rustc-link-lib={library}");
     }
     let mut builder = bindgen::Builder::default()
         .header("wrapper.h")
         .clang_arg(format!("-I{folder}/include"))
-        .allowlist_function("av_.*|avcodec_.*|avformat_.*|sws_.*")
+        .allowlist_function("av_.*|avcodec_.*|avformat_.*|swr_.*|sws_.*")
         .allowlist_type("AV.*")
         .allowlist_var("AV_.*|MEDIUM_.*")
         .prepend_enum_name(false)
