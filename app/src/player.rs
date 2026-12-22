@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use medium_media::{Input, Message, Output, Reader, Seek, VideoDecoder};
+use medium_media::{Frame, Input, Message, Output, Reader, Seek, VideoDecoder};
 use medium_render::Gpu;
 
 use crate::sound::Sounding;
@@ -26,6 +26,9 @@ pub struct Settings {
 pub struct Player {
     reader: Arc<Reader>,
     stage: Arc<Stage>,
+    /// How the stage calls this file.
+    file: u64,
+    duration: Option<f64>,
     threads: Vec<JoinHandle<()>>,
     /// The video decoder in use, and what happened to those before it.
     decoder: Arc<Mutex<String>>,
@@ -49,11 +52,13 @@ impl Player {
         if streams.is_empty() {
             return Err("there is no video or sound in this file".into());
         }
-        let time = settings.time;
+        let (time, duration) = (settings.time, input.duration());
         let seek = stage.open(time, video.is_some(), sound.is_some());
         let mut player = Self {
             reader: Arc::new(Reader::start(input, &streams)),
             stage,
+            file: seek.generation,
+            duration,
             threads: Vec::new(),
             decoder: Arc::default(),
             _gpu: gpu.clone(),
@@ -69,6 +74,7 @@ impl Player {
                 seek,
                 reader: player.reader.clone(),
                 stage: player.stage.clone(),
+                skipped: None,
                 description: player.decoder.clone(),
             };
             player.start("video", move || task.run())?;
@@ -88,6 +94,12 @@ impl Player {
         Ok(())
     }
 
+    /// Continues from another time, or from the nearest one that the file has.
+    pub fn seek(&self, time: f64) {
+        let last = self.duration.unwrap_or(f64::INFINITY);
+        self.reader.seek(self.stage.seek(time.min(last).max(0.0)));
+    }
+
     pub fn decoder(&self) -> String {
         self.decoder.lock().unwrap().clone()
     }
@@ -95,7 +107,7 @@ impl Player {
 
 impl Drop for Player {
     fn drop(&mut self) {
-        self.stage.close();
+        self.stage.close(self.file);
         self.reader.stop();
         for thread in self.threads.drain(..) {
             let _ = thread.join();
@@ -111,6 +123,8 @@ struct Watching {
     reader: Arc<Reader>,
     stage: Arc<Stage>,
     description: Arc<Mutex<String>>,
+    /// The last picture before the requested time. Shown if nothing follows.
+    skipped: Option<Frame>,
 }
 
 impl Watching {
@@ -129,18 +143,27 @@ impl Watching {
                     }
                     if frame.time >= self.seek.time - TOLERANCE {
                         // If the frame is refused, a seek or a stop is on its way to us.
+                        self.skipped = None;
                         self.stage.add(self.seek.generation, frame);
+                    } else {
+                        self.skipped = Some(frame);
                     }
                     continue;
                 }
                 Ok(Output::NeedsPacket) => {}
-                Ok(Output::End) | Err(_) => self.stage.end_video(self.seek.generation),
+                Ok(Output::End) | Err(_) => {
+                    if let Some(frame) = self.skipped.take() {
+                        self.stage.add(self.seek.generation, frame);
+                    }
+                    self.stage.end_video(self.seek.generation);
+                }
             }
             match self.reader.take(self.index) {
                 Message::Packet(packet) => self.decoder.push(Some(packet)),
                 Message::End => self.decoder.push(None),
                 Message::Seeked(seek) => {
                     self.decoder.flush();
+                    self.skipped = None;
                     self.seek = seek;
                 }
                 Message::Stopped => return,

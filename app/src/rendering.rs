@@ -80,6 +80,7 @@ fn run(
         match stage.next() {
             Task::Draw {
                 resize,
+                clear,
                 frame,
                 generation,
             } => {
@@ -87,7 +88,7 @@ fn run(
                     screen.resize(size);
                 }
                 let time = frame.as_ref().map(|f| f.time);
-                if frame.is_some() {
+                if clear || frame.is_some() {
                     screen.show(frame)?;
                 }
                 screen.draw(|| window.pre_present_notify());

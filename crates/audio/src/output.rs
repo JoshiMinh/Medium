@@ -15,7 +15,7 @@ use crate::timeline::{Reading, Timeline};
 pub struct Output {
     timeline: Arc<Timeline>,
     lost: Arc<AtomicBool>,
-    _stream: cpal::Stream,
+    stream: cpal::Stream,
 }
 
 impl Output {
@@ -77,12 +77,24 @@ impl Output {
         Ok(Self {
             timeline,
             lost,
-            _stream: stream,
+            stream,
         })
     }
 
     pub fn timeline(&self) -> &Arc<Timeline> {
         &self.timeline
+    }
+
+    /// Lets the device rest while there is nothing to play, or wakes it.
+    pub fn set_running(&self, running: bool) {
+        let result = match running {
+            true => self.stream.play(),
+            false => self.stream.pause(),
+        };
+        // Some devices can't rest, and then play silence. All must wake.
+        if running && result.is_err() {
+            self.lost.store(true, Ordering::Release);
+        }
     }
 
     /// Whether the device is gone, for example unplugged. Open another one.

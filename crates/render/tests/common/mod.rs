@@ -56,6 +56,18 @@ impl Player {
     }
 }
 
+#[allow(dead_code)] // Not every test program uses it.
+impl Player {
+    /// Returns the first frame at or after a time.
+    pub fn seek(&mut self, time: f64) -> Frame {
+        self.input.seek(time).unwrap();
+        self.decoder.flush();
+        std::iter::from_fn(|| self.next())
+            .find(|frame| frame.time >= time - 0.0005)
+            .expect("a frame there")
+    }
+}
+
 /// Every GPU in this computer, found by name so a missing one is only skipped.
 #[allow(dead_code)] // Not every test program uses it.
 pub fn gpus() -> Vec<Gpu> {
@@ -136,7 +148,7 @@ fn draw(gpu: &Gpu, compositor: &mut Compositor, frame: Frame) -> Result<Vec<f32>
 
 /// Every stored value of a picture in normal memory: brightness first, then both colours. Their
 /// place in memory differs between decoders, but the values may not.
-fn values(frame: &Frame) -> Vec<u16> {
+pub fn values(frame: &Frame) -> Vec<u16> {
     let Pixels::Memory(planes) = frame.pixels() else {
         panic!("the picture is still on the GPU");
     };
@@ -161,8 +173,8 @@ fn values(frame: &Frame) -> Vec<u16> {
 }
 
 /// Compares the first frames with software decoding. The decoded values must be equal. Drawing
-/// straight from the decoder must equal drawing a copy, and come close to software. Returns the decoder used, or why the GPU
-/// was lost.
+/// straight from the decoder must equal drawing a copy, and come close to software. Returns the
+/// decoder used, or why the GPU was lost.
 pub fn compare(
     gpu: &Gpu,
     device: Option<GpuDevice>,

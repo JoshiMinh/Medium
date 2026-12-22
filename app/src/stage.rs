@@ -31,8 +31,14 @@ pub struct Stats {
     pub latest: f64,
     /// How often the sound device ran out of samples.
     pub sound_gaps: u32,
+    /// The time in the file of the picture in the window.
+    pub picture: Option<f64>,
+    /// The longest time from a seek to its picture.
+    pub slowest_seek: Duration,
     pub first_picture: Option<Instant>,
     last_picture: Option<Instant>,
+    /// When the seek came whose picture is not visible yet.
+    asked: Option<Instant>,
 }
 
 /// How far the pictures or the sound of a file are.
@@ -48,6 +54,8 @@ enum Part {
 
 #[derive(Default)]
 struct State {
+    /// The generation in which the current file was opened.
+    file: u64,
     seek: Seek,
     frames: VecDeque<Frame>,
     /// The first frame is on its way to the window.
@@ -56,14 +64,16 @@ struct State {
     sound: Part,
     /// The first frame is still on its way, and nothing follows after those that wait.
     last_frame_added: bool,
-    /// The clock runs, or would if sound came in time.
+    /// Everything is prepared. The clock runs unless paused.
     started: bool,
+    paused: bool,
     end_reported: bool,
     clock: Clock,
     /// Replaces `clock` while sound plays.
     timeline: Option<Arc<Timeline>>,
     resize: Option<(u32, u32)>,
     redraw: bool,
+    clear: bool,
     quit: bool,
     stats: Stats,
 }
@@ -72,6 +82,8 @@ struct State {
 pub enum Task {
     Draw {
         resize: Option<(u32, u32)>,
+        /// Remove the picture of the last file.
+        clear: bool,
         frame: Option<Frame>,
         /// Which seek the frame belongs to.
         generation: u64,
@@ -95,8 +107,8 @@ impl Stage {
         self.state.lock().unwrap()
     }
 
-    /// Prepares for a file that starts playing at a time. Everything of an earlier generation is
-    /// refused from now on.
+    /// Prepares for a file that starts at a time. Everything of an earlier generation is refused
+    /// from now on. The generation also identifies the file.
     pub fn open(&self, time: f64, has_video: bool, has_sound: bool) -> Seek {
         let part = |exists| match exists {
             true => Part::Preparing,
@@ -105,14 +117,59 @@ impl Stage {
         let mut state = self.state();
         (state.video, state.sound) = (part(has_video), part(has_sound));
         let seek = state.restart(time);
+        state.file = seek.generation;
+        state.clear = !has_video;
+        self.task.notify_one();
         self.room.notify_all();
         seek
     }
 
-    /// Stops where playback is now, and frees every thread that waits for room.
-    pub fn close(&self) {
+    /// Stops where playback is now, and frees every thread that waits for room. Does nothing if
+    /// another file was opened since.
+    pub fn close(&self, file: u64) {
         let time = self.position();
-        self.open(time, false, false);
+        let mut state = self.state();
+        if state.file == file {
+            (state.video, state.sound) = (Part::Missing, Part::Missing);
+            state.restart(time);
+            self.room.notify_all();
+        }
+    }
+
+    /// Continues the open file from another time.
+    pub fn seek(&self, time: f64) -> Seek {
+        let mut state = self.state();
+        let state = &mut *state;
+        for part in [&mut state.video, &mut state.sound] {
+            if *part != Part::Missing {
+                *part = Part::Preparing;
+            }
+        }
+        state.stats.asked = (state.video != Part::Missing).then(Instant::now);
+        let seek = state.restart(time);
+        self.room.notify_all();
+        seek
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.state().set_paused(paused);
+        self.task.notify_one();
+        self.room.notify_all();
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.state().paused
+    }
+
+    /// Whether everything was shown and heard.
+    pub fn is_at_end(&self) -> bool {
+        self.state().end_reported
+    }
+
+    /// Removes the picture from the window.
+    pub fn clear(&self) {
+        self.state().clear = true;
+        self.task.notify_one();
     }
 
     /// Adds a frame, waiting for room. Returns whether it was still wanted.
@@ -154,11 +211,11 @@ impl Stage {
             return;
         }
         state.sound = Part::Ready;
-        if let (true, Some(timeline)) = (state.started, &timeline) {
-            // A new device takes over from the ordinary clock.
-            timeline.play();
-        }
         state.timeline = timeline;
+        if state.started {
+            // A new device takes over from the ordinary clock.
+            state.run();
+        }
         state.start();
         self.task.notify_one();
     }
@@ -190,6 +247,13 @@ impl Stage {
             .wait_timeout_while(self.state(), time, is_wanted)
             .unwrap();
         waited.0.wants(generation)
+    }
+
+    /// Waits while playback is paused. Returns whether the generation is still wanted.
+    pub fn wait_for_play(&self, generation: u64) -> bool {
+        let is_paused = |state: &mut State| state.paused && state.wants(generation);
+        let state = self.room.wait_while(self.state(), is_paused).unwrap();
+        state.wants(generation)
     }
 
     pub fn resize(&self, size: (u32, u32)) {
@@ -239,10 +303,12 @@ impl Stage {
             }
             let resize = state.resize.take();
             let redraw = std::mem::take(&mut state.redraw);
-            if frame.is_some() || resize.is_some() || redraw {
+            let clear = std::mem::take(&mut state.clear);
+            if frame.is_some() || resize.is_some() || redraw || clear {
                 let generation = state.seek.generation;
                 return Task::Draw {
                     resize,
+                    clear,
                     frame,
                     generation,
                 };
@@ -254,7 +320,7 @@ impl Stage {
                 return Task::ReportEnd;
             }
             let next = state.frames.front().map(|frame| frame.time);
-            let Some(next) = next.filter(|_| state.started) else {
+            let Some(next) = next.filter(|_| state.is_running()) else {
                 state = self.task.wait(state).unwrap();
                 continue;
             };
@@ -274,7 +340,7 @@ impl Stage {
             return;
         }
         let late = state.position(now) - time;
-        let was_started = state.started;
+        let was_running = state.is_running();
         if state.video == Part::Preparing {
             state.video = match state.last_frame_added {
                 true => Part::Ended,
@@ -284,9 +350,13 @@ impl Stage {
         }
         let stats = &mut state.stats;
         stats.shown += 1;
+        stats.picture = Some(time);
         stats.first_picture.get_or_insert(now);
+        if let Some(asked) = stats.asked.take() {
+            stats.slowest_seek = stats.slowest_seek.max(now - asked);
+        }
         // The time after the first picture depends on when sound is ready.
-        if was_started {
+        if was_running {
             stats.latest = stats.latest.max(late);
             if let Some(last) = stats.last_picture.replace(now) {
                 stats.longest_gap = stats.longest_gap.max(now - last);
@@ -331,10 +401,39 @@ impl State {
         if self.started || self.video == Part::Preparing || self.sound == Part::Preparing {
             return;
         }
+        self.clock.stop_at(self.seek.time);
         self.started = true;
+        if !self.paused {
+            self.run();
+        }
+    }
+
+    fn is_running(&self) -> bool {
+        self.started && !self.paused
+    }
+
+    /// Lets time go on from where it is, unless paused.
+    fn run(&mut self) {
+        let now = Instant::now();
         match &self.timeline {
+            _ if self.paused => {}
             Some(timeline) => timeline.play(),
-            None => self.clock.run_from(self.seek.time, Instant::now()),
+            None => self.clock.run_from(self.clock.position(now), now),
+        }
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        self.stats.last_picture = None;
+        if !self.started {
+            return;
+        }
+        if !paused {
+            return self.run();
+        }
+        match &self.timeline {
+            Some(timeline) => timeline.pause(),
+            None => self.clock.stop_at(self.clock.position(Instant::now())),
         }
     }
 
@@ -344,7 +443,8 @@ impl State {
         let now = Instant::now();
         let position = self.position(now);
         if self.timeline.take().is_some() && self.started {
-            self.clock.run_from(position, now);
+            self.clock.stop_at(position);
+            self.run();
         }
     }
 
@@ -367,7 +467,7 @@ impl State {
             self.first_taken = first.is_some();
             return first;
         }
-        if !self.started {
+        if !self.is_running() {
             return None;
         }
         let position = self.position(now);

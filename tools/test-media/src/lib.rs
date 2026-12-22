@@ -77,6 +77,39 @@ pub const FLASH_AND_TONE: [Recipe; 3] = [
          -c:v libx264 -bf 2 -pix_fmt yuv420p -c:a ac3",
     ),
 ];
+/// Four seconds with a keyframe every second, in containers that find a time in different ways.
+pub const SEEKING: [Recipe; 6] = [
+    recipe(
+        "seek-h264.mp4",
+        "-f lavfi -i testsrc2=s=320x180:r=25:d=4 -f lavfi -i sine=440:d=4 \
+         -c:v libx264 -bf 2 -g 25 -pix_fmt yuv420p -c:a aac",
+    ),
+    recipe(
+        "seek-hevc.mkv",
+        "-f lavfi -i testsrc2=s=320x180:r=25:d=4 -f lavfi -i sine=440:d=4 \
+         -c:v libx265 -x265-params log-level=error:keyint=25 -pix_fmt yuv420p -c:a libopus",
+    ),
+    recipe(
+        "seek-h264.ts",
+        "-f lavfi -i testsrc2=s=320x180:r=25:d=4 -f lavfi -i sine=440:d=4 \
+         -c:v libx264 -bf 2 -g 25 -pix_fmt yuv420p -c:a ac3",
+    ),
+    recipe(
+        "seek-mpeg2.mpg",
+        "-f lavfi -i testsrc2=s=320x180:r=25:d=4 -f lavfi -i sine=440:d=4 \
+         -c:v mpeg2video -bf 2 -g 25 -b:v 2M -c:a mp2",
+    ),
+    recipe(
+        "seek-mpeg4.avi",
+        "-f lavfi -i testsrc2=s=320x180:r=25:d=4 -f lavfi -i sine=440:d=4 \
+         -c:v mpeg4 -g 25 -q:v 3 -c:a mp3",
+    ),
+    // No index at all.
+    recipe(
+        "seek-h264.h264",
+        "-f lavfi -i testsrc2=s=320x180:r=25:d=4 -c:v libx264 -bf 0 -g 25 -pix_fmt yuv420p",
+    ),
+];
 /// Sound without video.
 pub const FLAC: Recipe = recipe(
     "tone-44khz-3s.flac",

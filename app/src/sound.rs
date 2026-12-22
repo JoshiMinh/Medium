@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use medium_audio::Output;
 use medium_media::{AudioDecoder, Error, Message, Reader, Samples, Seek, Sound, Stream};
 
+use crate::messages::warn;
 use crate::stage::Stage;
 
 /// Enough sound to start with, in seconds.
@@ -15,6 +16,9 @@ const ENOUGH: f64 = 0.1;
 
 /// How often to look for room in the device's buffer, which holds half a second.
 const LOOK: Duration = Duration::from_millis(50);
+
+/// The device needs only a moment to notice a seek.
+const SOON: Duration = Duration::from_millis(2);
 
 /// How often to look for a device if there is none.
 const RETRY: Duration = Duration::from_secs(1);
@@ -103,7 +107,7 @@ impl Sounding {
                     .convert_to(timeline.rate(), timeline.channels());
                 self.output = Some(output);
             }
-            Err(problem) => eprintln!("no sound: {problem}"),
+            Err(problem) => warn(format_args!("no sound: {problem}")),
         }
     }
 
@@ -117,6 +121,7 @@ impl Sounding {
         self.is_first = true;
         self.is_ready = false;
         if let Some(output) = &self.output {
+            output.set_running(true);
             output.timeline().restart(time);
         }
     }
@@ -168,14 +173,19 @@ impl Sounding {
                 data = &data[taken..];
             }
             self.next += (taken / channels) as f64 / rate;
-            if !self.is_ready && (taken == 0 || timeline.buffered() >= ENOUGH) {
+            if !self.is_ready && timeline.buffered() >= ENOUGH {
                 self.is_ready = true;
                 let generation = self.seek.generation;
                 self.stage.sound_ready(generation, Some(timeline.clone()));
             }
             if taken == 0 {
                 let is_lost = self.output.as_ref().is_some_and(Output::is_lost);
-                if is_lost || !self.stage.wait(self.seek.generation, LOOK) {
+                let is_wanted = match self.is_ready {
+                    true => self.rest(LOOK),
+                    // The device is about to drop samples from before a seek.
+                    false => self.stage.wait(self.seek.generation, SOON),
+                };
+                if is_lost || !is_wanted {
                     return;
                 }
             }
@@ -190,7 +200,7 @@ impl Sounding {
             self.stage.sound_ready(generation, None);
         }
         while samples.time > self.stage.position() + ENOUGH {
-            if !self.stage.wait(generation, LOOK) {
+            if !self.rest(LOOK) {
                 return;
             }
         }
@@ -210,11 +220,39 @@ impl Sounding {
             let end = self.next - 0.5 / timeline.rate() as f64;
             while !self.is_first && self.stage.position() < end && !output.is_lost() {
                 let left = Duration::from_secs_f64((end - self.stage.position()).max(0.001));
-                if !self.stage.wait(generation, left.min(LOOK)) {
+                if !self.rest(left.min(LOOK)) {
                     return;
                 }
             }
         }
         self.stage.end_sound(generation);
+        if let Some(output) = &self.output {
+            output.set_running(false);
+        }
+    }
+
+    /// Waits a moment, or as long as playback is paused. Returns whether the generation is still
+    /// wanted.
+    fn rest(&self, time: Duration) -> bool {
+        let generation = self.seek.generation;
+        if !self.stage.wait(generation, time) {
+            return false;
+        }
+        if !self.stage.is_paused() {
+            return true;
+        }
+        // The device first plays what it already has.
+        if !self.stage.wait(generation, LOOK) {
+            return false;
+        }
+        let rest = |running| {
+            if let Some(output) = &self.output {
+                output.set_running(running);
+            }
+        };
+        rest(false);
+        let is_wanted = self.stage.wait_for_play(generation);
+        rest(true);
+        is_wanted
     }
 }

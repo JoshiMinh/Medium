@@ -2,6 +2,7 @@
 
 //! Opens a file and splits it into packets.
 
+use std::collections::VecDeque;
 use std::ffi::CString;
 use std::path::Path;
 use std::ptr::{null, null_mut};
@@ -68,6 +69,8 @@ impl Drop for Stream {
 pub struct Input {
     format: *mut ff::AVFormatContext,
     selected: Vec<usize>,
+    /// Packets that `seek` read already.
+    ahead: VecDeque<Packet>,
 }
 
 unsafe impl Send for Input {}
@@ -91,6 +94,7 @@ impl Input {
             let input = Self {
                 format,
                 selected: Vec::new(),
+                ahead: VecDeque::new(),
             };
             check(
                 ff::avformat_find_stream_info(format, null_mut()),
@@ -159,6 +163,13 @@ impl Input {
 
     /// The next packet of a selected stream, or nothing at the end of the file.
     pub fn read(&mut self) -> Result<Option<Packet>, Error> {
+        match self.ahead.pop_front() {
+            Some(packet) => Ok(Some(packet)),
+            None => self.read_on(),
+        }
+    }
+
+    fn read_on(&mut self) -> Result<Option<Packet>, Error> {
         let packet = Packet::new()?;
         loop {
             match unsafe { ff::av_read_frame(self.format, packet.0) } {
@@ -173,13 +184,93 @@ impl Input {
         }
     }
 
-    /// Goes to the last keyframe at or before a time in seconds.
+    /// Goes back to a keyframe at or before a time in seconds, so that decoding from there gives
+    /// every picture from that time on.
     pub fn seek(&mut self, time: f64) -> Result<(), Error> {
-        let unit = ff::AV_TIME_BASE as f64;
-        let to = (time * unit) as i64 + self.start().unwrap_or(0);
+        let mut back = 0.0;
+        while back < time {
+            let to = ((time - back) * ff::AV_TIME_BASE as f64) as i64 + self.start().unwrap_or(0);
+            if self.go_to(i64::MIN, to, to, 0) {
+                let Some(video) = self.selected_video() else {
+                    return Ok(());
+                };
+                // Some formats find any packet, or a keyframe that is too late.
+                if self.next_keyframe(video).is_some_and(|key| key <= time) {
+                    return Ok(());
+                }
+            }
+            back = f64::max(back * 2.0, 1.0);
+        }
+        self.rewind()
+    }
+
+    fn rewind(&mut self) -> Result<(), Error> {
+        let start = self.start().unwrap_or(0);
+        let kind = unsafe { (*(*self.format).iformat).flags };
+        // These formats have no index, so times are found only roughly. Others need their header.
+        let prefers_bytes = kind & ff::AVFMT_TS_DISCONT as i32 != 0;
+        let found = (prefers_bytes && self.go_to_first_byte())
+            || self.go_to(i64::MIN, start, start, 0)
+            // The first keyframe can come after the start.
+            || self.go_to(start, start, i64::MAX, 0)
+            || self.go_to_first_byte();
+        match found {
+            true => Ok(()),
+            false => Err(Error {
+                action: "seek",
+                code: ff::MEDIUM_INVALID_DATA,
+            }),
+        }
+    }
+
+    fn go_to_first_byte(&mut self) -> bool {
+        self.go_to(0, 0, 0, ff::AVSEEK_FLAG_BYTE as i32)
+    }
+
+    /// Returns whether it worked.
+    fn go_to(&mut self, least: i64, to: i64, most: i64, flags: i32) -> bool {
+        self.ahead.clear();
         // Without a stream, times are in AV_TIME_BASE units.
-        let code = unsafe { ff::avformat_seek_file(self.format, -1, i64::MIN, to, to, 0) };
-        check(code, "seek").map(drop)
+        unsafe { ff::avformat_seek_file(self.format, -1, least, to, most, flags) >= 0 }
+    }
+
+    fn selected_video(&self) -> Option<usize> {
+        let is_video = |stream: &usize| unsafe {
+            let stream = *(*self.format).streams.add(*stream);
+            (*(*stream).codecpar).codec_type == ff::AVMEDIA_TYPE_VIDEO
+        };
+        self.selected.iter().copied().find(is_video)
+    }
+
+    /// Reads up to the next video keyframe and returns its time. The packets wait for `read`,
+    /// except video before the keyframe, which can't be decoded.
+    fn next_keyframe(&mut self, video: usize) -> Option<f64> {
+        while let Ok(Some(packet)) = self.read_on() {
+            if packet.stream() != video {
+                self.ahead.push_back(packet);
+            } else if packet.is_key() {
+                let time = self.time(&packet);
+                self.ahead.push_back(packet);
+                return time;
+            }
+        }
+        None
+    }
+
+    /// Seconds from the start of the file.
+    fn time(&self, packet: &Packet) -> Option<f64> {
+        let raw = packet.raw();
+        let stamp = [raw.pts, raw.dts];
+        let stamp = stamp.into_iter().find(|t| *t != ff::MEDIUM_NO_TIME)?;
+        let unit = unsafe { (**(*self.format).streams.add(packet.stream())).time_base };
+        let start = self.start().unwrap_or(0) as f64 / ff::AV_TIME_BASE as f64;
+        Some(stamp as f64 * unit.num as f64 / unit.den as f64 - start)
+    }
+
+    /// The length of the file in seconds, if it is known.
+    pub fn duration(&self) -> Option<f64> {
+        let duration = unsafe { (*self.format).duration };
+        (duration > 0).then(|| duration as f64 / ff::AV_TIME_BASE as f64)
     }
 
     /// The first timestamp in the file.

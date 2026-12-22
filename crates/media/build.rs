@@ -19,7 +19,7 @@ fn main() {
         .clang_arg(format!("-I{folder}/include"))
         .allowlist_function("av_.*|avcodec_.*|avformat_.*|swr_.*|sws_.*")
         .allowlist_type("AV.*")
-        .allowlist_var("AV_.*|MEDIUM_.*")
+        .allowlist_var("AV_.*|AVFMT_.*|AVSEEK_.*|MEDIUM_.*")
         .prepend_enum_name(false)
         // Rust would run the C examples in the comments as tests.
         .generate_comments(false)

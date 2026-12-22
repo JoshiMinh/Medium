@@ -1,6 +1,6 @@
 # Phase 1 findings
 
-Status: steps 1 to 3 of 6 done (workspace, video, sound). Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) with FFmpeg 9.0.2. The window was 1280x720 and off-screen, so these numbers count pictures handed to Windows, not pictures seen on the display. Other programs were running.
+Status: steps 1 to 4 of 6 done (workspace, video, sound, pause and seeking). Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) with FFmpeg 9.0.2. The window was 1280x720 and off-screen, so these numbers count pictures handed to Windows, not pictures seen on the display. Other programs were running.
 
 ## Video
 
@@ -33,6 +33,23 @@ Sound is the master clock: the device reports when each sample will be heard, an
 - Two copies playing 4K60 at the same time, one on each GPU, dropped 20 pictures (NVIDIA) and 1 (Intel) in 60 s, up to 71 ms late. Sound had no gaps.
 - Not measured: the delay of the display and the loudspeakers, which needs a camera or a microphone. Not tested: unplugging the sound device, and more than two channels.
 
+## Pause and seeking
+
+A seek lands on the exact picture: decoding starts at the keyframe before it, and what comes before the requested time is not shown. Release build, one run each.
+
+| Time until the picture is handed to Windows | Target | NVIDIA | Intel |
+|---|---|---|---|
+| 1080p60 H.264, 3 pictures after a keyframe | 50 ms | 10 ms | 8 ms |
+| 1080p60 H.264, 114 pictures after a keyframe | none | 209 ms | 142 ms |
+| 4K60 10-bit HEVC, 123 pictures after a keyframe | none | 345 ms | 346 ms |
+| 4K60 10-bit HEVC, 224 pictures after a keyframe | none | 577 ms | 629 ms |
+| CPU time used in 5 s of pause | close to 0 | 0 ms | 16 ms |
+
+- Pictures after a seek equal those from playing up to that point in MP4, Matroska, MPEG-TS, MPEG-PS, AVI and raw H.264. After hardware seeks they equal software decoding on both GPUs.
+- MPEG-TS and MPEG-PS find a packet near the time instead of a keyframe, so `Input::seek` checks for one and goes further back if needed.
+- After a seek, FFmpeg prints "Could not get surface index" for HEVC. The pictures are still correct.
+- Not done: a minimised window still decodes and draws. Dragging a future seek bar should show keyframes first, because exact 4K seeks are too slow for that.
+
 ## Lessons
 
 1. **A failing decoder can take the whole GPU with it.** FFmpeg 9.0.2 cannot decode 4K HEVC from NVIDIA's encoder with DX12 on NVIDIA. Windows then removes the DX12 device, which the renderer shares. Switching decoder is not enough: the app opens the GPU again and continues with DX11 decoding. The test file then shows all 120 pictures, the first after about 0.8 s.
@@ -42,7 +59,7 @@ Sound is the master clock: the device reports when each sample will be heard, an
 
 ## Not done yet
 
-- Pause, seeking and pictures: steps 4 and 5.
+- Pictures: step 5.
 - Rotated videos play unrotated. HDR video is shown without tone mapping (Phase 4).
 - FFmpeg 9.1: winget had no shared LGPL build on 2026-12-22.
 - macOS and Linux: `core` and `platform` pass a type check for both, and `audio` for macOS. The other crates were not built there, because the FFmpeg and ALSA files for those systems are missing here. Nothing was run on them.

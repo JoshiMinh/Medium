@@ -3,15 +3,19 @@
 // Without this, Windows opens a console beside the window. Output still reaches a pipe or file.
 #![windows_subsystem = "windows"]
 
+mod keys;
+mod messages;
 mod options;
 mod player;
 mod rendering;
 mod sound;
 mod stage;
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Weak};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use medium_core::PRODUCT_NAME;
@@ -23,9 +27,10 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, ModifiersState};
+use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
+use messages::{say, warn};
 use options::Options;
 use player::{Player, Settings};
 use rendering::{Rendering, Report};
@@ -49,6 +54,8 @@ enum Event {
 struct Current {
     path: PathBuf,
     name: String,
+    /// Where to start, in seconds.
+    time: f64,
     /// How often the GPU was lost while playing it.
     gpu_losses: u32,
 }
@@ -59,6 +66,7 @@ impl Current {
         Self {
             name: name.to_string_lossy().into_owned(),
             path,
+            time: 0.0,
             gpu_losses: 0,
         }
     }
@@ -70,11 +78,15 @@ struct App {
     events: EventLoopProxy<Event>,
     keys: ModifiersState,
     close_at: Option<Instant>,
+    /// Commands to run at their time.
+    later: VecDeque<(Instant, Command)>,
     /// Why the program ends with an error.
     problem: Option<String>,
     current: Option<Current>,
     /// Counts calls of `open`.
-    opens: u32,
+    opens: Arc<AtomicU32>,
+    /// Held while a file opens, so one opens at a time.
+    opening: Arc<Mutex<()>>,
     stage: Arc<Stage>,
     // Dropped in this order: the decoder closes after the render thread returned its frames.
     rendering: Option<Rendering>,
@@ -88,9 +100,23 @@ impl App {
         match command {
             Command::Open(path) => {
                 self.current = Some(Current::new(path));
-                self.open(0.0);
+                self.stage.set_paused(false);
+                self.open();
             }
+            Command::PlayOrPause if self.stage.is_at_end() => {
+                self.seek(0.0);
+                self.stage.set_paused(false);
+            }
+            Command::PlayOrPause => self.stage.set_paused(!self.stage.is_paused()),
+            Command::Skip(seconds) => self.seek(self.stage.position() + seconds),
+            Command::GoTo(time) => self.seek(time),
             Command::Quit => events.exit(),
+        }
+    }
+
+    fn seek(&self, time: f64) {
+        if let Some(player) = &self.player {
+            player.seek(time);
         }
     }
 
@@ -107,17 +133,18 @@ impl App {
         });
     }
 
-    /// Opens the current file at a time. Needs the GPU; without it, does nothing until it is here.
-    fn open(&mut self, time: f64) {
-        self.opens += 1;
+    /// Opens the current file. Needs the GPU; without it, does nothing until it is here.
+    fn open(&mut self) {
+        let number = self.opens.fetch_add(1, Ordering::Relaxed) + 1;
         let (Some(current), Some(gpu)) = (&self.current, &self.gpu) else {
             return;
         };
         let old = self.player.take();
-        let (stage, events, number) = (self.stage.clone(), self.events.clone(), self.opens);
+        let (stage, events) = (self.stage.clone(), self.events.clone());
+        let (opens, opening) = (self.opens.clone(), self.opening.clone());
         let (path, gpu) = (current.path.clone(), gpu.clone());
         let settings = Settings {
-            time,
+            time: current.time,
             // After a loss, decode apart from the renderer, so it can't happen again.
             share_gpu: current.gpu_losses == 0,
             // Tests run in the background and must not be heard either.
@@ -125,10 +152,14 @@ impl App {
         };
         std::thread::spawn(move || {
             drop(old);
+            let _turn = opening.lock();
+            if opens.load(Ordering::Relaxed) != number {
+                return; // The user has already opened something else.
+            }
             let result = formats::identify_file(&path).map_err(|e| e.to_string());
             let result = result.and_then(|format| {
                 let format = format.ok_or("the format is not recognised")?;
-                println!("format: {} ({:?})", format.name, format.kind);
+                say(format_args!("format: {} ({:?})", format.name, format.kind));
                 Player::open(&path, settings, stage, gpu)
             });
             let _ = events.send_event(Event::Opened(number, result));
@@ -152,15 +183,17 @@ impl App {
 
     /// Opens the GPU again and continues where playback stopped.
     fn recover(&mut self, problem: String) {
-        eprintln!("the GPU stopped working: {problem}");
+        warn(format_args!("the GPU stopped working: {problem}"));
         self.rendering = None;
         self.player = None;
-        self.opens += 1; // A file that is still opening uses the old GPU.
+        // A file that is still opening uses the old GPU.
+        self.opens.fetch_add(1, Ordering::Relaxed);
         let old = self
             .gpu
             .take()
             .map_or(Weak::new(), |gpu| Arc::downgrade(&gpu));
         let losses = self.current.as_mut().map_or(MOST_GPU_LOSSES, |current| {
+            current.time = self.stage.position();
             current.gpu_losses += 1;
             current.gpu_losses
         });
@@ -172,7 +205,7 @@ impl App {
     }
 
     fn show_problem(&self, problem: &str) {
-        eprintln!("{problem}");
+        warn(format_args!("{problem}"));
         self.set_title(Some(problem));
         // Usually the first picture shows the window.
         if let Some(window) = &self.window {
@@ -194,27 +227,35 @@ impl App {
         let first = stats
             .first_picture
             .map(|at| (at - self.started).as_millis());
-        println!(
+        say(format_args!(
             "gpu: {}",
             self.gpu.as_ref().map_or("none".into(), |g| g.name())
-        );
-        println!(
+        ));
+        say(format_args!(
             "decoder: {}",
             self.player.as_ref().map_or("none".into(), Player::decoder)
-        );
-        println!(
+        ));
+        say(format_args!(
             "first picture: {} ms",
             first.map_or("-".into(), |ms| ms.to_string())
-        );
-        println!("shown: {}", stats.shown);
-        println!("dropped: {}", stats.dropped);
-        println!(
+        ));
+        say(format_args!("shown: {}", stats.shown));
+        say(format_args!("dropped: {}", stats.dropped));
+        say(format_args!(
             "longest gap: {:.1} ms",
             stats.longest_gap.as_secs_f64() * 1e3
-        );
-        println!("latest picture: {:.1} ms", stats.latest * 1e3);
-        println!("sound gaps: {}", stats.sound_gaps);
-        println!("position: {:.3} s", self.stage.position());
+        ));
+        say(format_args!("latest picture: {:.1} ms", stats.latest * 1e3));
+        say(format_args!("sound gaps: {}", stats.sound_gaps));
+        say(format_args!(
+            "slowest seek: {:.0} ms",
+            stats.slowest_seek.as_secs_f64() * 1e3
+        ));
+        say(format_args!(
+            "picture: {:.3} s",
+            stats.picture.unwrap_or(-1.0)
+        ));
+        say(format_args!("position: {:.3} s", self.stage.position()));
     }
 }
 
@@ -235,7 +276,10 @@ impl ApplicationHandler<Event> for App {
                 return events.exit();
             }
         }
-        self.close_at = self.options.exit_after.map(|time| Instant::now() + time);
+        let now = Instant::now();
+        self.close_at = self.options.exit_after.map(|time| now + time);
+        let later = self.options.later.drain(..);
+        self.later = later.map(|(time, run)| (now + time, run)).collect();
         self.set_title(None);
         self.start_rendering();
     }
@@ -245,16 +289,21 @@ impl ApplicationHandler<Event> for App {
             Event::Gpu(Ok(gpu)) => {
                 self.gpu = Some(gpu);
                 self.start_rendering();
-                self.open(self.stage.position());
+                self.open();
             }
             Event::Gpu(Err(problem)) => self.show_problem(&problem),
-            // The user has already opened something else.
-            Event::Opened(number, _) if number != self.opens => {}
+            // The user has already opened something else. Closing this can take a moment.
+            Event::Opened(number, result) if number != self.opens.load(Ordering::Relaxed) => {
+                std::thread::spawn(move || drop(result));
+            }
             Event::Opened(_, Ok(player)) => {
                 self.player = Some(player);
                 self.set_title(None);
             }
-            Event::Opened(_, Err(problem)) => self.show_problem(&problem),
+            Event::Opened(_, Err(problem)) => {
+                self.stage.clear();
+                self.show_problem(&problem);
+            }
             Event::Rendering(Report::Ready) => {
                 if let Some(window) = &self.window {
                     Os::show(window, self.options.place);
@@ -275,15 +324,12 @@ impl ApplicationHandler<Event> for App {
             WindowEvent::RedrawRequested => self.stage.redraw(),
             WindowEvent::ModifiersChanged(keys) => self.keys = keys.state(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                let Key::Character(text) = &event.logical_key else {
-                    return;
-                };
-                let mut letters = text.chars().flat_map(char::to_lowercase);
-                let (Some(key), None) = (letters.next(), letters.next()) else {
+                let Some(key) = keys::translate(&event.logical_key) else {
                     return;
                 };
                 let primary = Os::primary_key(self.keys);
-                if let Some(command) = commands::from_shortcut(Shortcut { primary, key }) {
+                let command = commands::from_shortcut(Shortcut { primary, key });
+                if let Some(command) = command.filter(|c| c.repeats() || !event.repeat) {
                     self.run(events, command);
                 }
             }
@@ -296,8 +342,13 @@ impl ApplicationHandler<Event> for App {
     }
 
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
-        match self.close_at {
-            Some(time) if time <= Instant::now() => events.exit(),
+        let now = Instant::now();
+        while let Some((_, command)) = self.later.pop_front_if(|(time, _)| *time <= now) {
+            self.run(events, command);
+        }
+        let next = self.later.front().map(|(time, _)| *time);
+        match self.close_at.into_iter().chain(next).min() {
+            Some(_) if self.close_at.is_some_and(|time| time <= now) => events.exit(),
             Some(time) => events.set_control_flow(ControlFlow::WaitUntil(time)),
             None => events.set_control_flow(ControlFlow::Wait),
         }
@@ -315,9 +366,11 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         events: events.create_proxy(),
         keys: ModifiersState::empty(),
         close_at: None,
+        later: VecDeque::new(),
         problem: None,
         current: None,
-        opens: 0,
+        opens: Arc::default(),
+        opening: Arc::default(),
         stage: Arc::default(),
         rendering: None,
         player: None,
@@ -342,7 +395,7 @@ fn main() -> ExitCode {
     match options.and_then(|options| start(started, options)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
-            eprintln!("{PRODUCT_NAME}: {problem}");
+            warn(format_args!("{PRODUCT_NAME}: {problem}"));
             ExitCode::FAILURE
         }
     }

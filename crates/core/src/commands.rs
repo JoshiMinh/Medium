@@ -9,7 +9,20 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Open(PathBuf),
+    /// Pauses, continues, or plays again from the start after the end.
+    PlayOrPause,
+    /// Jumps by a number of seconds, backwards if negative.
+    Skip(f64),
+    /// Jumps to a time in seconds.
+    GoTo(f64),
     Quit,
+}
+
+impl Command {
+    /// Whether holding its shortcut runs it again and again.
+    pub fn repeats(&self) -> bool {
+        matches!(self, Self::Skip(_))
+    }
 }
 
 /// How to make a command from what the user typed or pressed.
@@ -18,14 +31,32 @@ pub enum Make {
     Plain(fn() -> Command),
     /// Needs a file.
     WithPath(fn(PathBuf) -> Command),
+    /// Needs a time in seconds.
+    WithTime(fn(f64) -> Command),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Key {
+    /// Lower case.
+    Letter(char),
+    Space,
+    Left,
+    Right,
+    Home,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shortcut {
     /// Ctrl on Windows and Linux, Command on macOS.
     pub primary: bool,
-    /// Lower case.
-    pub key: char,
+    pub key: Key,
+}
+
+const fn plain(key: Key) -> Option<Shortcut> {
+    Some(Shortcut {
+        primary: false,
+        key,
+    })
 }
 
 pub struct Entry {
@@ -41,10 +72,35 @@ pub const COMMANDS: &[Entry] = &[
         make: Make::WithPath(Command::Open),
     },
     Entry {
+        name: "Play or pause",
+        shortcut: plain(Key::Space),
+        make: Make::Plain(|| Command::PlayOrPause),
+    },
+    Entry {
+        name: "Back",
+        shortcut: plain(Key::Left),
+        make: Make::Plain(|| Command::Skip(-5.0)),
+    },
+    Entry {
+        name: "Forward",
+        shortcut: plain(Key::Right),
+        make: Make::Plain(|| Command::Skip(5.0)),
+    },
+    Entry {
+        name: "Go to start",
+        shortcut: plain(Key::Home),
+        make: Make::Plain(|| Command::GoTo(0.0)),
+    },
+    Entry {
+        name: "Go to",
+        shortcut: None,
+        make: Make::WithTime(Command::GoTo),
+    },
+    Entry {
         name: "Quit",
         shortcut: Some(Shortcut {
             primary: true,
-            key: 'q',
+            key: Key::Letter('q'),
         }),
         make: Make::Plain(|| Command::Quit),
     },
@@ -63,8 +119,26 @@ pub fn from_shortcut(pressed: Shortcut) -> Option<Command> {
 pub fn from_argument(argument: OsString) -> Option<Command> {
     COMMANDS.iter().find_map(|entry| match entry.make {
         Make::WithPath(make) => Some(make(PathBuf::from(&argument))),
-        Make::Plain(_) => None,
+        Make::Plain(_) | Make::WithTime(_) => None,
     })
+}
+
+/// Reads a command from its name, or from `name=value` if it needs something.
+pub fn from_text(text: &str) -> Option<Command> {
+    let (name, value) = match text.split_once('=') {
+        Some((name, value)) => (name, Some(value)),
+        None => (text, None),
+    };
+    let entry = COMMANDS.iter().find(|entry| entry.name == name)?;
+    match (&entry.make, value) {
+        (Make::Plain(make), None) => Some(make()),
+        (Make::WithPath(make), Some(path)) => Some(make(path.into())),
+        (Make::WithTime(make), Some(time)) => {
+            let time = time.parse().ok();
+            time.filter(|t: &f64| t.is_finite()).map(make)
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -92,7 +166,9 @@ mod tests {
             let Some(shortcut) = entry.shortcut else {
                 continue;
             };
-            assert!(!shortcut.key.is_uppercase(), "{}", entry.name);
+            if let Key::Letter(letter) = shortcut.key {
+                assert!(!letter.is_uppercase(), "{}", entry.name);
+            }
             let Make::Plain(make) = entry.make else {
                 panic!(
                     "{} needs an argument, so it can't have a shortcut",
@@ -103,9 +179,20 @@ mod tests {
         }
         let unused = Shortcut {
             primary: false,
-            key: 'q',
+            key: Key::Letter('q'),
         };
         assert_eq!(from_shortcut(unused), None);
+    }
+
+    #[test]
+    fn reads_commands_from_text() {
+        assert_eq!(from_text("Play or pause"), Some(Command::PlayOrPause));
+        assert_eq!(from_text("Go to=1.5"), Some(Command::GoTo(1.5)));
+        let path = Some(Command::Open("a=b.mkv".into()));
+        assert_eq!(from_text("Open=a=b.mkv"), path);
+        for bad in ["", "Dance", "Go to", "Go to=", "Go to=NaN", "Quit=1"] {
+            assert_eq!(from_text(bad), None, "{bad}");
+        }
     }
 
     #[test]

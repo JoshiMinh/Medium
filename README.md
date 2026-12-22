@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 1: building the engine. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Pause, seeking and pictures come next. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
+Phase 1: building the engine. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Drop a file on the window to open it. Space pauses, the left and right arrows skip five seconds, and Home goes to the start. Pictures come next. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
 
 Phase 0 results, on Windows:
 

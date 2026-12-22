@@ -7,7 +7,7 @@ mod common;
 
 use std::collections::VecDeque;
 
-use common::{Decoding, Player, compare, gpus};
+use common::{Decoding, Player, compare, gpus, values};
 use medium_media::Pixels;
 use medium_render::{Compositor, Screen, compiled_shaders};
 use test_media::Recipe;
@@ -45,6 +45,35 @@ fn formats_without_hardware_support_match_software() {
         &test_media::YUV444_10_BIT,
     ] {
         expect(recipe, 10, "software");
+    }
+}
+
+/// Seeks forwards and backwards while frames from before are still in use.
+#[test]
+fn a_seek_matches_software() {
+    for (recipe, times) in [
+        (&test_media::H264, [7.9, 2.05, 5.0]),
+        (&test_media::HEVC_10_BIT, [7.9, 2.05, 4.2]),
+        (&test_media::AV1, [1.5, 0.2, 1.0]),
+    ] {
+        let mut reference = Player::open(recipe, Decoding::Software);
+        let expected = times.map(|time| {
+            let frame = reference.seek(time);
+            (frame.time, values(&frame))
+        });
+        for gpu in gpus() {
+            let mut player = Player::open(recipe, Decoding::Hardware(gpu.decoder_device()));
+            let mut in_use: Vec<_> = (0..4).map(|_| player.next().unwrap()).collect();
+            for (time, expected) in times.iter().zip(&expected) {
+                let frame = player.seek(*time);
+                let found = (frame.time, values(&frame.into_memory().unwrap()));
+                let is_same = found == *expected;
+                assert!(is_same, "{} at {time} on {}", recipe.name, gpu.name());
+                in_use.remove(0);
+                in_use.push(player.next().unwrap());
+            }
+            assert_eq!(player.decoder.name(), "DX12");
+        }
     }
 }
 

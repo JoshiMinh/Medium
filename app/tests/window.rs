@@ -26,9 +26,12 @@ fn run(arguments: &[&str]) -> Output {
 
 /// Plays a whole file and returns what the program printed.
 fn play(recipe: &Recipe) -> String {
+    play_with(recipe, &["--exit-at-end", "--exit-after", "30"])
+}
+
+fn play_with(recipe: &Recipe, options: &[&str]) -> String {
     let file = recipe.file().expect("make the test file");
-    let limits = ["--stats", "--exit-at-end", "--exit-after", "30"];
-    let output = run(&[&[file.to_str().unwrap()], &limits[..]].concat());
+    let output = run(&[&[file.to_str().unwrap(), "--stats"], options].concat());
     println!("{}", String::from_utf8_lossy(&output.stderr));
     let text = assert_clean(&output);
     println!("{text}");
@@ -36,9 +39,10 @@ fn play(recipe: &Recipe) -> String {
 }
 
 /// A number from the lines that `--stats` prints.
-fn number(text: &str, name: &str) -> u32 {
+fn number(text: &str, name: &str) -> f64 {
     let mut lines = text.lines();
     let value = lines.find_map(|line| line.strip_prefix(name)?.strip_prefix(": "));
+    let value = value.expect(name).split(' ').next();
     value.expect(name).parse().expect(name)
 }
 
@@ -70,15 +74,126 @@ fn plays_every_picture_of_a_video() {
     let text = play(&test_media::H264);
     // A busy computer may drop some. The benchmark, not this test, looks for none.
     let (shown, dropped) = (number(&text, "shown"), number(&text, "dropped"));
-    assert_eq!(shown + dropped, 600);
-    assert!(dropped < 30, "{dropped} pictures were dropped");
+    assert_eq!(shown + dropped, 600.0);
+    assert!(dropped < 30.0, "{dropped} pictures were dropped");
 }
 
 #[test]
 fn plays_sound_without_video() {
     let text = play(&test_media::FLAC);
-    assert_eq!(number(&text, "sound gaps"), 0);
-    assert!(text.contains("position: 3.0"), "{text}");
+    assert_eq!(number(&text, "sound gaps"), 0.0);
+    assert!((number(&text, "position") - 3.0).abs() < 0.01);
+}
+
+const PAUSE: &str = "Play or pause";
+
+#[test]
+fn a_pause_stops_pictures_and_sound() {
+    let text = play_with(
+        &test_media::H264,
+        &["--at", "2", PAUSE, "--exit-after", "4"],
+    );
+    let (picture, position) = (number(&text, "picture"), number(&text, "position"));
+    assert!(position < 2.0 && position > 0.5);
+    assert!((position - picture).abs() < 0.1);
+    assert_eq!(number(&text, "sound gaps"), 0.0);
+}
+
+#[test]
+fn playing_on_after_a_pause_loses_nothing() {
+    let pauses = ["--at", "2", PAUSE, "--at", "3", PAUSE];
+    let text = play_with(
+        &test_media::H264,
+        &[&pauses[..], &["--exit-at-end"]].concat(),
+    );
+    let total = number(&text, "shown") + number(&text, "dropped");
+    assert_eq!((total, number(&text, "sound gaps")), (600.0, 0.0));
+}
+
+#[test]
+fn a_seek_while_paused_shows_the_exact_picture() {
+    let seek = ["--at", "2", PAUSE, "--at", "2.5", "Go to=3.25"];
+    let text = play_with(
+        &test_media::H264,
+        &[&seek[..], &["--exit-after", "5"]].concat(),
+    );
+    assert_eq!(number(&text, "picture"), 3.25);
+    assert_eq!(number(&text, "position"), 3.25);
+}
+
+#[test]
+fn a_seek_while_playing_leaves_no_silence() {
+    let seeks = [
+        "--at", "2", "Go to=6", "--at", "2.7", "Go to=2", "--at", "3.4", "Go to=8",
+    ];
+    let text = play_with(
+        &test_media::H264,
+        &[&seeks[..], &["--exit-at-end"]].concat(),
+    );
+    assert_eq!(number(&text, "sound gaps"), 0.0);
+    assert_eq!(number(&text, "picture"), 9.983);
+}
+
+#[test]
+fn a_seek_past_the_end_shows_the_last_picture() {
+    let seek = ["--at", "2", "Go to=1000", "--exit-at-end"];
+    let text = play_with(&test_media::H264, &seek);
+    assert_eq!(number(&text, "picture"), 9.983);
+}
+
+#[test]
+fn plays_again_after_the_end() {
+    let replay = [
+        "--at",
+        "2",
+        "Go to=9.9",
+        "--at",
+        "4",
+        PAUSE,
+        "--at",
+        "5",
+        PAUSE,
+    ];
+    let text = play_with(
+        &test_media::H264,
+        &[&replay[..], &["--exit-after", "6"]].concat(),
+    );
+    let position = number(&text, "position");
+    assert!(position > 0.3 && position < 1.3);
+    assert!((position - number(&text, "picture")).abs() < 0.1);
+}
+
+#[test]
+fn many_seeks_end_at_the_last_one() {
+    let mut options = vec!["--at", "2", PAUSE];
+    for time in [
+        "Go to=8",
+        "Forward",
+        "Back",
+        "Go to=1",
+        "Back",
+        "Forward",
+        "Go to=6.5",
+    ] {
+        options.extend(["--at", "2.2", time]);
+    }
+    options.extend(["--exit-after", "5"]);
+    let text = play_with(&test_media::H264, &options);
+    assert_eq!(number(&text, "picture"), 6.5);
+}
+
+#[test]
+fn opens_another_file_while_one_plays() {
+    let flac = test_media::FLAC.file().unwrap();
+    let open = format!("Open={}", flac.display());
+    let video = format!("Open={}", test_media::H264.file().unwrap().display());
+    // The first two are replaced before they are open.
+    let mut options = vec!["--exit-at-end"];
+    for file in [&open, &video, &open] {
+        options.extend(["--at", "2", file]);
+    }
+    let text = play_with(&test_media::H264, &options);
+    assert!((number(&text, "position") - 3.0).abs() < 0.01);
 }
 
 /// On NVIDIA with FFmpeg 9.0 this loses the GPU while the file opens.
@@ -89,7 +204,7 @@ fn plays_a_file_that_breaks_the_decoder() {
     }
     let text = play(&test_media::HEVC_NVIDIA);
     let (shown, dropped) = (number(&text, "shown"), number(&text, "dropped"));
-    assert_eq!(shown + dropped, 120);
+    assert_eq!(shown + dropped, 120.0);
 }
 
 #[test]
