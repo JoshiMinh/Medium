@@ -1,10 +1,16 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
+};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
 use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
-use winit::window::{Icon, WindowAttributes};
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use winit::window::{Icon, Window, WindowAttributes};
 
 use crate::{Place, Platform};
 
@@ -34,6 +40,23 @@ impl Platform for Os {
                 .with_position(PhysicalPosition::new(-20_000, -20_000))
                 .with_active(false)
                 .with_skip_taskbar(true),
+        }
+    }
+
+    #[allow(unsafe_code)] // Direct calls to Windows, which winit doesn't offer.
+    fn show(window: &Window, place: Place) {
+        let handle = window.window_handle().map(|h| h.as_raw());
+        let (Place::Background, Ok(RawWindowHandle::Win32(handle))) = (place, handle) else {
+            return window.set_visible(true);
+        };
+        let handle = HWND(handle.hwnd.get() as *mut _);
+        // When the active window closes, Windows activates the next one, wherever it is. This style
+        // prevents that. winit can't set it, and would remove it if it showed the window.
+        unsafe {
+            let style = GetWindowLongPtrW(handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE.0 as isize;
+            SetWindowLongPtrW(handle, GWL_EXSTYLE, style);
+            let how = SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+            let _ = SetWindowPos(handle, Some(HWND_BOTTOM), 0, 0, 0, 0, how);
         }
     }
 

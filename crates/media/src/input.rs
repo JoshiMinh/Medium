@@ -1,0 +1,190 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! Opens a file and splits it into packets.
+
+use std::ffi::CString;
+use std::path::Path;
+use std::ptr::{null, null_mut};
+
+use crate::error::{Error, allocated, check};
+use crate::ff;
+
+/// A piece of compressed data from one stream.
+pub struct Packet(pub(crate) *mut ff::AVPacket);
+
+// FFmpeg objects may move between threads, as long as one thread uses them at a time.
+unsafe impl Send for Packet {}
+
+impl Packet {
+    fn new() -> Result<Self, Error> {
+        allocated(unsafe { ff::av_packet_alloc() }).map(Self)
+    }
+
+    pub(crate) fn raw(&self) -> &ff::AVPacket {
+        unsafe { &*self.0 }
+    }
+
+    pub fn stream(&self) -> usize {
+        self.raw().stream_index as usize
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.raw().size as usize
+    }
+
+    pub(crate) fn is_key(&self) -> bool {
+        self.raw().flags & ff::AV_PKT_FLAG_KEY as i32 != 0
+    }
+}
+
+impl Drop for Packet {
+    fn drop(&mut self) {
+        unsafe { ff::av_packet_free(&mut self.0) };
+    }
+}
+
+/// What a decoder needs to know about a stream. Stays valid after the file is closed.
+pub struct Stream {
+    pub index: usize,
+    pub(crate) parameters: *mut ff::AVCodecParameters,
+    /// Seconds per timestamp unit.
+    pub(crate) time_unit: f64,
+    /// The timestamp in seconds at which the file starts.
+    pub(crate) start: f64,
+    /// Width of a stored pixel divided by its height.
+    pub(crate) pixel_shape: f64,
+}
+
+unsafe impl Send for Stream {}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        unsafe { ff::avcodec_parameters_free(&mut self.parameters) };
+    }
+}
+
+/// An open media file.
+pub struct Input {
+    format: *mut ff::AVFormatContext,
+    selected: Vec<usize>,
+}
+
+unsafe impl Send for Input {}
+
+impl Input {
+    pub fn open(path: &Path) -> Result<Self, Error> {
+        // The prefix stops FFmpeg from reading a file name as a web address or a command.
+        let address = path
+            .to_str()
+            .and_then(|path| CString::new(format!("file:{path}")).ok())
+            .ok_or(Error {
+                action: "read the file name",
+                code: ff::MEDIUM_INVALID_DATA,
+            })?;
+        let mut format = null_mut();
+        unsafe {
+            check(
+                ff::avformat_open_input(&mut format, address.as_ptr(), null(), null_mut()),
+                "open the file",
+            )?;
+            let input = Self {
+                format,
+                selected: Vec::new(),
+            };
+            check(
+                ff::avformat_find_stream_info(format, null_mut()),
+                "read the streams",
+            )?;
+            Ok(input)
+        }
+    }
+
+    /// The video stream to play, if there is one. Cover art of music files does not count.
+    pub fn video(&self) -> Result<Option<Stream>, Error> {
+        self.best(ff::AVMEDIA_TYPE_VIDEO)
+    }
+
+    fn best(&self, kind: ff::AVMediaType) -> Result<Option<Stream>, Error> {
+        unsafe {
+            let index = ff::av_find_best_stream(self.format, kind, -1, -1, null_mut(), 0);
+            if index < 0 {
+                return Ok(None);
+            }
+            // FFmpeg keeps the streams alive as long as the file is open.
+            let stream = *(*self.format).streams.add(index as usize);
+            let source = &*stream;
+            if source.disposition & ff::AV_DISPOSITION_ATTACHED_PIC as i32 != 0 {
+                return Ok(None);
+            }
+            let shape = ff::av_guess_sample_aspect_ratio(self.format, stream, null_mut());
+            let result = Stream {
+                index: index as usize,
+                parameters: allocated(ff::avcodec_parameters_alloc())?,
+                time_unit: source.time_base.num as f64 / source.time_base.den as f64,
+                start: self.start().unwrap_or(0) as f64 / ff::AV_TIME_BASE as f64,
+                pixel_shape: if shape.num > 0 && shape.den > 0 {
+                    shape.num as f64 / shape.den as f64
+                } else {
+                    1.0
+                },
+            };
+            check(
+                ff::avcodec_parameters_copy(result.parameters, source.codecpar),
+                "copy the stream details",
+            )?;
+            Ok(Some(result))
+        }
+    }
+
+    /// Skips the packets of all other streams.
+    pub fn select(&mut self, streams: &[usize]) {
+        self.selected = streams.to_vec();
+        unsafe {
+            for i in 0..(*self.format).nb_streams as usize {
+                let used = streams.contains(&i);
+                (**(*self.format).streams.add(i)).discard = if used {
+                    ff::AVDISCARD_DEFAULT
+                } else {
+                    ff::AVDISCARD_ALL
+                };
+            }
+        }
+    }
+
+    /// The next packet of a selected stream, or nothing at the end of the file.
+    pub fn read(&mut self) -> Result<Option<Packet>, Error> {
+        let packet = Packet::new()?;
+        loop {
+            match unsafe { ff::av_read_frame(self.format, packet.0) } {
+                ff::MEDIUM_END => return Ok(None),
+                code => check(code, "read the file")?,
+            };
+            // Packets that FFmpeg read while opening the file can be from any stream.
+            if self.selected.contains(&packet.stream()) {
+                return Ok(Some(packet));
+            }
+            unsafe { ff::av_packet_unref(packet.0) };
+        }
+    }
+
+    /// Goes to the last keyframe at or before a time in seconds.
+    pub fn seek(&mut self, time: f64) -> Result<(), Error> {
+        let unit = ff::AV_TIME_BASE as f64;
+        let to = (time * unit) as i64 + self.start().unwrap_or(0);
+        // Without a stream, times are in AV_TIME_BASE units.
+        let code = unsafe { ff::avformat_seek_file(self.format, -1, i64::MIN, to, to, 0) };
+        check(code, "seek").map(drop)
+    }
+
+    /// The first timestamp in the file.
+    fn start(&self) -> Option<i64> {
+        let start = unsafe { (*self.format).start_time };
+        (start != ff::MEDIUM_NO_TIME).then_some(start)
+    }
+}
+
+impl Drop for Input {
+    fn drop(&mut self) {
+        unsafe { ff::avformat_close_input(&mut self.format) };
+    }
+}

@@ -6,7 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Where code may depend on the operating system.
-const OS_CODE: &[&str] = &["crates/platform/"];
+const OS_CODE: &[&str] = &[
+    "crates/platform/",
+    "crates/media/src/gpu/",
+    "crates/render/src/gpu/",
+];
 
 const COPYRIGHT: &str = "// Copyright © 2026 StackBase Inc. All rights reserved.";
 

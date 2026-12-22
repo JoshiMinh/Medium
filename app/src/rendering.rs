@@ -1,0 +1,104 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! The render thread. It alone touches the window's surface, and it never waits for the window's
+//! own thread.
+
+use std::sync::Arc;
+use std::thread::JoinHandle;
+
+use medium_render::{Gpu, Screen};
+use winit::window::Window;
+
+use crate::stage::{Stage, Task};
+
+pub enum Report {
+    /// The window has something to show, if only black.
+    Ready,
+    /// The last picture of the file was drawn.
+    End,
+    /// The GPU stopped working. The thread has ended.
+    GpuLost(String),
+    /// Drawing is impossible. The thread has ended.
+    Failed(String),
+}
+
+pub struct Rendering {
+    stage: Arc<Stage>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Rendering {
+    pub fn start(
+        gpu: Arc<Gpu>,
+        window: Arc<Window>,
+        stage: Arc<Stage>,
+        report: impl Fn(Report) + Send + 'static,
+    ) -> Result<Self, String> {
+        let surface = gpu.surface(window.clone())?;
+        stage.reopen();
+        let shared = stage.clone();
+        let thread = std::thread::Builder::new()
+            .name("render".into())
+            .spawn(move || {
+                let size = window.inner_size().into();
+                let result = Screen::new(gpu.clone(), surface, size)
+                    .and_then(|screen| run(screen, &window, &shared, &report));
+                // A lost GPU makes everything else fail too, so ask about it first.
+                match (gpu.problem(), result) {
+                    (Some(problem), _) => report(Report::GpuLost(problem)),
+                    (None, Err(problem)) => report(Report::Failed(problem)),
+                    (None, Ok(())) => {}
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            stage,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for Rendering {
+    fn drop(&mut self) {
+        self.stage.quit();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Returns when asked to quit, or when the GPU has a problem.
+fn run(
+    mut screen: Screen,
+    window: &Window,
+    stage: &Stage,
+    report: &impl Fn(Report),
+) -> Result<(), String> {
+    screen.draw(|| {});
+    report(Report::Ready);
+    while !screen.has_problem() {
+        match stage.next() {
+            Task::Draw {
+                resize,
+                frame,
+                generation,
+            } => {
+                if let Some(size) = resize {
+                    screen.resize(size);
+                }
+                let time = frame.as_ref().map(|f| f.time);
+                if frame.is_some() {
+                    screen.show(frame)?;
+                }
+                screen.draw(|| window.pre_present_notify());
+                // A hidden window shows nothing, but its time goes on.
+                if let Some(time) = time {
+                    stage.shown(generation, time);
+                }
+            }
+            Task::ReportEnd => report(Report::End),
+            Task::Quit => break,
+        }
+    }
+    Ok(())
+}

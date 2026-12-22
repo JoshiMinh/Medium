@@ -1,6 +1,6 @@
 # Medium: technical plan
 
-Status: revision 2, approved. Phase 1 in progress; Phase 0 results in [PHASE0.md](PHASE0.md).
+Status: revision 2, approved. Phase 1 in progress, see [PHASE1.md](PHASE1.md); Phase 0 results in [PHASE0.md](PHASE0.md).
 Date: 2026-12-22. Owner: StackBase Inc.
 
 **Changed in this revision:** Rust is decided. Scope is Windows, macOS and Linux; mobile is out of the plan. Added the Windows replacement goal (section 1), interface direction (4), full format list (5), rules against duplicate code (3) and ranked suggestions (6).
@@ -136,7 +136,9 @@ Medium/
     platform/     all OS integration
     ui/           interface; replaceable without touching the rest
   packaging/      installers, generated from the format registry
-  tools/bench/    performance tests
+  tools/
+    bench/        performance tests
+    test-media/   makes the files for tests
   third_party/    FFmpeg build recipe and licence texts
   docs/
 ```

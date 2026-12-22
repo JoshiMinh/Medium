@@ -7,8 +7,13 @@ publish.workspace = true
 
 [dependencies]
 medium-core.workspace = true
+medium-media.workspace = true
 medium-platform.workspace = true
+medium-render.workspace = true
 winit.workspace = true
+
+[dev-dependencies]
+test-media.workspace = true
 
 [build-dependencies]
 medium-core.workspace = true

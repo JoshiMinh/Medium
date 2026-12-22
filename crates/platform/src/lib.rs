@@ -5,7 +5,7 @@
 
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
-use winit::window::WindowAttributes;
+use winit::window::{Window, WindowAttributes};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -40,6 +40,11 @@ pub trait Platform {
         attributes: WindowAttributes,
         place: Place,
     ) -> WindowAttributes;
+
+    /// Makes the window visible, in the way `place` needs.
+    fn show(window: &Window, _: Place) {
+        window.set_visible(true);
+    }
 
     /// Whether the main shortcut key is held: Command on macOS, Ctrl elsewhere.
     fn primary_key(keys: ModifiersState) -> bool;

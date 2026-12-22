@@ -26,8 +26,19 @@ private = { ignore = true }
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
-# Exact versions only, so any new duplicate still fails. All of these come through winit.
+# Exact versions only, so any new duplicate still fails.
 skip = [
+    # bindgen reads the FFmpeg headers while building. Not shipped.
+    { crate = "rustc-hash@2.1.5", reason = "bindgen" },
+    { crate = "shlex@1.3.0", reason = "bindgen" },
+    # Newer versions come through wgpu 30, which Slint requires.
+    { crate = "hashbrown@0.16.1", reason = "wgpu 30" },
+    { crate = "thiserror@1.0.69", reason = "Linux only: winit" },
+    { crate = "thiserror-impl@1.0.69", reason = "Linux only: winit" },
+    { crate = "block2@0.5.1", reason = "macOS only: winit" },
+    { crate = "objc2@0.5.3", reason = "macOS only: winit" },
+    { crate = "objc2-foundation@0.2.2", reason = "macOS only: winit" },
+    # The rest comes through winit.
     { crate = "bitflags@1.3.2", reason = "macOS only: core-graphics 0.23" },
     { crate = "rustix@0.38.44", reason = "Linux only: Wayland support" },
     { crate = "linux-raw-sys@0.4.15", reason = "Linux only: rustix 0.38" },

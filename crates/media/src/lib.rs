@@ -1,0 +1,25 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! Reading and decoding media files. The only crate that touches FFmpeg.
+
+// C enums are signed on Windows and unsigned elsewhere, so a cast needed there looks useless here.
+#![allow(clippy::unnecessary_cast)]
+
+mod error;
+mod frame;
+mod gpu;
+mod input;
+mod reader;
+mod video;
+
+pub use error::Error;
+pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
+pub use gpu::{GpuDevice, GpuTexture};
+pub use input::{Input, Packet, Stream};
+pub use reader::{Message, Reader, Seek};
+pub use video::{Output, VideoDecoder};
+
+#[allow(warnings, clippy::all)]
+mod ff {
+    include!(concat!(env!("OUT_DIR"), "/ff.rs"));
+}

@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 1: building the engine. The app opens a plain window and names the format of a file. It does not play anything yet.
+Phase 1: building the engine. The app opens a plain window and plays video without sound, decoded by the GPU where possible. Sound, pause, seeking and pictures come next. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
 
 Phase 0 results, on Windows:
 
@@ -42,29 +42,42 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | Path | Contents |
 |---|---|
 | `app/` | The program |
-| `crates/core/` | Format and command registries |
+| `crates/core/` | Format and command registries, clock |
+| `crates/media/` | Reading and decoding. The only crate that uses FFmpeg |
+| `crates/render/` | Drawing with the GPU |
 | `crates/platform/` | Everything specific to one operating system |
 | `assets/` | Logo, app icons and the icon build script |
 | `docs/` | Technical plan and Phase 0 findings |
+| `tools/test-media/` | Makes the videos that tests play |
 | `prototypes/` | Phase 0 experiments, not reused by the app |
 | `third_party/` | Patched copy of `wgpu-hal`; see [third_party/README.md](third_party/README.md) |
 
 ## Running the app
 
-You need Rust (stable, MSVC) and Visual Studio Build Tools with the Windows SDK.
+You need:
+
+- Rust (stable, MSVC) and Visual Studio Build Tools with the Windows SDK
+- LLVM, for libclang
+- An FFmpeg LGPL shared build. Set `FFMPEG_DIR` to its folder and add its `bin` folder to `PATH`
 
 ```powershell
 cargo run --release -- FILE
 ```
 
-`--background` keeps the window off the desktop and never takes focus. `--exit-after SECONDS` closes it again.
+`--background` keeps the window off the desktop and never takes focus. `--exit-after SECONDS` and `--exit-at-end` close it again. `--gpu NAME` picks a GPU by part of its name, and `--stats` prints measurements when the app closes.
 
-Checks before each commit. The tests use background windows only:
+Checks before each commit. The tests use background windows only, and need an `ffmpeg` program with x264, x265 and SVT-AV1 to make their videos:
 
 ```powershell
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo deny check
+```
+
+After changing a shader or updating wgpu, rebuild the compiled shaders. A test fails if you forget:
+
+```powershell
+cargo run -p medium-render --example record-shaders
 ```
 
 ## Running the prototypes
@@ -101,6 +114,7 @@ cargo run --release -p hw-decode -- verify FILE
 
 - [Technical plan](docs/PLAN.md)
 - [Phase 0 findings](docs/PHASE0.md)
+- [Phase 1 findings](docs/PHASE1.md)
 
 ## Licence
 
