@@ -8,9 +8,9 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 0: testing the risky parts with throwaway prototypes. There is no usable app yet.
+Phase 1: building the engine. The app opens a plain window and names the format of a file. It does not play anything yet.
 
-Results so far, on Windows:
+Phase 0 results, on Windows:
 
 - Slint can draw its interface over a video surface that we own.
 - Hardware-decoded frames can be used without copying them through the CPU.
@@ -41,10 +41,31 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 
 | Path | Contents |
 |---|---|
+| `app/` | The program |
+| `crates/core/` | Format and command registries |
+| `crates/platform/` | Everything specific to one operating system |
 | `assets/` | Logo, app icons and the icon build script |
 | `docs/` | Technical plan and Phase 0 findings |
 | `prototypes/` | Phase 0 experiments, not reused by the app |
 | `third_party/` | Patched copy of `wgpu-hal`; see [third_party/README.md](third_party/README.md) |
+
+## Running the app
+
+You need Rust (stable, MSVC) and Visual Studio Build Tools with the Windows SDK.
+
+```powershell
+cargo run --release -- FILE
+```
+
+`--background` keeps the window off the desktop and never takes focus. `--exit-after SECONDS` closes it again.
+
+Checks before each commit. The tests use background windows only:
+
+```powershell
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cargo deny check
+```
 
 ## Running the prototypes
 

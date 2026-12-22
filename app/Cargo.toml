@@ -1,0 +1,18 @@
+[package]
+name = "medium"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+medium-core.workspace = true
+medium-platform.workspace = true
+winit.workspace = true
+
+[build-dependencies]
+medium-core.workspace = true
+winresource = { version = "0.1.34", default-features = false }
+
+[lints]
+workspace = true

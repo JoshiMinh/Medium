@@ -1,6 +1,6 @@
 # Medium: technical plan
 
-Status: revision 2, approved. Phase 0 in progress; results in [PHASE0.md](PHASE0.md).
+Status: revision 2, approved. Phase 1 in progress; Phase 0 results in [PHASE0.md](PHASE0.md).
 Date: 2026-12-22. Owner: StackBase Inc.
 
 **Changed in this revision:** Rust is decided. Scope is Windows, macOS and Linux; mobile is out of the plan. Added the Windows replacement goal (section 1), interface direction (4), full format list (5), rules against duplicate code (3) and ranked suggestions (6).

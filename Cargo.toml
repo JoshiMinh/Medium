@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["app", "crates/*"]
+exclude = ["prototypes", "third_party"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+medium-core = { path = "crates/core" }
+medium-platform = { path = "crates/platform" }
+winit = "0.30.13"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
