@@ -6,7 +6,7 @@ Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) w
 
 ## Benchmark
 
-The release build measured here compiled its shaders at every start, which was found only in Phase 2. Starting is faster on NVIDIA since; see [PHASE2.md](PHASE2.md).
+The release build measured here compiled its shaders at every start, which was found only in Phase 2. The differences between the two GPUs probably come from the display, which seems to have been on Intel; see [PHASE2.md](PHASE2.md).
 
 From `tools/bench` with `--minutes 10`, one GPU after the other. The computer was in use: the processor was 36% busy on average during the NVIDIA run and 26% during the Intel run, with moments near 100%. Times are the fastest and slowest of 5 warm starts, and the slowest counts.
 

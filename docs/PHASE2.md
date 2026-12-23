@@ -39,9 +39,12 @@ From `tools/bench` with `--minutes 1` on 2026-12-23, on the i7-11800H reference 
 
 With the controls visible for 40 s of 4K60 with sound, nothing was dropped either (0 of 2,398 on each GPU), and no picture came more than 4.1 ms late.
 
-- **Intel needs 61 to 68 MB more memory than before.** The cause has not been examined. Intel shares the memory of the computer, so everything the interface keeps on the GPU counts there.
-- **Starting on Intel is slower than in Phase 1.** Why videos and pictures are affected too, although they don't wait for the interface, is not known.
-- **Not measured:** 10 minutes of 4K60 with the interface, and the first start after booting.
+- **The two "Before" columns can't be compared with these runs.** Today the main display is on NVIDIA. To show a window of the Intel GPU there, Windows also loads the NVIDIA driver, as the list of loaded libraries shows, and creating the swap chain takes about 195 ms instead of 4 ms. Phase 1 started slowly on NVIDIA and fast on Intel, so its display was probably on Intel. The benchmark now prints which GPU has the main display.
+- **The interface did not make starting slower.** Phase 1 and this version in turns on Intel, middle of 6 runs: start screen 270 and 263 ms, video 298 and 312 ms, 24-megapixel JPEG 383 and 420 ms. The ranges overlap.
+- **The interface costs 25 to 28 MB on Intel:** 150 and 178 MB idle, 236 and 263 MB with 1080p video. About 17 MB are textures and buffers for a 1280x720 window, and they grow with the window.
+- **Intel can't reach 100 MB when idle.** A program that only opens the Intel GPU through DX12 already uses 104 MB.
+- **Medium chooses the GPU that has the main display,** so this extra cost appears only with `--gpu`, or probably when the window is on a display of the other GPU.
+- **Not measured:** 10 minutes of 4K60 with the interface, the first start after booting, and Intel with the main display on Intel.
 
 ## Tests
 

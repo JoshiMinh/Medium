@@ -8,6 +8,9 @@
 //!
 //! The window stays off the desktop and the sound is muted. Close other programs first, because
 //! they compete for the same GPU. The plan asks for 10 minutes; the default is 1.
+//!
+//! Compare only runs with the main display on the same GPU. To show a window of one GPU on a display
+//! of another, Windows loads both drivers. That makes starts slower and takes more memory.
 
 mod process;
 
@@ -26,7 +29,8 @@ const SECONDS_OF_4K: u32 = 10;
 
 struct Bench {
     program: PathBuf,
-    gpu: String,
+    /// None is the one the app chooses, which has the main display.
+    gpu: Option<String>,
     rows: Vec<[String; 4]>,
 }
 
@@ -45,10 +49,23 @@ impl Run {
 }
 
 impl Bench {
+    fn new(program: &Path, gpu: Option<String>) -> Self {
+        Self {
+            program: program.into(),
+            gpu,
+            rows: Vec::new(),
+        }
+    }
+
+    fn name(&self) -> &str {
+        self.gpu.as_deref().unwrap_or("the app's choice")
+    }
+
     /// Runs the app for some seconds. What it uses is measured from `settled` on.
     fn run(&self, arguments: &[&str], settled: f64, seconds: f64) -> Result<Run, String> {
         let child = Command::new(&self.program)
-            .args(["--background", "--stats", "--gpu", &self.gpu])
+            .args(["--background", "--stats"])
+            .args(self.gpu.iter().flat_map(|gpu| ["--gpu", gpu]))
             .args(["--exit-after", &seconds.to_string()])
             .args(arguments)
             .stdout(Stdio::piped())
@@ -87,7 +104,7 @@ impl Bench {
             Some(false) => "**missed**",
             None => "",
         };
-        println!("{}: {name}: {found} {verdict}", self.gpu);
+        println!("{}: {name}: {found} {verdict}", self.name());
         self.rows
             .push([name.into(), target.into(), found, verdict.into()]);
     }
@@ -189,7 +206,7 @@ impl Bench {
     }
 
     fn print(&self) {
-        println!("\n### {}\n", self.gpu);
+        println!("\n### {}\n", self.name());
         println!("| Measure | Target | Found | |\n|---|---|---|---|");
         for [name, target, found, verdict] in &self.rows {
             println!("| {name} | {target} | {found} | {verdict} |");
@@ -225,14 +242,15 @@ fn main() -> Result<(), String> {
         return Err("the app does not build".into());
     }
     let program = format!("target/release/medium{}", std::env::consts::EXE_SUFFIX);
+    let program = root.join(program);
+    let chosen = Bench::new(&program, None).run(&[], 0.0, 0.5)?.text;
+    let display = chosen.lines().find_map(|line| line.strip_prefix("gpu: "));
+    let display = display.ok_or("the app names no GPU")?;
+    println!("The main display is on: {display}");
     let mut finished = Vec::new();
     // One after the other: two GPUs at once disturb each other.
     for gpu in gpus {
-        let mut bench = Bench {
-            program: root.join(&program),
-            gpu,
-            rows: Vec::new(),
-        };
+        let mut bench = Bench::new(&program, Some(gpu));
         bench.measure(minutes)?;
         finished.push(bench);
     }
