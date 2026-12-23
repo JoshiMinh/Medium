@@ -49,7 +49,7 @@ Sound is the master clock: the device reports when each sample will be heard, an
 - Flashes and tones decoded from MP4 with AAC, Matroska with Opus and MPEG-TS with AC-3 match within 0.1 ms.
 - Two copies playing 4K60 at the same time, one on each GPU, dropped 20 pictures (NVIDIA) and 1 (Intel) in 60 s, up to 71 ms late. Sound had no gaps.
 - Not measured: the delay of the display and the loudspeakers, which needs a camera or a microphone. Not tested: more than two channels.
-- **Changing the sound device is not proven to work.** When the device changed during a benchmark, probably Bluetooth headphones, Windows refused to open the default device again for over three minutes, and the video went on silently. The app now opens that device by its ID if this happens. A test shows that this way works, but the failure itself could not be repeated.
+- **Changing the sound device works in a trial by hand.** When the device changed during a benchmark, probably Bluetooth headphones, Windows refused to open the default device again for over three minutes, and the video went on silently. The app now opens that device by its ID if this happens. A test shows that this way works. Changing the device while a video played then worked in a trial by hand on 2026-12-23. It is not known whether Windows refused the default device in that trial, so the original failure is not proven to be covered.
 
 ## Pause and seeking
 
