@@ -6,7 +6,29 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+flate2 = "1"
+image = { version = "0.25.10", default-features = false, features = [
+    "bmp",
+    "gif",
+    "ico",
+    "jpeg",
+    "png",
+    "tiff",
+    "webp",
+] }
+# Without the code for AVX-512, which makes the program larger and few computers use.
+jxl-image-rs-integration = { version = "0.8", default-features = false, features = [
+    "avx",
+    "neon",
+    "sse42",
+] }
+medium-core.workspace = true
+# The version that Slint uses too.
+resvg = { version = "0.49", default-features = false, features = [
+    "raster-images",
+    "system-fonts",
+    "text",
+] }
 
 [dev-dependencies]
 test-media.workspace = true

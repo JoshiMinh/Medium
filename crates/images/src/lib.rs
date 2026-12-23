@@ -2,18 +2,31 @@
 
 //! Decodes pictures, moving ones too.
 
+mod svg;
+
+use std::fs::File;
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
+use image::codecs::bmp::BmpDecoder;
 use image::codecs::gif::GifDecoder;
+use image::codecs::ico::IcoDecoder;
 use image::codecs::jpeg::JpegDecoder;
 use image::codecs::png::PngDecoder;
+use image::codecs::tiff::TiffDecoder;
 use image::codecs::webp::WebPDecoder;
-use image::metadata::LoopCount;
-use image::{AnimationDecoder, DynamicImage, Frames, ImageDecoder, ImageFormat, ImageReader};
+use image::metadata::{LoopCount, Orientation};
+use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader};
 use image::{ImageResult, Limits, RgbaImage, imageops};
+use jxl_image_rs_integration::JxlDecoder;
+use medium_core::formats;
 
 /// The most memory one decoder may ask for. Small damaged files can claim to be huge.
-const MOST_MEMORY: u64 = 2 << 30;
+pub const MOST_MEMORY: u64 = 2 << 30;
+
+/// Formats that need their own decoder, as the format registry names them.
+const SVG: &str = "image/svg+xml";
+const JXL: &str = "image/jxl";
 
 /// The largest width and height that every supported GPU can hold. Larger pictures are reduced.
 pub const LARGEST_SIDE: u32 = 16384;
@@ -32,12 +45,28 @@ pub struct Image {
     pub pixels: Vec<u8>,
 }
 
+/// What a file contains.
+pub enum Source {
+    Still(Image),
+    Moving {
+        /// Each image and how many seconds it stays.
+        frames: Frames,
+        /// How often it starts again. None means forever.
+        repeats: Option<u32>,
+    },
+}
+
+pub type Frames = Box<dyn Iterator<Item = Result<(Image, f64), String>>>;
+
+/// Reads a file from its start.
+pub type Read = fn(&Path) -> Result<Source, String>;
+
 /// The images of a file: one, or the frames of an animation as often as it repeats.
 pub struct Images {
     path: PathBuf,
+    read: Read,
     still: Option<Image>,
-    frames: Option<Frames<'static>>,
-    /// How often the animation starts again. None means forever.
+    frames: Option<Frames>,
     repeats: Option<u32>,
     /// Images since the animation started.
     count: usize,
@@ -46,56 +75,26 @@ pub struct Images {
 impl Images {
     /// Opens a file, whatever its name says. Still pictures are decoded at once.
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::open_with(path, read)
+    }
+
+    /// Opens a file of a format that this crate can't read.
+    pub fn open_with(path: &Path, read: Read) -> Result<Self, String> {
         let mut images = Self {
             path: path.into(),
+            read,
             still: None,
             frames: None,
             repeats: Some(0),
             count: 0,
         };
-        images.start().map_err(|e| e.to_string())?;
+        match read(path)? {
+            Source::Still(image) => images.still = Some(image),
+            Source::Moving { frames, repeats } => {
+                (images.frames, images.repeats) = (Some(frames), repeats);
+            }
+        }
         Ok(images)
-    }
-
-    fn start(&mut self) -> ImageResult<()> {
-        let reader = ImageReader::open(&self.path)?.with_guessed_format()?;
-        let format = reader.format();
-        let source = reader.into_inner();
-        match format {
-            Some(ImageFormat::Jpeg) => self.still = Some(still(JpegDecoder::new(source)?)?),
-            Some(ImageFormat::Gif) => self.animate(limited(GifDecoder::new(source)?)?),
-            Some(ImageFormat::Png) => {
-                let decoder = limited(PngDecoder::new(source)?)?;
-                match decoder.is_apng()? {
-                    true => self.animate(decoder.apng()?),
-                    false => self.still = Some(still(decoder)?),
-                }
-            }
-            Some(ImageFormat::WebP) => {
-                let decoder = limited(WebPDecoder::new(source)?)?;
-                match decoder.has_animation() {
-                    true => self.animate(decoder),
-                    false => self.still = Some(still(decoder)?),
-                }
-            }
-            _ => {
-                let problem = "this kind of picture can't be shown yet";
-                return Err(std::io::Error::other(problem).into());
-            }
-        }
-        Ok(())
-    }
-
-    fn animate(&mut self, decoder: impl AnimationDecoder<'static>) {
-        // Only the first start decides.
-        if self.count == 0 {
-            self.repeats = match decoder.loop_count() {
-                LoopCount::Infinite => None,
-                LoopCount::Finite(times) => Some(times.get() - 1),
-            };
-        }
-        self.count = 0;
-        self.frames = Some(decoder.into_frames());
     }
 
     /// Whether more than one image may follow.
@@ -113,18 +112,16 @@ impl Images {
                 return Ok(None);
             };
             match frames.next() {
-                Some(Ok(frame)) => {
+                Some(Ok((image, delay))) => {
                     self.count += 1;
-                    let (over, under) = frame.delay().numer_denom_ms();
-                    let delay = over as f64 / under.max(1) as f64 / 1000.0;
                     let delay = match delay < SHORTEST_DELAY {
                         true => USUAL_DELAY,
                         false => delay,
                     };
-                    return Ok(Some((finish(frame.into_buffer()), delay)));
+                    return Ok(Some((image, delay)));
                 }
                 // A damaged animation plays up to that point.
-                Some(Err(problem)) if self.count == 0 => return Err(problem.to_string()),
+                Some(Err(problem)) if self.count == 0 => return Err(problem),
                 _ => {}
             }
             // One image needs no repeating.
@@ -133,16 +130,95 @@ impl Images {
                 return Ok(None);
             }
             self.repeats = self.repeats.map(|times| times - 1);
-            self.start().map_err(|e| e.to_string())?;
+            self.count = 0;
+            self.frames = match (self.read)(&self.path)? {
+                Source::Moving { frames, .. } => Some(frames),
+                Source::Still(_) => None,
+            };
         }
     }
 }
 
-/// How many bytes a picture takes once it is decoded. Reads only the start of the file.
+fn read(path: &Path) -> Result<Source, String> {
+    let format = formats::identify_file(path).map_err(|e| e.to_string())?;
+    if format.is_some_and(|format| format.mime == SVG) {
+        return svg::draw(path).map(Source::Still);
+    }
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let mime = format.map_or("", |format| format.mime);
+    match decode(BufReader::new(file), mime) {
+        Ok(Some(source)) => Ok(source),
+        Ok(None) => Err("this kind of picture can't be shown yet".into()),
+        Err(problem) => Err(problem.to_string()),
+    }
+}
+
+fn decode(file: BufReader<File>, mime: &str) -> ImageResult<Option<Source>> {
+    let image = match mime {
+        "image/jpeg" => still(JpegDecoder::new(file)?)?,
+        "image/gif" => return Ok(Some(moving(limited(GifDecoder::new(file)?)?))),
+        "image/png" => {
+            let decoder = limited(PngDecoder::new(file)?)?;
+            match decoder.is_apng()? {
+                true => return Ok(Some(moving(decoder.apng()?))),
+                false => still(decoder)?,
+            }
+        }
+        "image/webp" => {
+            let decoder = limited(WebPDecoder::new(file)?)?;
+            match decoder.has_animation() {
+                true => return Ok(Some(moving(decoder))),
+                false => still(decoder)?,
+            }
+        }
+        "image/bmp" => still(BmpDecoder::new(file)?)?,
+        "image/tiff" => still(TiffDecoder::new(file)?)?,
+        "image/vnd.microsoft.icon" => still(IcoDecoder::new(file)?)?,
+        JXL => still(JxlDecoder::new(file)?)?,
+        _ => return Ok(None),
+    };
+    Ok(Some(Source::Still(image)))
+}
+
+fn moving(decoder: impl AnimationDecoder<'static>) -> Source {
+    let repeats = match decoder.loop_count() {
+        LoopCount::Infinite => None,
+        LoopCount::Finite(times) => Some(times.get() - 1),
+    };
+    let frames = decoder.into_frames().map(|frame| {
+        let frame = frame.map_err(|e| e.to_string())?;
+        let (over, under) = frame.delay().numer_denom_ms();
+        let delay = over as f64 / under.max(1) as f64 / 1000.0;
+        Ok((finish(frame.into_buffer()), delay))
+    });
+    Source::Moving {
+        frames: Box::new(frames),
+        repeats,
+    }
+}
+
+/// How many bytes a picture takes once it is decoded, or at most. Reads only the start of the
+/// file.
 pub fn decoded_size(path: &Path) -> Option<u64> {
-    let reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
-    let (width, height) = reader.into_dimensions().ok()?;
+    let (width, height) = match formats::identify_file(path).ok()??.mime {
+        SVG => (svg::LONGEST_SIDE, svg::LONGEST_SIDE),
+        JXL => JxlDecoder::new(File::open(path).ok()?).ok()?.dimensions(),
+        _ => {
+            let reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+            reader.into_dimensions().ok()?
+        }
+    };
     Some(width as u64 * height as u64 * 4)
+}
+
+impl Image {
+    /// Makes a picture from red, green, blue and opacity in rows from the top. The orientation
+    /// says how the camera was held, as the Exif standard numbers it.
+    pub fn new(width: u32, height: u32, pixels: Vec<u8>, orientation: u8) -> Option<Self> {
+        let mut image = DynamicImage::from(RgbaImage::from_raw(width, height, pixels)?);
+        image.apply_orientation(Orientation::from_exif(orientation)?);
+        Some(finish(image.into_rgba8()))
+    }
 }
 
 fn limited<D: ImageDecoder>(mut decoder: D) -> ImageResult<D> {

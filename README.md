@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP and GIF pictures. From an open file you can go through the rest of its folder. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
+Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
 
 Open a file with the button, with Ctrl+O, or by dropping it on the window.
 

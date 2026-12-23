@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::mpsc::channel;
 
-use crate::viewer::Prepared;
+use crate::viewer::{self, Prepared};
 
 /// The most memory all of them may take together. Enough for two photos of 24 million pixels.
 const MOST_MEMORY: u64 = 200_000_000;
@@ -34,7 +34,7 @@ impl Preloads {
         }
         let mut room = MOST_MEMORY;
         for path in paths {
-            let size = medium_images::decoded_size(path);
+            let size = viewer::size(path);
             let Some(size) = size.filter(|size| *size <= room) else {
                 continue;
             };

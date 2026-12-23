@@ -117,7 +117,7 @@ pub const FLAC: Recipe = recipe(
 );
 
 /// The same still picture in every format, 300 by 200 pixels.
-pub const STILLS: [Recipe; 4] = [
+pub const STILLS: [Recipe; 7] = [
     recipe(
         "still.png",
         "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1",
@@ -136,7 +136,43 @@ pub const STILLS: [Recipe; 4] = [
         "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 \
          -vf split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none",
     ),
+    recipe(
+        "still.bmp",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -pix_fmt bgr24",
+    ),
+    recipe(
+        "still.tiff",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -pix_fmt rgb24 -compression_algo deflate",
+    ),
+    recipe(
+        "still.jxl",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -c:v libjxl -distance 0 -pix_fmt rgb24",
+    ),
 ];
+/// An icon can't be larger than 256 pixels.
+pub const ICON: Recipe = recipe(
+    "icon.ico",
+    "-f lavfi -i color=red:s=48x48:r=1:d=1 -frames:v 1 -c:v png -pix_fmt rgba",
+);
+/// The picture of `STILLS` again.
+pub const AVIF: Recipe = recipe(
+    "still.avif",
+    "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 \
+     -c:v libaom-av1 -crf 1 -still-picture 1 -pix_fmt yuv444p",
+);
+/// Red, and half of it can be seen through.
+pub const CLEAR_AVIF: Recipe = recipe(
+    "clear.avif",
+    "-f lavfi -i color=red@0.5:s=300x200:r=1:d=1,format=yuva444p \
+     -filter_complex [0]split[a][b];[b]alphaextract[c] -map [a] -map [c] -frames:v 1 \
+     -c:v libaom-av1 -crf 1 -still-picture 1 -pix_fmt:0 yuv444p",
+);
+/// The images of `MOVING` again.
+pub const MOVING_AVIF: Recipe = recipe(
+    "moving.avif",
+    "-f lavfi -i color=black:s=64x48:r=5:d=1,format=rgb24,geq=r=N*50:g=N*50:b=N*50 \
+     -c:v libaom-av1 -crf 5 -pix_fmt yuv444p",
+);
 
 /// Five images of 0.2 seconds each. The brightness goes up with every image.
 pub const MOVING: [Recipe; 3] = [

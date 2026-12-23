@@ -82,16 +82,21 @@ fn names_the_format_of_a_file() {
 
 #[test]
 fn shows_every_kind_of_picture() {
-    for recipe in &test_media::STILLS {
+    let others = [test_media::ICON, test_media::AVIF];
+    for recipe in test_media::STILLS.iter().chain(&others) {
         let text = play(recipe);
         assert_eq!(number(&text, "shown"), 1.0, "{}", recipe.name);
     }
+    let logo = repository("assets/logo.svg");
+    let options = [logo.to_str().unwrap(), "--stats", "--exit-after", "1.5"];
+    assert_eq!(number(&assert_clean(&run(&options)), "shown"), 1.0);
 }
 
 #[test]
 fn moving_pictures_repeat_until_paused() {
     let pause = ["--at", "3", PAUSE, "--exit-after", "4"];
-    for recipe in &test_media::MOVING {
+    let others = [test_media::MOVING_AVIF];
+    for recipe in test_media::MOVING.iter().chain(&others) {
         let text = play_with(recipe, &pause);
         let (shown, position) = (number(&text, "shown"), number(&text, "position"));
         // Five images a second, and one repetition takes a second.

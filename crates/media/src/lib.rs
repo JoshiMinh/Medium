@@ -11,6 +11,7 @@ mod error;
 mod frame;
 mod gpu;
 mod input;
+mod pictures;
 mod reader;
 mod video;
 
@@ -19,6 +20,7 @@ pub use error::Error;
 pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
 pub use gpu::{GpuDevice, GpuTexture, check_libraries};
 pub use input::{Input, Packet, Stream};
+pub use pictures::{Picture, Pictures};
 pub use reader::{Message, Reader, Seek};
 pub use video::{Output, VideoDecoder};
 

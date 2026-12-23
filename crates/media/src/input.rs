@@ -65,6 +65,17 @@ impl Drop for Stream {
     }
 }
 
+/// A stream of a picture file.
+pub(crate) struct PictureStream {
+    pub index: usize,
+    pub width: u32,
+    pub height: u32,
+    pub is_grey: bool,
+    pub is_moving: bool,
+    /// How the camera was held, as the Exif standard numbers it.
+    pub orientation: u8,
+}
+
 /// An open media file.
 pub struct Input {
     format: *mut ff::AVFormatContext,
@@ -77,6 +88,16 @@ unsafe impl Send for Input {}
 
 impl Input {
     pub fn open(path: &Path) -> Result<Self, Error> {
+        let input = Self::open_header(path)?;
+        check(
+            unsafe { ff::avformat_find_stream_info(input.format, null_mut()) },
+            "read the streams",
+        )?;
+        Ok(input)
+    }
+
+    /// Knows only what the start of the file says. Finding out more would decode a picture.
+    pub(crate) fn open_header(path: &Path) -> Result<Self, Error> {
         // The prefix stops FFmpeg from reading a file name as a web address or a command.
         let address = path
             .to_str()
@@ -91,17 +112,12 @@ impl Input {
                 ff::avformat_open_input(&mut format, address.as_ptr(), null(), null_mut()),
                 "open the file",
             )?;
-            let input = Self {
-                format,
-                selected: Vec::new(),
-                ahead: VecDeque::new(),
-            };
-            check(
-                ff::avformat_find_stream_info(format, null_mut()),
-                "read the streams",
-            )?;
-            Ok(input)
         }
+        Ok(Self {
+            format,
+            selected: Vec::new(),
+            ahead: VecDeque::new(),
+        })
     }
 
     /// The video stream to play, if there is one. Cover art of music files does not count.
@@ -119,15 +135,24 @@ impl Input {
             if index < 0 {
                 return Ok(None);
             }
-            // FFmpeg keeps the streams alive as long as the file is open.
-            let stream = *(*self.format).streams.add(index as usize);
-            let source = &*stream;
-            if source.disposition & ff::AV_DISPOSITION_ATTACHED_PIC as i32 != 0 {
+            let index = index as usize;
+            let disposition = (**(*self.format).streams.add(index)).disposition;
+            if disposition & ff::AV_DISPOSITION_ATTACHED_PIC as i32 != 0 {
                 return Ok(None);
             }
+            self.stream(index).map(Some)
+        }
+    }
+
+    pub(crate) fn stream(&self, index: usize) -> Result<Stream, Error> {
+        assert!(index < self.count());
+        unsafe {
+            // FFmpeg keeps the streams alive as long as the file is open.
+            let stream = *(*self.format).streams.add(index);
+            let source = &*stream;
             let shape = ff::av_guess_sample_aspect_ratio(self.format, stream, null_mut());
             let result = Stream {
-                index: index as usize,
+                index,
                 parameters: allocated(ff::avcodec_parameters_alloc())?,
                 time_base: source.time_base,
                 time_unit: source.time_base.num as f64 / source.time_base.den as f64,
@@ -142,15 +167,44 @@ impl Input {
                 ff::avcodec_parameters_copy(result.parameters, source.codecpar),
                 "copy the stream details",
             )?;
-            Ok(Some(result))
+            Ok(result)
         }
+    }
+
+    fn count(&self) -> usize {
+        unsafe { (*self.format).nb_streams as usize }
+    }
+
+    /// Every video stream of a picture file. The main picture comes first.
+    pub(crate) fn pictures(&self) -> Vec<PictureStream> {
+        let describe = |index| unsafe {
+            let source = &**(*self.format).streams.add(index);
+            let parameters = &*source.codecpar;
+            (parameters.codec_type == ff::AVMEDIA_TYPE_VIDEO).then(|| PictureStream {
+                index,
+                width: parameters.width.max(0) as u32,
+                height: parameters.height.max(0) as u32,
+                is_grey: is_grey(parameters),
+                is_moving: source.nb_frames > 1,
+                orientation: orientation(parameters),
+            })
+        };
+        (0..self.count()).filter_map(describe).collect()
+    }
+
+    /// Whether several streams form one large picture.
+    pub(crate) fn has_tiles(&self) -> bool {
+        let is_grid = |i| unsafe {
+            (**(*self.format).stream_groups.add(i)).type_ == ff::AV_STREAM_GROUP_PARAMS_TILE_GRID
+        };
+        (0..unsafe { (*self.format).nb_stream_groups as usize }).any(is_grid)
     }
 
     /// Skips the packets of all other streams.
     pub fn select(&mut self, streams: &[usize]) {
         self.selected = streams.to_vec();
         unsafe {
-            for i in 0..(*self.format).nb_streams as usize {
+            for i in 0..self.count() {
                 let used = streams.contains(&i);
                 (**(*self.format).streams.add(i)).discard = if used {
                     ff::AVDISCARD_DEFAULT
@@ -283,5 +337,39 @@ impl Input {
 impl Drop for Input {
     fn drop(&mut self) {
         unsafe { ff::avformat_close_input(&mut self.format) };
+    }
+}
+
+/// Whether an AV1 stream has no colours.
+fn is_grey(parameters: &ff::AVCodecParameters) -> bool {
+    // The third byte of its configuration has a bit for that.
+    let has_details = parameters.codec_id == ff::AV_CODEC_ID_AV1 && parameters.extradata_size > 2;
+    has_details && unsafe { *parameters.extradata.add(2) } & 0x10 != 0
+}
+
+/// Reads how to turn a picture before it is shown.
+fn orientation(parameters: &ff::AVCodecParameters) -> u8 {
+    // Nine numbers, of which the first two rows say where right and down point to.
+    let data = unsafe {
+        ff::av_packet_side_data_get(
+            parameters.coded_side_data,
+            parameters.nb_coded_side_data,
+            ff::AV_PKT_DATA_DISPLAYMATRIX,
+        )
+        .as_ref()
+    };
+    let Some(data) = data.filter(|data| data.size >= 9 * size_of::<i32>()) else {
+        return 1;
+    };
+    let number = |i| unsafe { data.data.cast::<i32>().add(i).read_unaligned() }.signum();
+    match [number(0), number(1), number(3), number(4)] {
+        [-1, 0, 0, 1] => 2,
+        [-1, 0, 0, -1] => 3,
+        [1, 0, 0, -1] => 4,
+        [0, 1, 1, 0] => 5,
+        [0, 1, -1, 0] => 6,
+        [0, -1, -1, 0] => 7,
+        [0, -1, 1, 0] => 8,
+        _ => 1,
     }
 }

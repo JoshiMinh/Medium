@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls and folder browsing work. Zoom and filmstrip for pictures, subtitles, sound tracks, playlists and settings have not been started.
+Status: the basic controls, folder browsing and all core picture formats work. Zoom and filmstrip for pictures, subtitles, sound tracks, playlists and settings have not been started.
 
 ## Basic controls
 
@@ -35,7 +35,46 @@ Opening one file makes the rest of its folder reachable, with buttons, Page Up a
 Limits:
 
 - **Pictures of more than about 50 megapixels are not prepared,** because one alone would take more than the 200 MB.
-- **TIFF, BMP, AVIF, SVG, JPEG XL, icons and camera RAW are in the list but can't be shown yet.** A folder with a RAW file beside each JPEG shows a message at every second step.
+- **Camera RAW, HEIC and the other extended formats are in the list but can't be shown yet.** A folder with a RAW file beside each JPEG shows a message at every second step.
+
+## Picture formats
+
+Every format that the plan calls core now opens, whatever the file is called.
+
+| Format | Decoded by |
+|---|---|
+| JPEG, PNG, WebP, GIF, BMP, TIFF, icons | `image` |
+| JPEG XL | `jxl`, which Chrome and Firefox use too |
+| SVG, also compressed | `resvg`, which Slint uses too |
+| AVIF | FFmpeg, with dav1d. The app joins the two, so `crates/images` stays free of FFmpeg |
+
+- **SVG files are drawn on white,** like in a browser, 2,560 pixels on the longer side. Most are black drawings on nothing and would be invisible on black.
+- **SVG files never open other files.** A path to a server would tell it who looks at the picture, and Windows would try to sign in there. Compressed ones may not grow beyond 64 MB.
+- **AVIF can be see-through, turned and moving.** Only AVIF needs the FFmpeg files. Every other picture opens without them.
+
+Limits:
+
+- **AVIF files made of tiles show a message.** This has no test, because none of our programs can make such a file.
+- **Moving JPEG XL shows its first image, and a TIFF with several pages its first page.** Icons show one of their sizes.
+- **Colour profiles and HDR are ignored,** as for all pictures so far. That is Phase 4.
+
+Time to open the same noisy photo of 24 megapixels while the window is open, 3 runs on NVIDIA. The plan has no target for these:
+
+| Format | Time |
+|---|---|
+| BMP | 166 to 283 ms |
+| AVIF | 203 to 240 ms |
+| JPEG | 229 to 251 ms |
+| PNG | 372 to 449 ms |
+| TIFF, LZW | 640 to 875 ms |
+| JPEG XL | 761 to 1,447 ms |
+| SVG, 2,000 circles | 264 to 305 ms |
+| SVG with text | 204 to 248 ms |
+
+- **AVIF took 877 to 960 ms at first,** because FFmpeg decoded every picture twice to find out more about it.
+- **The program grew from 19.2 to 24.6 MB.** The code of JPEG XL for AVX-512 is left out, which saves 0.4 MB.
+- **Memory did not change:** 104 MB idle in both versions.
+- **Starting shows no consistent change, but the computer was too busy to be sure.** Middle times of the start screen before and after, in turns: 312 and 346 ms, 594 and 569 ms, 657 and 602 ms. The last comparison also counted processor time: 648 and 609 ms.
 
 ## Measurements
 
@@ -98,7 +137,7 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 
 ## Not done yet
 
-- The picture formats listed under "Folder browsing".
+- Camera RAW and the extended picture formats.
 - Screen readers can't read the interface. Slint supports them only through its own window code, which we do not use.
 - The volume is not remembered between starts.
 - The notice that Slint's licence asks for must be in the app or on the download page before a release.

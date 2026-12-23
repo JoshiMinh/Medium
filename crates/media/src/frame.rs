@@ -101,14 +101,18 @@ impl Raw {
         Ok(copy)
     }
 
-    /// Converts rare pixel formats to one the renderer draws.
-    fn convert(self, format: ff::AVPixelFormat) -> Result<Self, Error> {
+    /// Converts to another pixel format.
+    fn convert(&self, format: ff::AVPixelFormat) -> Result<Self, Error> {
         let copy = Self::new()?;
         unsafe {
             (*copy.0).format = format;
             (*copy.0).width = self.get().width;
             (*copy.0).height = self.get().height;
-            copy.copy_details(&self)?;
+            copy.copy_details(self)?;
+            if format == ff::AV_PIX_FMT_RGBA {
+                (*copy.0).color_range = ff::AVCOL_RANGE_JPEG;
+                (*copy.0).colorspace = ff::AVCOL_SPC_RGB;
+            }
             let mut scaler = allocated(ff::sws_alloc_context())?;
             let result = ff::sws_scale_frame(scaler, copy.0, self.0);
             ff::sws_free_context(&mut scaler);
@@ -242,6 +246,27 @@ impl Frame {
             return Ok(self);
         }
         Self::new(self.raw.download()?, self.time, self.layout.pixel_shape)
+    }
+
+    /// How long the picture stays, in the stream's units.
+    pub(crate) fn duration_units(&self) -> f64 {
+        self.raw.get().duration as f64
+    }
+
+    /// Converts a picture in normal memory to red, green, blue and opacity in rows without gaps.
+    pub(crate) fn rgba(&self) -> Result<Vec<u8>, Error> {
+        let copy = self.raw.convert(ff::AV_PIX_FMT_RGBA)?;
+        let (picture, row) = (copy.get(), self.layout.width as usize * 4);
+        let mut pixels = Vec::with_capacity(row * self.layout.height as usize);
+        for y in 0..self.layout.height as usize {
+            // FFmpeg allocated this many rows of this length.
+            let row = unsafe {
+                let start = picture.data[0].add(y * picture.linesize[0] as usize);
+                std::slice::from_raw_parts(start, row)
+            };
+            pixels.extend_from_slice(row);
+        }
+        Ok(pixels)
     }
 
     pub fn pixels(&self) -> Pixels<'_> {

@@ -122,3 +122,83 @@ fn other_files_are_refused() {
     assert!(Images::open(&path).is_err());
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn icons_open() {
+    let icon = all(test_media::ICON.file().unwrap(), 1).remove(0).0;
+    assert_eq!((icon.width, icon.height), (48, 48));
+    let [red, green, blue, opacity] = pixel(&icon, 20, 20);
+    assert!(red > 250 && green < 5 && blue < 5 && opacity == 255);
+}
+
+fn draw(name: &str, content: &str) -> Result<Image, String> {
+    let text = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">{content}</svg>"#
+    );
+    let path = write(name, text.as_bytes());
+    let image = Images::open(&path).and_then(|mut images| images.next_image());
+    std::fs::remove_file(path).unwrap();
+    image.map(|image| image.unwrap().0)
+}
+
+const WHITE: [u8; 4] = [255; 4];
+
+#[test]
+fn vector_drawings_are_sharp_and_on_white() {
+    let half = r##"<rect width="20" height="20" fill="#00f"/>"##;
+    let image = draw("half.svg", half).unwrap();
+    assert_eq!((image.width, image.height), (2560, 1280));
+    assert_eq!(pixel(&image, 1279, 700), [0, 0, 255, 255]);
+    assert_eq!(pixel(&image, 1280, 700), WHITE);
+    let words = r#"<text x="2" y="15" font-size="15">Medium</text>"#;
+    let image = draw("words.svg", words).unwrap();
+    assert!(image.pixels.iter().any(|value| *value < 50), "text shows");
+}
+
+#[test]
+fn compressed_drawings_open_but_do_not_grow_without_end() {
+    use std::io::Write;
+    let compress = |text: &str, spaces: usize| {
+        let mut file = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        file.write_all(text.as_bytes()).unwrap();
+        let block = vec![b' '; 1 << 20];
+        for _ in 0..spaces {
+            file.write_all(&block).unwrap();
+        }
+        file.finish().unwrap()
+    };
+    let text = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>"#;
+    let path = write("small.svgz", &compress(text, 0));
+    assert_eq!(all(path.clone(), 9).len(), 1);
+    std::fs::remove_file(path).unwrap();
+    let path = write("bomb.svgz", &compress(text, 70));
+    let problem = Images::open(&path).err().unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(problem, "the file is too large");
+}
+
+/// Otherwise a drawing could reach files and servers of its choice.
+#[test]
+fn drawings_never_open_other_files() {
+    let secret = write("secret.png", b"");
+    let red = image::RgbaImage::from_pixel(40, 20, image::Rgba([255, 0, 0, 255]));
+    red.save(&secret).unwrap();
+    let name = secret.file_name().unwrap().to_str().unwrap();
+    for link in [name, secret.to_str().unwrap()] {
+        let content = format!(r#"<image href="{link}" width="40" height="20"/>"#);
+        let image = draw("link.svg", &content).unwrap();
+        assert!(image.pixels.iter().all(|value| *value == 255), "{link}");
+    }
+    std::fs::remove_file(secret).unwrap();
+}
+
+#[test]
+fn hostile_drawings_do_not_end_the_program() {
+    for depth in [900, 100_000] {
+        let nested = "<g>".repeat(depth) + &"</g>".repeat(depth);
+        let result = draw(&format!("deep-{depth}.svg"), &nested);
+        println!("{depth} levels: {:?}", result.map(|i| i.width));
+    }
+    let itself = r##"<g id="a"><use href="#a"/></g>"##;
+    println!("in itself: {:?}", draw("loop.svg", itself).map(|i| i.width));
+}
