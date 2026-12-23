@@ -138,6 +138,13 @@ impl Images {
     }
 }
 
+/// How many bytes a picture takes once it is decoded. Reads only the start of the file.
+pub fn decoded_size(path: &Path) -> Option<u64> {
+    let reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    Some(width as u64 * height as u64 * 4)
+}
+
 fn limited<D: ImageDecoder>(mut decoder: D) -> ImageResult<D> {
     let mut limits = Limits::default();
     limits.max_alloc = Some(MOST_MEMORY);

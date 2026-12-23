@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use medium_images::{Image, Images};
+use medium_images::{Image, Images, decoded_size};
 
 fn all(path: PathBuf, most: usize) -> Vec<(Image, f64)> {
     let mut images = Images::open(&path).unwrap();
@@ -104,6 +104,16 @@ fn pictures_too_large_for_a_gpu_are_reduced() {
     std::fs::remove_file(path).unwrap();
     assert_eq!((reduced.width, reduced.height), (side, 5));
     assert_eq!(pixel(&reduced, side - 1, 4), [90, 90, 90, 255]);
+}
+
+#[test]
+fn the_size_is_known_without_decoding() {
+    for recipe in test_media::STILLS.iter().chain(&test_media::MOVING) {
+        let file = recipe.file().unwrap();
+        let pixels = all(file.clone(), 1).remove(0).0.pixels;
+        assert_eq!(decoded_size(&file), Some(pixels.len() as u64), "{file:?}");
+    }
+    assert_eq!(decoded_size(&write("size.png", b"nothing")), None);
 }
 
 #[test]

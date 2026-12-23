@@ -5,6 +5,7 @@
 use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Condvar, Mutex};
 
 use medium_core::PRODUCT_NAME;
@@ -15,8 +16,9 @@ use medium_ui::Page;
 
 use crate::messages::say;
 use crate::player::{Player, Settings};
+use crate::preloads::Preloads;
 use crate::stage::Stage;
-use crate::viewer::Viewer;
+use crate::viewer::{Prepared, Viewer};
 
 /// The GPU, once it is open.
 #[derive(Default)]
@@ -81,6 +83,7 @@ impl Opened {
         settings: Settings,
         stage: Arc<Stage>,
         gpu: &GpuPlace,
+        preloads: &Preloads,
         turns: &Turns,
         number: u32,
     ) -> Result<Option<Self>, String> {
@@ -92,7 +95,11 @@ impl Opened {
             if !turns.is_current(number) {
                 return Ok(None);
             }
-            return Viewer::open(path, stage).map(|viewer| Some(Self::Picture(viewer)));
+            let prepared = match preloads.take(path) {
+                Some(prepared) => prepared,
+                None => Prepared::start(path, channel().0)?,
+            };
+            return prepared.show(stage).map(|v| Some(Self::Picture(v)));
         }
         medium_media::check_libraries()
             .map_err(|problem| format!("{problem} Installing {PRODUCT_NAME} again should help."))?;

@@ -119,7 +119,7 @@ pub struct Stage {
     state: Mutex<State>,
     /// Something for the render thread.
     task: Condvar,
-    /// Something for the decoders: room for another frame, or a new generation.
+    /// Something for the decoders: room for another frame, a visible picture, or a new generation.
     room: Condvar,
 }
 
@@ -244,6 +244,7 @@ impl Stage {
             } else {
                 state.video = Part::Ended;
                 state.start();
+                self.room.notify_all();
             }
             self.task.notify_one();
         }
@@ -296,6 +297,16 @@ impl Stage {
             .wait_timeout_while(self.state(), time, is_wanted)
             .unwrap();
         waited.0.wants(generation)
+    }
+
+    /// Waits until the first picture of the open file is visible, if it has any. Also returns when
+    /// another file is opened.
+    pub fn wait_for_picture(&self) {
+        let state = self.state();
+        let file = state.file;
+        let is_coming =
+            |state: &mut State| !state.quit && state.file == file && state.video == Part::Preparing;
+        let _state = self.room.wait_while(state, is_coming).unwrap();
     }
 
     /// Waits while playback is paused. Returns whether the generation is still wanted.
@@ -399,6 +410,7 @@ impl Stage {
                 false => Part::Ready,
             };
             state.start();
+            self.room.notify_all();
         }
         let stats = &mut state.stats;
         stats.shown += 1;

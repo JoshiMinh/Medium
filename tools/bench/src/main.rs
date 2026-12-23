@@ -148,6 +148,12 @@ impl Bench {
         self.time(name, 150.0, "opening the file", &later, 1.8)?;
         let name = "24 MP JPEG, app closed";
         self.time(name, 500.0, "first picture", &[&photo], 1.3)?;
+        let files = ["1.jpg", "2.jpg", "3.jpg"].map(|name| (name, &PHOTO));
+        let photos = test_media::folder("photos", &files)?;
+        let first = photos.join("1.jpg");
+        let next = [&first.to_string_lossy(), "--at", "1.5", "Next"];
+        let name = "Next 24 MP JPEG in the folder";
+        self.time(name, 50.0, "opening the file", &next, 2.2)?;
         let seek = [&video, "--at", "1", "Go to=6"];
         let name = "Seek to keyframe, 1080p";
         self.time(name, 50.0, "slowest seek", &seek, 1.7)?;
@@ -159,6 +165,8 @@ impl Bench {
         self.row(name, "0", compiled.to_string(), Some(compiled == 0.0));
         self.memory("Memory, idle", Some(100.0), idle.most);
         let pause = [&video, "--at", "1", "Play or pause"];
+        let viewing = self.run(&[&first.to_string_lossy()], 2.0, 4.0)?;
+        self.memory("Memory, 24 MP JPEG in a folder", None, viewing.most);
         let paused = self.run(&pause, 2.0, 5.0)?;
         let found = format!("{:.2}%", paused.processor);
         self.row("Processor, paused", "close to 0", found, None);

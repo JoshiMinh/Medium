@@ -13,6 +13,8 @@ pub fn translate(key: &Pressed) -> Option<Key> {
         Pressed::Named(NamedKey::ArrowUp) => Some(Key::Up),
         Pressed::Named(NamedKey::ArrowDown) => Some(Key::Down),
         Pressed::Named(NamedKey::Home) => Some(Key::Home),
+        Pressed::Named(NamedKey::PageUp) => Some(Key::PageUp),
+        Pressed::Named(NamedKey::PageDown) => Some(Key::PageDown),
         Pressed::Named(NamedKey::Escape) => Some(Key::Escape),
         Pressed::Named(NamedKey::F11) => Some(Key::Function(11)),
         Pressed::Character(text) => {

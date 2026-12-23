@@ -53,6 +53,26 @@ fn buttons_run_their_commands() {
 }
 
 #[test]
+fn the_buttons_beside_play_go_through_the_folder() {
+    let place = |number| View {
+        place: Some((number, 3)),
+        ..VIDEO
+    };
+    let (previous, next) = (LEFT + 22.0, LEFT + 122.0);
+    let drawing = open(&place(2));
+    let action = [Action::Run(Command::Previous)];
+    assert_eq!(click(&drawing, previous, ROW), action);
+    assert_eq!(click(&drawing, next, ROW), [Action::Run(Command::Next)]);
+    // Nothing comes before the first and after the last.
+    drawing.interface.show(&place(1), &LOOK);
+    assert_eq!(click(&drawing, previous, ROW), []);
+    drawing.interface.show(&place(3), &LOOK);
+    for _ in 0..3 {
+        assert_eq!(click(&drawing, next, ROW), []);
+    }
+}
+
+#[test]
 fn a_double_click_on_the_picture_fills_the_screen() {
     let drawing = open(&VIDEO);
     assert_eq!(click(&drawing, 640.0, 300.0), []);

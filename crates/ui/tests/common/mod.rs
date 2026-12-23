@@ -23,6 +23,7 @@ pub const VIDEO: View = View {
     volume: 0.72,
     muted: false,
     full_screen: false,
+    place: None,
     dropping: false,
 };
 
@@ -49,6 +50,7 @@ pub fn views() -> Vec<View<'static>> {
         View {
             page: Page::Sound,
             name: "Slack Water",
+            place: Some((1, 7)),
             ..VIDEO
         },
         View {
@@ -56,6 +58,11 @@ pub fn views() -> Vec<View<'static>> {
             can_play: false,
             has_sound: false,
             duration: None,
+            place: Some((7, 48)),
+            ..VIDEO
+        },
+        View {
+            place: Some((2, 3)),
             ..VIDEO
         },
         View {

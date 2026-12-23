@@ -4,6 +4,7 @@
 
 pub mod clock;
 pub mod commands;
+pub mod folder;
 pub mod formats;
 
 /// The only place the product name is written. It may change before release.

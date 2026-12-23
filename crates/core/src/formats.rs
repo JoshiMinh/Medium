@@ -1,7 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-//! The format registry: every kind of file the app opens. Decoder choice, and later open dialogs,
-//! folder browsing, file associations and packaging, all read it.
+//! The format registry: every kind of file the app opens. Decoder choice, open dialogs, folder
+//! browsing, and later file associations and packaging, all read it.
 //!
 //! Files are recognised by content first, so a wrongly named file still opens. The extension
 //! decides only where the content can't: a Matroska file starts the same with or without video.
@@ -232,6 +232,13 @@ pub fn extensions(kind: Option<Kind>) -> Vec<&'static str> {
     let formats = FORMATS.iter();
     let wanted = formats.filter(|format| kind.is_none_or(|kind| format.kind == kind));
     wanted.flat_map(Format::extensions).collect()
+}
+
+/// What a file seems to be, by its name alone. Opening it may tell otherwise.
+pub fn kind_of(path: &Path) -> Option<Kind> {
+    let extension = path.extension()?.to_str()?;
+    let format = FORMATS.iter().find(|f| f.has_extension(extension))?;
+    Some(format.kind)
 }
 
 /// How much of a file `identify` needs.

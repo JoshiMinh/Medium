@@ -57,6 +57,8 @@ pub struct View<'a> {
     pub volume: f64,
     pub muted: bool,
     pub full_screen: bool,
+    /// Which file of its folder this is, counted from 1, and how many there are.
+    pub place: Option<(usize, usize)>,
     /// Someone holds a file over the window.
     pub dropping: bool,
 }
@@ -190,6 +192,11 @@ impl Interface {
         main.set_muted(view.muted);
         main.set_fills_screen(view.full_screen);
         main.set_dropping(view.dropping);
+        let (number, count) = view.place.unwrap_or((1, 1));
+        main.set_can_browse(count > 1);
+        main.set_has_previous(number > 1);
+        main.set_has_next(number < count);
+        main.set_place(format!("{number} of {count}").into());
         let duration = view.duration.filter(|duration| *duration > 0.0);
         main.set_can_seek(duration.is_some());
         // Nobody sees the rest while it is hidden, so it need not be drawn again.

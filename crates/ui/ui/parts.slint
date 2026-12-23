@@ -25,6 +25,10 @@ export struct Shape {
 export global Icons {
     out property <Shape> play: { solid: "M8 5.6v12.8c0 .9 1 1.4 1.7 1l10-6.4c.7-.4.7-1.5 0-2L9.7 4.6C9 4.2 8 4.7 8 5.6z" };
     out property <Shape> pause: { solid: "M7.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2H7.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 7.7 5zM14.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2h-1.6a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 14.7 5z" };
+    out property <Shape> previous: { lines: "M6 6v12", solid: "M18 6v12l-9-6z" };
+    out property <Shape> next: { lines: "M18 6v12", solid: "M6 6v12l9-6z" };
+    out property <Shape> left: { lines: "M14.5 6l-6 6 6 6" };
+    out property <Shape> right: { lines: "M9.5 6l6 6-6 6" };
     out property <Shape> volume: { lines: "M4 10v4h3l5 4V6l-5 4zM16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10" };
     out property <Shape> muted: { lines: "M4 10v4h3l5 4V6l-5 4zM16 9.5l5 5M21 9.5l-5 5" };
     out property <Shape> fill-screen: { lines: "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" };
@@ -78,29 +82,37 @@ component Pressable inherits Rectangle {
     in property <string> command;
     in property <string> label: root.command;
     in property <bool> filled;
-    out property <bool> has-hover: touch.has-hover;
+    in property <bool> enabled: true;
+    /// Only then the pointer changes how it looks.
+    out property <bool> has-hover: touch.has-hover && root.enabled;
     out property <bool> has-focus: focus.has-focus;
 
     function press() {
-        App.run(root.command);
+        if (root.enabled) {
+            App.run(root.command);
+        }
     }
 
     accessible-role: button;
     accessible-label: root.label;
+    accessible-enabled: root.enabled;
     accessible-action-default => { root.press(); }
 
     background: root.filled ? Look.ink
-        : touch.pressed ? Look.press
-        : touch.has-hover ? Look.hover
+        : touch.pressed && root.enabled ? Look.press
+        : root.has-hover ? Look.hover
         : transparent;
     animate background { duration: Look.fade; }
 
+    // Stays there when the button is disabled. Otherwise clicks would reach the picture behind it,
+    // and two of them fill the screen.
     touch := TouchArea {
         clicked => { root.press(); }
     }
 
     focus := FocusScope {
         focus-on-click: false;
+        enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == Key.Return) {
                 root.press();
@@ -136,6 +148,7 @@ export component IconButton inherits Pressable {
         shape: root.shape;
         width: root.filled ? 26px : 22px;
         colour: root.filled ? Look.back : Look.ink;
+        opacity: root.enabled ? 1 : 0.35;
     }
 
     note := Bubble {

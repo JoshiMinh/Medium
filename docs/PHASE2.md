@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls work: play, seek bar, volume, full screen, file dialog and a clear message when a file can't be opened. The rest of Phase 2 has not been started.
+Status: the basic controls and folder browsing work. Zoom and filmstrip for pictures, subtitles, sound tracks, playlists and settings have not been started.
 
 ## Basic controls
 
@@ -8,7 +8,7 @@ The design follows the approved mock-ups. Four things differ for now:
 
 - **The title bar is the one of the system.** The mock-ups draw our own. In full screen the file name appears at the top.
 - **An "Open file" button is among the controls,** because the command palette does not exist yet.
-- **Buttons for missing functions are left out:** previous and next, subtitles, sound track, speed, shuffle, repeat, zoom and more.
+- **Buttons for missing functions are left out:** subtitles, sound track, speed, shuffle, repeat, zoom and more.
 - **Dragging the seek bar shows exact pictures,** one after the other as fast as they can be decoded. In long 4K videos that is slow; keyframes first would be faster.
 
 ### How it works
@@ -19,6 +19,23 @@ The design follows the approved mock-ups. Four things differ for now:
 - When the controls have faded out, there is no layer at all.
 - The window appears only when the interface is drawn, so the start screen never flashes black. With a file, the window does not wait.
 - Volume follows a cubic curve and changes over at most 20 ms, so it does not click.
+
+## Folder browsing
+
+Opening one file makes the rest of its folder reachable, with buttons, Page Up and Page Down. With a picture, the left and right arrow keys do the same.
+
+- **Order:** by name, as a person would sort: capitals don't matter and 2 comes before 10. It does not follow how a File Explorer window is sorted.
+- **What belongs together:** pictures and videos, as cameras store them. Music stays apart, because albums often come with a cover. Hidden files that start with a dot are left out.
+- **Both ends stop.** Nothing starts again from the other side.
+- **Music goes on with the next song by itself.** Videos and pictures don't.
+- **The next and previous pictures are decoded in advance,** first the one in the direction of travel, one at a time (`app/src/preloads.rs`). Together they may take 200 MB. Videos are not prepared.
+- **The folder is read again with every file,** in the background, so new and deleted files are noticed.
+- **A file that can't be opened shows a message,** and one can go on from there.
+
+Limits:
+
+- **Pictures of more than about 50 megapixels are not prepared,** because one alone would take more than the 200 MB.
+- **TIFF, BMP, AVIF, SVG, JPEG XL, icons and camera RAW are in the list but can't be shown yet.** A folder with a RAW file beside each JPEG shows a message at every second step.
 
 ## Measurements
 
@@ -37,6 +54,24 @@ From `tools/bench` with `--minutes 1` on 2026-12-23, on the i7-11800H reference 
 | Dropped, 1 minute of 4K60 10-bit HEVC | 0 | 0 of 3,658 | | 0 of 3,658 | |
 | Processor, 4K60 | under 5% | 0.5% | 0.6% | 0.6% | 0.5% |
 
+### Folder browsing
+
+Measured later the same day with three photos of 24 megapixels. Times run from the key press until the picture is drawn, and the picture was already decoded.
+
+| | Target | NVIDIA | Intel |
+|---|---|---|---|
+| Next picture, benchmark (5 runs) | under 50 ms | 20 to 39 ms | **28 to 52 ms** |
+| Next picture, final version, calm computer (3 and 6 runs) | under 50 ms | 19 to 21 ms | 24 to 44 ms |
+| Next picture, final version, computer 77% busy (8 runs) | under 50 ms | | **25 to 63 ms** |
+| Memory with both neighbours decoded | not set | 306 MB | 417 MB |
+
+- **Intel misses the target when the computer is busy.** The 96 MB of pixels are copied to the GPU only after the key press. Copying them in advance would avoid that, but needs more GPU memory. That is not built.
+- **Decoding in advance waits until the current picture is visible.** The benchmark and memory rows are from just before that change. It gained little: the middle of 6 runs on Intel went from 44 to 42 ms.
+- **Opening files did not become slower.** The benchmark also showed 277 ms for a video in an open window and 1,003 ms for a JPEG on Intel, both over target. In turns with the version before, under the same load, the old one had outliers as large (537 and 1,207 ms). On a calm computer the new version took 54 to 122 ms and 304 to 383 ms.
+- **Not measured:** folders with thousands of files, and slow or network drives.
+
+### Controls and Intel
+
 With the controls visible for 40 s of 4K60 with sound, nothing was dropped either (0 of 2,398 on each GPU), and no picture came more than 4.1 ms late.
 
 - **The two "Before" columns can't be compared with these runs.** Today the main display is on NVIDIA. To show a window of the Intel GPU there, Windows also loads the NVIDIA driver, as the list of loaded libraries shows, and creating the swap chain takes about 195 ms instead of 4 ms. Phase 1 started slowly on NVIDIA and fast on Intel, so its display was probably on Intel. The benchmark now prints which GPU has the main display.
@@ -50,7 +85,7 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 
 - `crates/ui/tests/pages.rs` uses the interface without a window: clicks, a double click, dragging, the keyboard, and every page in dark and light at three sizes.
 - `crates/render/tests/decoding.rs` checks that the layer blends correctly over a picture on both GPUs.
-- `app/tests/window.rs` runs the real program in the background. Volume, full screen, all pages and a start without FFmpeg are covered.
+- `app/tests/window.rs` runs the real program in the background. Volume, full screen, all pages, a start without FFmpeg and going through folders are covered.
 - Mouse messages sent to the hidden window on 2026-12-23 worked for mute, volume, pause, a double click, the wheel and dragging the seek bar. That was a trial by hand, not an automatic test.
 - **Not tested:** the real full screen, the file dialog, dropping a file, and how the volume sounds. They need a visible window or sound. On macOS and Linux nothing was run.
 
@@ -63,6 +98,7 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 
 ## Not done yet
 
+- The picture formats listed under "Folder browsing".
 - Screen readers can't read the interface. Slint supports them only through its own window code, which we do not use.
 - The volume is not remembered between starts.
 - The notice that Slint's licence asks for must be in the app or on the download page before a release.

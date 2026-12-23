@@ -48,6 +48,8 @@ pub struct State {
     pub level: f64,
     pub muted: bool,
     pub full_screen: bool,
+    /// Which file of its folder this is, counted from 1, and how many there are.
+    pub place: Option<(usize, usize)>,
     /// Someone holds a file over the window.
     pub dropping: bool,
 }
@@ -370,6 +372,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             volume: state.level,
             muted: state.muted,
             full_screen: state.full_screen,
+            place: state.place,
             dropping: state.dropping,
         };
         self.interface.show(&view, &self.look);

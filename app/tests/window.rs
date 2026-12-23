@@ -127,6 +127,92 @@ fn a_picture_replaces_a_video_and_the_other_way_round() {
     assert_eq!(number(&text, "picture"), 3.96);
 }
 
+/// Opens a file, runs commands every half second, and returns what the program printed.
+fn browse(file: &Path, commands: &[&str]) -> String {
+    let time = |i: usize| (1.0 + i as f64 * 0.5).to_string();
+    let mut options = vec![file.to_string_lossy().into_owned(), "--stats".into()];
+    for (i, command) in commands.iter().enumerate() {
+        options.extend(["--at".into(), time(i), command.to_string()]);
+    }
+    options.extend(["--exit-after".into(), time(commands.len() + 1)]);
+    let options: Vec<&str> = options.iter().map(String::as_str).collect();
+    let text = assert_clean(&run(&options));
+    println!("{commands:?}: {text}");
+    text
+}
+
+#[test]
+fn goes_through_the_files_of_a_folder() {
+    let [png, jpeg, ..] = &test_media::STILLS;
+    let files = [
+        ("1.png", png),
+        ("2.mp4", &test_media::SEEKING[0]),
+        ("10.jpg", jpeg),
+        ("3 song.flac", &test_media::FLAC),
+    ];
+    let folder = test_media::folder("mixed", &files).unwrap();
+    let (first, last) = (folder.join("1.png"), folder.join("10.jpg"));
+    for (file, commands, place, page) in [
+        (&first, &[][..], "1 of 3", "Picture"),
+        (&first, &["Next"], "2 of 3", "Video"),
+        (&first, &["Next", "Next"], "3 of 3", "Picture"),
+        // Both ends stop.
+        (&first, &["Previous"], "1 of 3", "Picture"),
+        (&last, &["Next", "Previous"], "2 of 3", "Video"),
+        // The arrow keys: a picture has no time to skip, a video has.
+        (&last, &["Back", "Back"], "2 of 3", "Video"),
+    ] {
+        let text = browse(file, commands);
+        assert_eq!((value(&text, "file"), value(&text, "page")), (place, page));
+    }
+}
+
+#[test]
+fn a_broken_file_does_not_end_the_way_through_a_folder() {
+    let png = &test_media::STILLS[0];
+    let folder = test_media::folder("broken", &[("1.png", png), ("3.png", png)]).unwrap();
+    std::fs::write(folder.join("2.png"), b"\x89PNG\r\n\x1A\n and then nothing").unwrap();
+    let first = folder.join("1.png");
+    let text = browse(&first, &["Next"]);
+    assert_eq!(
+        (value(&text, "file"), value(&text, "page")),
+        ("2 of 3", "Problem")
+    );
+    let text = browse(&first, &["Next", "Forward"]);
+    assert_eq!(
+        (value(&text, "file"), value(&text, "page")),
+        ("3 of 3", "Picture")
+    );
+}
+
+#[test]
+fn going_through_a_folder_quickly_ends_at_the_right_file() {
+    let png = &test_media::STILLS[0];
+    let names: Vec<String> = (1..=12).map(|i| format!("{i}.png")).collect();
+    let files: Vec<_> = names.iter().map(|name| (name.as_str(), png)).collect();
+    let folder = test_media::folder("many", &files).unwrap();
+    let file = folder.join("1.png");
+    let mut options = vec![file.to_str().unwrap(), "--stats", "--exit-after", "2"];
+    for command in [&["Next"; 9][..], &["Previous"; 3]].concat() {
+        options.extend(["--at", "1", command]);
+    }
+    let text = assert_clean(&run(&options));
+    assert_eq!(value(&text, "file"), "7 of 12");
+    assert_eq!(value(&text, "page"), "Picture");
+}
+
+#[test]
+fn music_goes_on_with_the_next_song() {
+    let song = &test_media::FLAC;
+    let folder = test_media::folder("songs", &[("1.flac", song), ("2.flac", song)]).unwrap();
+    let file = folder.join("1.flac");
+    let options = [file.to_str().unwrap(), "--stats", "--exit-after", "4.5"];
+    let text = assert_clean(&run(&options));
+    assert_eq!(value(&text, "file"), "2 of 2");
+    let position = number(&text, "position");
+    assert!(position > 0.2 && position < 2.5, "{position}");
+}
+
 /// The value a program printed after a name.
 fn value<'a>(text: &'a str, name: &str) -> &'a str {
     let line = text.lines().find_map(|line| line.strip_prefix(name));

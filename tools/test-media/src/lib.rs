@@ -181,6 +181,23 @@ impl Recipe {
     }
 }
 
+/// Makes a folder with copies of files, named as given.
+pub fn folder(name: &str, files: &[(&str, &Recipe)]) -> Result<PathBuf, String> {
+    let folder = media().join(name);
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    for (name, recipe) in files {
+        let (from, to) = (recipe.file()?, folder.join(name));
+        if !to.exists() {
+            fs::copy(from, to).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(folder)
+}
+
+fn media() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/media")
+}
+
 /// A number from the lines that `medium --stats` prints.
 pub fn number(text: &str, name: &str) -> Option<f64> {
     let mut lines = text.lines();
@@ -192,7 +209,7 @@ fn make<'a>(
     name: &str,
     arguments: impl IntoIterator<Item = &'a str> + Clone,
 ) -> Result<PathBuf, String> {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/media");
+    let folder = media();
     let path = folder.join(name);
     if path.exists() {
         return Ok(path);

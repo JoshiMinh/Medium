@@ -11,9 +11,13 @@ pub enum Command {
     Open(PathBuf),
     /// Lets the user choose a file to open.
     ChooseFile,
+    /// Opens the file before this one in its folder.
+    Previous,
+    Next,
     /// Pauses, continues, or plays again from the start after the end.
     PlayOrPause,
-    /// Jumps by a number of seconds, backwards if negative.
+    /// Jumps by a number of seconds, backwards if negative. A picture has no time, so there it
+    /// opens the next or previous file.
     Skip(f64),
     /// Jumps to a time in seconds.
     GoTo(f64),
@@ -32,7 +36,10 @@ pub enum Command {
 impl Command {
     /// Whether holding its shortcut runs it again and again.
     pub fn repeats(&self) -> bool {
-        matches!(self, Self::Skip(_) | Self::ChangeVolume(_))
+        matches!(
+            self,
+            Self::Skip(_) | Self::ChangeVolume(_) | Self::Previous | Self::Next
+        )
     }
 }
 
@@ -56,6 +63,8 @@ pub enum Key {
     Up,
     Down,
     Home,
+    PageUp,
+    PageDown,
     Escape,
     /// F1 and so on.
     Function(u8),
@@ -74,6 +83,8 @@ impl Shortcut {
         let key = match self.key {
             Key::Letter(letter) => letter.to_uppercase().to_string(),
             Key::Function(number) => format!("F{number}"),
+            Key::PageUp => "Page Up".into(),
+            Key::PageDown => "Page Down".into(),
             key => format!("{key:?}"),
         };
         match self.primary {
@@ -114,6 +125,16 @@ pub const COMMANDS: &[Entry] = &[
         name: "Open file",
         shortcuts: &[primary('o')],
         make: Make::Plain(|| Command::ChooseFile),
+    },
+    Entry {
+        name: "Previous",
+        shortcuts: &[plain(Key::PageUp)],
+        make: Make::Plain(|| Command::Previous),
+    },
+    Entry {
+        name: "Next",
+        shortcuts: &[plain(Key::PageDown)],
+        make: Make::Plain(|| Command::Next),
     },
     Entry {
         name: "Play or pause",
@@ -272,6 +293,7 @@ mod tests {
         assert_eq!(hint("Open file", "Ctrl"), "Open file (Ctrl+O)");
         assert_eq!(hint("Full screen", "Ctrl"), "Full screen (F)");
         assert_eq!(hint("Louder", "Ctrl"), "Louder (Up)");
+        assert_eq!(hint("Next", "Ctrl"), "Next (Page Down)");
         assert_eq!(hint("Volume", "Ctrl"), "Volume");
     }
 

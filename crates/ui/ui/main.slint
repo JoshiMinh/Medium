@@ -109,6 +109,11 @@ component Centred inherits VerticalLayout {
 }
 
 component Controls {
+    in property <bool> is-picture;
+    in property <bool> can-browse;
+    in property <bool> has-previous;
+    in property <bool> has-next;
+    in property <string> place;
     in property <bool> can-play;
     in property <bool> can-seek;
     in property <bool> has-sound;
@@ -143,13 +148,36 @@ component Controls {
         height: 48px;
         spacing: 4px;
 
+        if root.can-browse: Centred {
+            IconButton {
+                command: "Previous";
+                shape: root.is-picture ? Icons.left : Icons.previous;
+                enabled: root.has-previous;
+            }
+        }
         if root.can-play: IconButton {
             command: "Play or pause";
             label: root.playing ? "Pause" : "Play";
             shape: root.playing ? Icons.pause : Icons.play;
             filled: true;
         }
-        if root.can-seek: HorizontalLayout {
+        if root.can-browse: Centred {
+            IconButton {
+                command: "Next";
+                shape: root.is-picture ? Icons.right : Icons.next;
+                enabled: root.has-next;
+            }
+        }
+        if root.can-browse && root.is-picture: HorizontalLayout {
+            padding-left: 12px;
+            Text {
+                text: root.place;
+                color: Look.ink;
+                font-size: Look.body;
+                vertical-alignment: center;
+            }
+        }
+        if root.can-seek && root.width >= 420px: HorizontalLayout {
             padding-left: 16px;
             spacing: 5px;
             Text {
@@ -183,7 +211,9 @@ component Controls {
                 changed(volume, step) => { root.set-volume(volume); }
             }
         }
-        Centred { IconButton { command: "Open file"; shape: Icons.folder; } }
+        if root.width >= 480px: Centred {
+            IconButton { command: "Open file"; shape: Icons.folder; }
+        }
         Centred {
             IconButton {
                 command: "Full screen";
@@ -211,6 +241,12 @@ export component Main inherits Window {
     in property <float> volume: 1;
     in property <bool> muted;
     in property <bool> fills-screen;
+    /// Whether the folder has other files, and on which sides.
+    in property <bool> can-browse;
+    in property <bool> has-previous;
+    in property <bool> has-next;
+    /// Such as "7 of 48".
+    in property <string> place;
     /// Someone holds a file over the window.
     in property <bool> dropping;
     callback seek(part: float, step: Drag);
@@ -269,6 +305,11 @@ export component Main inherits Window {
         Controls {
             width: 100%;
             height: 100%;
+            is-picture: root.page == Page.picture;
+            can-browse: root.can-browse;
+            has-previous: root.has-previous;
+            has-next: root.has-next;
+            place: root.place;
             can-play: root.can-play;
             can-seek: root.can-seek;
             has-sound: root.has-sound;

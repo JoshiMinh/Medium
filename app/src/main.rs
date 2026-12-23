@@ -9,6 +9,7 @@ mod messages;
 mod opening;
 mod options;
 mod player;
+mod preloads;
 mod rendering;
 mod sound;
 mod stage;
@@ -23,6 +24,7 @@ use std::time::{Duration, Instant};
 use medium_audio::Volume;
 use medium_core::PRODUCT_NAME;
 use medium_core::commands::{self, Command, Shortcut};
+use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
 use medium_platform::{Os, Place, Platform, choose_file};
 use medium_render::{Gpu, compiled_shaders};
@@ -39,6 +41,7 @@ use messages::{say, warn};
 use opening::{GpuPlace, Opened, Turns};
 use options::Options;
 use player::Settings;
+use preloads::Preloads;
 use rendering::{Rendering, Report};
 use stage::Stage;
 
@@ -67,6 +70,8 @@ enum Event {
     Gpu(Result<(), String>),
     /// The number says which request it answers.
     Opened(u32, Result<Opened, String>),
+    /// The folder of the file with this number.
+    Listed(u32, Folder),
     Rendering(Report),
     Interface(controls::Report),
     /// The file dialog has closed, with a file or without.
@@ -130,6 +135,11 @@ struct App {
     /// Why the program ends with an error.
     problem: Option<String>,
     current: Option<Current>,
+    /// The files beside the current one. Empty until they are known.
+    folder: Folder,
+    /// Which way the user last went through the folder.
+    forward: bool,
+    preloads: Arc<Preloads>,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
@@ -158,18 +168,20 @@ impl App {
         self.controls.wake();
         match command {
             Command::Open(path) => {
-                self.current = Some(Current::new(path));
-                self.gpu_losses = 0;
-                self.dragging = None;
-                self.stage.set_paused(false);
-                self.open();
+                self.folder.go_to(&path);
+                self.open_new(path);
             }
+            Command::Previous => self.browse(false),
+            Command::Next => self.browse(true),
             Command::PlayOrPause if self.stage.is_at_end() => {
                 self.seek(0.0);
                 self.stage.set_paused(false);
             }
             Command::PlayOrPause => self.stage.set_paused(!self.stage.is_paused()),
-            Command::Skip(seconds) => self.seek(self.stage.position() + seconds),
+            Command::Skip(seconds) => match self.shown.page {
+                Some(Page::Video | Page::Sound) => self.seek(self.stage.position() + seconds),
+                _ => self.browse(seconds > 0.0),
+            },
             Command::GoTo(time) => self.seek(time),
             Command::ChooseFile => self.choose_file(),
             Command::SetVolume(level) => self.set_volume(level, false),
@@ -178,6 +190,22 @@ impl App {
             Command::FullScreen => self.fill_screen(!self.full_screen),
             Command::LeaveFullScreen => self.fill_screen(false),
             Command::Quit => events.exit(),
+        }
+    }
+
+    fn open_new(&mut self, path: PathBuf) {
+        self.current = Some(Current::new(path));
+        self.gpu_losses = 0;
+        self.dragging = None;
+        self.stage.set_paused(false);
+        self.open();
+    }
+
+    /// Opens the next or previous file of the folder.
+    fn browse(&mut self, forward: bool) {
+        if let Some(path) = self.folder.step(forward) {
+            self.forward = forward;
+            self.open_new(path);
         }
     }
 
@@ -287,7 +315,8 @@ impl App {
         let old = self.file.take();
         let (stage, events) = (self.stage.clone(), self.events.clone());
         let (gpu, turns) = (self.gpu.clone(), self.turns.clone());
-        let path = current.path.clone();
+        let (path, forward) = (current.path.clone(), self.forward);
+        let preloads = self.preloads.clone();
         let settings = Settings {
             time: current.time,
             // After a loss, decode apart from the renderer, so it can't happen again.
@@ -296,10 +325,30 @@ impl App {
         };
         std::thread::spawn(move || {
             drop(old);
-            let result = Opened::open(&path, settings, stage, &gpu, &turns, number);
+            let is_current = || turns.is_current(number);
+            let result = Opened::open(
+                &path,
+                settings,
+                stage.clone(),
+                &gpu,
+                &preloads,
+                &turns,
+                number,
+            );
+            let is_media = matches!(result, Ok(Some(Opened::Media(_))));
             if let Some(result) = result.transpose() {
                 let _ = events.send_event(Event::Opened(number, result));
             }
+            if !is_current() {
+                return;
+            }
+            let folder = Folder::around(&path);
+            let _ = events.send_event(Event::Listed(number, folder.clone()));
+            let sides = [forward, !forward].map(|side| folder.neighbour(side));
+            let wanted = sides.into_iter().flatten().filter(|_| !is_media);
+            // Decoding would slow down the way of this picture to the window.
+            stage.wait_for_picture();
+            preloads.prepare(&wanted.collect::<Vec<_>>(), is_current);
         });
     }
 
@@ -358,6 +407,7 @@ impl App {
             level: self.level,
             muted: self.muted,
             full_screen: self.full_screen,
+            place: self.folder.place(),
             dropping: self.dropping,
         }
     }
@@ -432,6 +482,8 @@ impl App {
         let asked = self.current.as_ref().map(|current| current.asked);
         let page = self.shown.page.unwrap_or(Page::Opening);
         let muted = if self.muted { ", muted" } else { "" };
+        let place = self.folder.place();
+        let place = place.map_or("-".into(), |(number, count)| format!("{number} of {count}"));
         for (name, value) in [
             ("gpu", gpu),
             ("decoder", decoder),
@@ -450,6 +502,7 @@ impl App {
             ("interface", between(start, self.interface_drawn)),
             ("compiled shaders", compiled_shaders().to_string()),
             ("page", format!("{page:?}")),
+            ("file", place),
             ("volume", format!("{}{muted}", self.level)),
             ("full screen", self.full_screen.to_string()),
         ] {
@@ -528,6 +581,11 @@ impl ApplicationHandler<Event> for App {
                 self.stage.clear();
                 self.show_file_problem(&problem);
             }
+            Event::Listed(number, folder) => {
+                if self.turns.is_current(number) {
+                    self.folder = folder;
+                }
+            }
             Event::Rendering(Report::Ready) => {
                 if self.ready.is_none() {
                     let now = Instant::now();
@@ -562,7 +620,13 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             Event::Rendering(Report::End) if self.options.exit_at_end => events.exit(),
-            Event::Rendering(Report::End) => {}
+            // Music goes on with the next song, unless another file is already being opened.
+            Event::Rendering(Report::End) => {
+                let was_song = self.file.is_some() && self.shown.page == Some(Page::Sound);
+                if was_song && !self.stage.is_paused() {
+                    self.browse(true);
+                }
+            }
             Event::Rendering(Report::GpuLost(problem)) => self.recover(problem),
             Event::Rendering(Report::Failed(problem)) => self.show_problem(&problem),
         }
@@ -669,6 +733,9 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         later: VecDeque::new(),
         problem: None,
         current: None,
+        folder: Folder::default(),
+        forward: true,
+        preloads: Arc::default(),
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,
