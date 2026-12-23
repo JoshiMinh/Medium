@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::sync::{Condvar, Mutex};
 
 use test_media::Recipe;
 
@@ -16,13 +17,22 @@ fn repository(path: &str) -> PathBuf {
         .join(path)
 }
 
+/// How many more programs may start. With one for every test, starting the GPU takes seconds
+/// instead of a third of a second, and the times given to `--at` pass before anything plays.
+static FREE: Mutex<u32> = Mutex::new(4);
+static ONE_ENDED: Condvar = Condvar::new();
+
 fn run(arguments: &[&str]) -> Output {
-    Command::new(PROGRAM)
+    let free = FREE.lock().unwrap();
+    *ONE_ENDED.wait_while(free, |free| *free == 0).unwrap() -= 1;
+    let output = Command::new(PROGRAM)
         // A later --exit-after replaces this one.
         .args(["--background", "--exit-after", "30"])
         .args(arguments)
-        .output()
-        .expect("start the program")
+        .output();
+    *FREE.lock().unwrap() += 1;
+    ONE_ENDED.notify_one();
+    output.expect("start the program")
 }
 
 /// Plays a whole file and returns what the program printed.
@@ -39,12 +49,8 @@ fn play_with(recipe: &Recipe, options: &[&str]) -> String {
     text
 }
 
-/// A number from the lines that `--stats` prints.
 fn number(text: &str, name: &str) -> f64 {
-    let mut lines = text.lines();
-    let value = lines.find_map(|line| line.strip_prefix(name)?.strip_prefix(": "));
-    let value = value.expect(name).split(' ').next();
-    value.expect(name).parse().expect(name)
+    test_media::number(text, name).expect(name)
 }
 
 fn assert_clean(output: &Output) -> String {

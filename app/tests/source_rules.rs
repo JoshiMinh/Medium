@@ -10,6 +10,7 @@ const OS_CODE: &[&str] = &[
     "crates/platform/",
     "crates/media/src/gpu/",
     "crates/render/src/gpu/",
+    "tools/bench/src/process.rs",
 ];
 
 const COPYRIGHT: &str = "// Copyright © 2026 StackBase Inc. All rights reserved.";

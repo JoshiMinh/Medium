@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use medium_media::{Frame, Input, Message, Output, Reader, Seek, VideoDecoder};
+use medium_platform::{Os, Platform};
 use medium_render::{Content, Gpu};
 
 use crate::sound::Sounding;
@@ -135,6 +136,8 @@ impl Watching {
     }
 
     fn run(mut self) {
+        // The few pictures that wait cover only 50 ms. The GPU or other threads do the hard work.
+        Os::hurry_thread();
         let mut name = "";
         loop {
             match self.decoder.decode() {

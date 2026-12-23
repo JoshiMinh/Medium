@@ -95,6 +95,18 @@ fn damaged_files_are_errors_or_partly_visible() {
 }
 
 #[test]
+fn pictures_too_large_for_a_gpu_are_reduced() {
+    let side = medium_images::LARGEST_SIDE;
+    let path = write("wide.png", b"");
+    let grey = image::RgbaImage::from_pixel(side * 2, 10, image::Rgba([90, 90, 90, 255]));
+    grey.save(&path).unwrap();
+    let reduced = all(path.clone(), 1).remove(0).0;
+    std::fs::remove_file(path).unwrap();
+    assert_eq!((reduced.width, reduced.height), (side, 5));
+    assert_eq!(pixel(&reduced, side - 1, 4), [90, 90, 90, 255]);
+}
+
+#[test]
 fn other_files_are_refused() {
     let path = write("words.png", b"only words");
     assert!(Images::open(&path).is_err());

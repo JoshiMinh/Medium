@@ -39,11 +39,17 @@ pub struct Stats {
     pub latest: f64,
     /// How often the sound device ran out of samples.
     pub sound_gaps: u32,
+    /// How long the file had sound but no device to play it.
+    pub without_sound: Duration,
+    /// Since when there is no device.
+    silent_since: Option<Instant>,
     /// The time in the file of the picture in the window.
     pub picture: Option<f64>,
     /// The longest time from a seek to its picture.
     pub slowest_seek: Duration,
     pub first_picture: Option<Instant>,
+    /// The first picture of the current file.
+    pub file_picture: Option<Instant>,
     last_picture: Option<Instant>,
     /// When the seek came whose picture is not visible yet.
     asked: Option<Instant>,
@@ -127,6 +133,7 @@ impl Stage {
         let seek = state.restart(time);
         state.file = seek.generation;
         state.clear = !has_video;
+        state.stats.file_picture = None;
         self.task.notify_one();
         self.room.notify_all();
         seek
@@ -219,6 +226,8 @@ impl Stage {
             return;
         }
         state.sound = Part::Ready;
+        state.count_gaps();
+        state.stats.silent_since = timeline.is_none().then(Instant::now);
         state.timeline = timeline;
         if state.started {
             // A new device takes over from the ordinary clock.
@@ -233,6 +242,7 @@ impl Stage {
         let mut state = self.state();
         if state.wants(generation) {
             state.leave_timeline();
+            state.stats.silent_since = Some(Instant::now());
         }
     }
 
@@ -360,6 +370,7 @@ impl Stage {
         stats.shown += 1;
         stats.picture = Some(time);
         stats.first_picture.get_or_insert(now);
+        stats.file_picture.get_or_insert(now);
         if let Some(asked) = stats.asked.take() {
             stats.slowest_seek = stats.slowest_seek.max(now - asked);
         }
@@ -387,6 +398,7 @@ impl State {
 
     fn restart(&mut self, time: f64) -> Seek {
         self.count_gaps();
+        self.stats.silent_since = None;
         if let Some(timeline) = self.timeline.take() {
             timeline.pause();
         }
@@ -448,6 +460,7 @@ impl State {
     /// Continues with the ordinary clock from where sound is.
     fn leave_timeline(&mut self) {
         self.count_gaps();
+        self.stats.silent_since = None;
         let now = Instant::now();
         let position = self.position(now);
         if self.timeline.take().is_some() && self.started {
@@ -456,7 +469,13 @@ impl State {
         }
     }
 
+    /// Adds up the gaps in the sound so far.
     fn count_gaps(&mut self) {
+        if let Some(since) = &mut self.stats.silent_since {
+            let now = Instant::now();
+            self.stats.without_sound += now - *since;
+            *since = now;
+        }
         if let Some(timeline) = &self.timeline {
             self.stats.sound_gaps += timeline.take_gaps();
         }

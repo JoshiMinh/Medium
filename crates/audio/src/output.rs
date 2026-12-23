@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
+use cpal::{Device, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 
 use crate::timeline::{Reading, Timeline};
 
@@ -23,6 +23,20 @@ impl Output {
     pub fn open(muted: bool) -> Result<Self, String> {
         let device = cpal::default_host().default_output_device();
         let device = device.ok_or("there is no sound device")?;
+        Self::open_device(&device, muted).or_else(|problem| {
+            // Windows opens "the default device" in another way than a certain device. After
+            // Bluetooth headphones came or went, the first way failed for minutes.
+            let same = Self::by_id(&device).ok_or_else(|| problem.clone())?;
+            Self::open_device(&same, muted).map_err(|second| format!("{problem}; {second}"))
+        })
+    }
+
+    /// The device itself, where the given one stands for whichever is the default.
+    fn by_id(device: &Device) -> Option<Device> {
+        cpal::default_host().device_by_id(&device.id().ok()?)
+    }
+
+    fn open_device(device: &Device, muted: bool) -> Result<Self, String> {
         let config = device.default_output_config().map_err(|e| e.to_string())?;
         let open = match config.sample_format() {
             SampleFormat::F32 => Self::start::<f32>,
@@ -30,11 +44,11 @@ impl Output {
             SampleFormat::I16 => Self::start::<i16>,
             other => return Err(format!("the sound device uses unknown samples, {other}")),
         };
-        open(&device, config.config(), muted).map_err(|e| e.to_string())
+        open(device, config.config(), muted).map_err(|e| e.to_string())
     }
 
     fn start<T: SizedSample + FromSample<f32>>(
-        device: &cpal::Device,
+        device: &Device,
         config: StreamConfig,
         muted: bool,
     ) -> Result<Self, cpal::Error> {
@@ -100,5 +114,27 @@ impl Output {
     /// Whether the device is gone, for example unplugged. Open another one.
     pub fn is_lost(&self) -> bool {
         self.lost.load(Ordering::Acquire)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Needs a sound device. Plays only silence.
+    #[test]
+    fn the_default_device_also_opens_by_its_own_name() {
+        let device = cpal::default_host().default_output_device();
+        let same = Output::by_id(&device.expect("a sound device")).expect("the same device");
+        let output = Output::open_device(&same, true).unwrap();
+        let timeline = output.timeline();
+        timeline.write(&vec![
+            0.0;
+            timeline.rate() as usize / 5 * timeline.channels()
+        ]);
+        timeline.play();
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        assert!(timeline.position(Instant::now()) > 0.1);
+        assert!(!output.is_lost());
     }
 }

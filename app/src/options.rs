@@ -7,7 +7,7 @@
 //!        [--at SECONDS COMMAND]... [--background] [--exit-after SECONDS] [--exit-at-end]
 //! ```
 //!
-//! `--at` runs a command from the registry some time after the window opened, for example
+//! `--at` runs a command from the registry some time after the window became visible, for example
 //! `--at 2 "Go to=60"`.
 
 use std::ffi::OsString;

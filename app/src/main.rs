@@ -40,6 +40,9 @@ use stage::Stage;
 /// How often one file may cost us the GPU before we stop trying.
 const MOST_GPU_LOSSES: u32 = 3;
 
+/// `--exit-after` counts from when the window is visible, or from this long after the start.
+const LONGEST_START: Duration = Duration::from_secs(10);
+
 /// How long to wait for the last user of a lost GPU.
 const GPU_PATIENCE: Duration = Duration::from_secs(5);
 
@@ -56,6 +59,7 @@ enum Event {
 struct Current {
     path: PathBuf,
     name: String,
+    asked: Instant,
     /// Where to start, in seconds.
     time: f64,
     /// How often the GPU was lost while playing it.
@@ -68,6 +72,7 @@ impl Current {
         Self {
             name: name.to_string_lossy().into_owned(),
             path,
+            asked: Instant::now(),
             time: 0.0,
             gpu_losses: 0,
         }
@@ -76,6 +81,8 @@ impl Current {
 
 struct App {
     started: Instant,
+    /// When the window became visible.
+    ready: Option<Instant>,
     options: Options,
     events: EventLoopProxy<Event>,
     keys: ModifiersState,
@@ -163,6 +170,10 @@ impl App {
 
     /// Needs both the window and the GPU, whichever comes last.
     fn start_rendering(&mut self) {
+        // If the GPU was first, its message comes when the window has already started this.
+        if self.rendering.is_some() {
+            return;
+        }
         let (Some(window), Some(gpu)) = (&self.window, self.gpu.get()) else {
             return;
         };
@@ -218,38 +229,34 @@ impl App {
 
     fn print_stats(&self) {
         let stats = self.stage.stats();
-        let first = stats
-            .first_picture
-            .map(|at| (at - self.started).as_millis());
-        say(format_args!(
-            "gpu: {}",
-            self.gpu.get().map_or("none".into(), |g| g.name())
-        ));
-        say(format_args!(
-            "decoder: {}",
-            self.file.as_ref().map_or("none".into(), Opened::decoder)
-        ));
-        say(format_args!(
-            "first picture: {} ms",
-            first.map_or("-".into(), |ms| ms.to_string())
-        ));
-        say(format_args!("shown: {}", stats.shown));
-        say(format_args!("dropped: {}", stats.dropped));
-        say(format_args!(
-            "longest gap: {:.1} ms",
-            stats.longest_gap.as_secs_f64() * 1e3
-        ));
-        say(format_args!("latest picture: {:.1} ms", stats.latest * 1e3));
-        say(format_args!("sound gaps: {}", stats.sound_gaps));
-        say(format_args!(
-            "slowest seek: {:.0} ms",
-            stats.slowest_seek.as_secs_f64() * 1e3
-        ));
-        say(format_args!(
-            "picture: {:.3} s",
-            stats.picture.unwrap_or(-1.0)
-        ));
-        say(format_args!("position: {:.3} s", self.stage.position()));
+        let gpu = self.gpu.get().map_or("none".into(), |gpu| gpu.name());
+        let file = self.file.as_ref();
+        let decoder = file.map_or("none".into(), Opened::decoder);
+        let ms = |time: Duration| format!("{:.1} ms", time.as_secs_f64() * 1e3);
+        let between = |from: Option<Instant>, to: Option<Instant>| match (from, to) {
+            (Some(from), Some(to)) => ms(to.saturating_duration_since(from)),
+            _ => "-".into(),
+        };
+        let start = Some(self.started);
+        let asked = self.current.as_ref().map(|current| current.asked);
+        for (name, value) in [
+            ("gpu", gpu),
+            ("decoder", decoder),
+            ("window", between(start, self.ready)),
+            ("first picture", between(start, stats.first_picture)),
+            ("opening the file", between(asked, stats.file_picture)),
+            ("shown", stats.shown.to_string()),
+            ("dropped", stats.dropped.to_string()),
+            ("longest gap", ms(stats.longest_gap)),
+            ("latest picture", format!("{:.1} ms", stats.latest * 1e3)),
+            ("sound gaps", stats.sound_gaps.to_string()),
+            ("without sound", ms(stats.without_sound)),
+            ("slowest seek", ms(stats.slowest_seek)),
+            ("picture", format!("{:.3} s", stats.picture.unwrap_or(-1.0))),
+            ("position", format!("{:.3} s", self.stage.position())),
+        ] {
+            say(format_args!("{name}: {value}"));
+        }
     }
 }
 
@@ -270,10 +277,9 @@ impl ApplicationHandler<Event> for App {
                 return events.exit();
             }
         }
-        let now = Instant::now();
-        self.close_at = self.options.exit_after.map(|time| now + time);
-        let later = self.options.later.drain(..);
-        self.later = later.map(|(time, run)| (now + time, run)).collect();
+        // In case the window never becomes visible.
+        let limit = |time| Instant::now() + time + LONGEST_START;
+        self.close_at = self.options.exit_after.map(limit);
         self.set_title(None);
         self.start_rendering();
     }
@@ -295,6 +301,13 @@ impl ApplicationHandler<Event> for App {
                 self.show_problem(&problem);
             }
             Event::Rendering(Report::Ready) => {
+                if self.ready.is_none() {
+                    let now = Instant::now();
+                    self.ready = Some(now);
+                    self.close_at = self.options.exit_after.map(|time| now + time);
+                    let later = self.options.later.drain(..);
+                    self.later = later.map(|(time, run)| (now + time, run)).collect();
+                }
                 if let Some(window) = &self.window {
                     Os::show(window, self.options.place);
                 }
@@ -352,6 +365,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let command = options.command.take();
     let mut app = App {
         started,
+        ready: None,
         options,
         events: events.create_proxy(),
         keys: ModifiersState::empty(),

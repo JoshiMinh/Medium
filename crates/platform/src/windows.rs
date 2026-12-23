@@ -1,10 +1,12 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
 };
+use windows::core::w;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
@@ -58,6 +60,13 @@ impl Platform for Os {
             let how = SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
             let _ = SetWindowPos(handle, Some(HWND_BOTTOM), 0, 0, 0, 0, how);
         }
+    }
+
+    #[allow(unsafe_code)] // A direct call to Windows.
+    fn hurry_thread() {
+        // Windows keeps a group of settings for media players. They end with the thread. Without
+        // them, playback works but may stutter.
+        let _ = unsafe { AvSetMmThreadCharacteristicsW(w!("Playback"), &mut 0) };
     }
 
     fn primary_key(keys: ModifiersState) -> bool {

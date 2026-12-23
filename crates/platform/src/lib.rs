@@ -46,6 +46,10 @@ pub trait Platform {
         window.set_visible(true);
     }
 
+    /// Lets the calling thread run before those of other programs, so pictures are on time while
+    /// the computer is busy. Only for threads that work in short moments.
+    fn hurry_thread() {}
+
     /// Whether the main shortcut key is held: Command on macOS, Ctrl elsewhere.
     fn primary_key(keys: ModifiersState) -> bool;
 }

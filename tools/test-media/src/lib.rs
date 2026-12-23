@@ -166,38 +166,63 @@ impl Recipe {
     /// The path of the file, made now if it is missing. Fails with ffmpeg's own words, for
     /// example if this computer lacks the encoder.
     pub fn file(&self) -> Result<PathBuf, String> {
-        let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/media");
-        let path = folder.join(self.name);
-        if path.exists() {
-            return Ok(path);
-        }
-        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        // Tests run at the same time, so each one writes its own file and then renames it.
-        let id = format!("{}-{:?}", std::process::id(), std::thread::current().id());
-        let unfinished = folder.join(format!("unfinished-{id}-{}", self.name));
-        let mut problem = String::from("ffmpeg is not installed");
-        // An LGPL ffmpeg may come first in the path but lacks some encoders.
-        for folder in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-            let program = folder.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
-            if !program.is_file() {
-                continue;
-            }
-            let output = Command::new(program)
-                .args(["-hide_banner", "-loglevel", "error", "-y"])
-                .args(self.arguments.split_whitespace())
-                .arg(&unfinished)
-                .stdin(Stdio::null())
-                .output()
-                .map_err(|e| e.to_string())?;
-            if output.status.success() {
-                return match fs::rename(&unfinished, &path) {
-                    Err(error) if !path.exists() => Err(error.to_string()),
-                    _ => Ok(path),
-                };
-            }
-            problem = String::from_utf8_lossy(&output.stderr).into_owned();
-            let _ = fs::remove_file(&unfinished);
-        }
-        Err(problem)
+        make(self.name, self.arguments.split_whitespace())
     }
+
+    /// The same video again and again, with a tone. The video is copied, so this is fast.
+    pub fn repeated(&self, times: u32) -> Result<PathBuf, String> {
+        let file = self.file()?;
+        let (again, file) = ((times - 1).to_string(), file.to_string_lossy());
+        let video = ["-stream_loop", &again, "-i", &file];
+        let sound = ["-f", "lavfi", "-i", "sine=440:r=44100"];
+        let result = ["-c:v", "copy", "-c:a", "aac", "-shortest"];
+        let arguments = [&video[..], &sound, &result].concat();
+        make(&format!("{times}-times-{}", self.name), arguments)
+    }
+}
+
+/// A number from the lines that `medium --stats` prints.
+pub fn number(text: &str, name: &str) -> Option<f64> {
+    let mut lines = text.lines();
+    let value = lines.find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))?;
+    value.split(' ').next()?.parse().ok()
+}
+
+fn make<'a>(
+    name: &str,
+    arguments: impl IntoIterator<Item = &'a str> + Clone,
+) -> Result<PathBuf, String> {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/media");
+    let path = folder.join(name);
+    if path.exists() {
+        return Ok(path);
+    }
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    // Tests run at the same time, so each one writes its own file and then renames it.
+    let id = format!("{}-{:?}", std::process::id(), std::thread::current().id());
+    let unfinished = folder.join(format!("unfinished-{id}-{name}"));
+    let mut problem = String::from("ffmpeg is not installed");
+    // An LGPL ffmpeg may come first in the path but lacks some encoders.
+    for folder in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        let program = folder.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
+        if !program.is_file() {
+            continue;
+        }
+        let output = Command::new(program)
+            .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(arguments.clone())
+            .arg(&unfinished)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if output.status.success() {
+            return match fs::rename(&unfinished, &path) {
+                Err(error) if !path.exists() => Err(error.to_string()),
+                _ => Ok(path),
+            };
+        }
+        problem = String::from_utf8_lossy(&output.stderr).into_owned();
+        let _ = fs::remove_file(&unfinished);
+    }
+    Err(problem)
 }

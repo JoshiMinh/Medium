@@ -39,6 +39,8 @@ pub struct Sounding {
     muted: bool,
     output: Option<Output>,
     tried: Instant,
+    /// Why there is no device, already reported.
+    problem: String,
     /// The time in the file of the next sample the device gets.
     next: f64,
     /// Nothing was given to the device since the last seek.
@@ -66,6 +68,7 @@ impl Sounding {
             muted,
             output: None,
             tried: Instant::now(),
+            problem: String::new(),
             next: 0.0,
             is_first: true,
             is_ready: false,
@@ -106,8 +109,13 @@ impl Sounding {
                 self.decoder
                     .convert_to(timeline.rate(), timeline.channels());
                 self.output = Some(output);
+                self.problem.clear();
             }
-            Err(problem) => warn(format_args!("no sound: {problem}")),
+            Err(problem) if problem == self.problem => {}
+            Err(problem) => {
+                warn(format_args!("no sound: {problem}"));
+                self.problem = problem;
+            }
         }
     }
 

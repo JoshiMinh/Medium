@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 1: building the engine. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Drop a file on the window to open it. Space pauses, the left and right arrows skip five seconds, and Home goes to the start. Pictures work too: JPEG, PNG, WebP and GIF. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
+Phase 1: the engine works on Windows. Playing 4K60 for 10 minutes drops no frames on NVIDIA or Intel. Idle memory is still above target. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Drop a file on the window to open it. Space pauses, the left and right arrows skip five seconds, and Home goes to the start. Pictures work too: JPEG, PNG, WebP and GIF. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
 
 Phase 0 results, on Windows:
 
@@ -49,7 +49,8 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | `crates/render/` | Drawing with the GPU |
 | `crates/platform/` | Everything specific to one operating system |
 | `assets/` | Logo, app icons and the icon build script |
-| `docs/` | Technical plan and Phase 0 findings |
+| `docs/` | Technical plan and findings of each phase |
+| `tools/bench/` | Measures the app against the targets of the plan |
 | `tools/test-media/` | Makes the videos that tests play |
 | `prototypes/` | Phase 0 experiments, not reused by the app |
 | `third_party/` | Patched copy of `wgpu-hal`; see [third_party/README.md](third_party/README.md) |
@@ -74,6 +75,12 @@ Checks before each commit. The tests use background windows only, and need an `f
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo deny check
+```
+
+To measure the release build against the targets, close other programs and run this. Ten minutes of 4K video take about 3 GB in `target/media`, and the whole run about 24 minutes. Without `--minutes` it takes about 5:
+
+```powershell
+cargo run --release -p bench -- --minutes 10
 ```
 
 After changing a shader or updating wgpu, rebuild the compiled shaders. A test fails if you forget:

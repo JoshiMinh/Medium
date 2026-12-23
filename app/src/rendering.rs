@@ -7,6 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Screen};
 use winit::window::Window;
 
@@ -41,6 +42,7 @@ impl Rendering {
         let thread = std::thread::Builder::new()
             .name("render".into())
             .spawn(move || {
+                Os::hurry_thread();
                 let size = window.inner_size().into();
                 let draw = || {
                     Screen::new(gpu.clone(), surface, size)
