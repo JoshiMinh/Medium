@@ -8,7 +8,20 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 1: the engine works on Windows. Playing 4K60 for 10 minutes drops no frames on NVIDIA or Intel. Idle memory is still above target. The app opens a plain window and plays video and sound in sync, with video decoded by the GPU where possible. Drop a file on the window to open it. Space pauses, the left and right arrows skip five seconds, and Home goes to the start. Pictures work too: JPEG, PNG, WebP and GIF. Measurements are in [docs/PHASE1.md](docs/PHASE1.md).
+Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP and GIF pictures. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
+
+Open a file with the button, with Ctrl+O, or by dropping it on the window.
+
+| Key | Action |
+|---|---|
+| Space | Play or pause |
+| Left, Right | Skip five seconds |
+| Home | Go to the start |
+| Up, Down, mouse wheel | Volume |
+| M | Mute |
+| F, F11, double click | Full screen |
+| Escape | Leave full screen |
+| Tab, Enter | Move between buttons and press one |
 
 Phase 0 results, on Windows:
 
@@ -47,6 +60,7 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | `crates/media/` | Reading and decoding. The only crate that uses FFmpeg |
 | `crates/audio/` | Sound output, and the clock that playback follows |
 | `crates/render/` | Drawing with the GPU |
+| `crates/ui/` | The interface. The only crate that uses Slint |
 | `crates/platform/` | Everything specific to one operating system |
 | `assets/` | Logo, app icons and the icon build script |
 | `docs/` | Technical plan and findings of each phase |
@@ -77,16 +91,22 @@ cargo clippy --workspace --all-targets
 cargo deny check
 ```
 
+To look at every page of the interface without opening a window, draw them into a folder:
+
+```powershell
+cargo run -p medium-ui --example draw-pages -- target/pages
+```
+
 To measure the release build against the targets, close other programs and run this. Ten minutes of 4K video take about 3 GB in `target/media`, and the whole run about 24 minutes. Without `--minutes` it takes about 5:
 
 ```powershell
 cargo run --release -p bench -- --minutes 10
 ```
 
-After changing a shader or updating wgpu, rebuild the compiled shaders. A test fails if you forget:
+After changing a shader or updating wgpu or Slint, rebuild the compiled shaders. A test fails if you forget:
 
 ```powershell
-cargo run -p medium-render --example record-shaders
+cargo run -p medium-ui --example record-shaders
 ```
 
 ## Running the prototypes
@@ -124,6 +144,7 @@ cargo run --release -p hw-decode -- verify FILE
 - [Technical plan](docs/PLAN.md)
 - [Phase 0 findings](docs/PHASE0.md)
 - [Phase 1 findings](docs/PHASE1.md)
+- [Phase 2 findings](docs/PHASE2.md)
 
 ## Licence
 

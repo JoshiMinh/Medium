@@ -136,6 +136,10 @@ impl Bench {
         self.time(name, 50.0, "slowest seek", &seek, 1.7)?;
 
         let idle = self.run(&[], 2.0, 5.0)?;
+        // The tests check this only for development builds.
+        let compiled = idle.number("compiled shaders")?;
+        let name = "Shaders compiled at the start";
+        self.row(name, "0", compiled.to_string(), Some(compiled == 0.0));
         self.memory("Memory, idle", Some(100.0), idle.most);
         let pause = [&video, "--at", "1", "Play or pause"];
         let paused = self.run(&pause, 2.0, 5.0)?;

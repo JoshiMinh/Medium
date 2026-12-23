@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medium_audio::Output;
+use medium_audio::{Output, Volume};
 use medium_media::{AudioDecoder, Error, Message, Reader, Samples, Seek, Sound, Stream};
 
 use crate::messages::warn;
@@ -36,7 +36,7 @@ pub struct Sounding {
     seek: Seek,
     reader: Arc<Reader>,
     stage: Arc<Stage>,
-    muted: bool,
+    volume: Arc<Volume>,
     output: Option<Output>,
     tried: Instant,
     /// Why there is no device, already reported.
@@ -55,7 +55,7 @@ impl Sounding {
         seek: Seek,
         reader: Arc<Reader>,
         stage: Arc<Stage>,
-        muted: bool,
+        volume: Arc<Volume>,
     ) -> Result<Self, Error> {
         let (rate, channels) = USUAL_FORMAT;
         let index = stream.index;
@@ -65,7 +65,7 @@ impl Sounding {
             seek,
             reader,
             stage,
-            muted,
+            volume,
             output: None,
             tried: Instant::now(),
             problem: String::new(),
@@ -103,7 +103,7 @@ impl Sounding {
 
     fn open_output(&mut self) {
         self.tried = Instant::now();
-        match Output::open(self.muted) {
+        match Output::open(self.volume.clone()) {
             Ok(output) => {
                 let timeline = output.timeline();
                 self.decoder

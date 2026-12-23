@@ -1,0 +1,245 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+
+/// What the interface asks the app.
+export global App {
+    /// Runs a command from the registry by its name.
+    callback run(name: string);
+    /// The name of a command with its shortcut.
+    pure callback hint(name: string) -> string;
+    /// Writes a part of the duration, from 0 to 1, as a time.
+    pure callback time-at(part: float) -> string;
+}
+
+export enum Drag { start, move, end }
+
+export struct Shape {
+    /// Drawn as lines.
+    lines: string,
+    /// Filled.
+    solid: string,
+}
+
+/// Drawn on a grid of 24 by 24.
+export global Icons {
+    out property <Shape> play: { solid: "M8 5.6v12.8c0 .9 1 1.4 1.7 1l10-6.4c.7-.4.7-1.5 0-2L9.7 4.6C9 4.2 8 4.7 8 5.6z" };
+    out property <Shape> pause: { solid: "M7.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2H7.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 7.7 5zM14.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2h-1.6a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 14.7 5z" };
+    out property <Shape> volume: { lines: "M4 10v4h3l5 4V6l-5 4zM16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10" };
+    out property <Shape> muted: { lines: "M4 10v4h3l5 4V6l-5 4zM16 9.5l5 5M21 9.5l-5 5" };
+    out property <Shape> fill-screen: { lines: "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" };
+    out property <Shape> leave-screen: { lines: "M9 4v4a1 1 0 0 1-1 1H4M20 9h-4a1 1 0 0 1-1-1V4M15 20v-4a1 1 0 0 1 1-1h4M4 15h4a1 1 0 0 1 1 1v4" };
+    out property <Shape> folder: { lines: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" };
+}
+
+component Icon {
+    in property <Shape> shape;
+    in property <color> colour: Look.ink;
+    width: 22px;
+    height: self.width;
+
+    for commands[i] in [root.shape.lines, root.shape.solid]: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: commands;
+        fill: i == 1 ? root.colour : transparent;
+        stroke: i == 0 ? root.colour : transparent;
+        stroke-width: i == 0 ? 1.7px * (root.width / 24px) : 0px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+}
+
+/// A small note above something.
+component Bubble inherits Rectangle {
+    in property <string> text;
+    width: label.preferred-width + 20px;
+    height: 30px;
+    border-radius: 6px;
+    background: Look.panel;
+    border-width: 1px;
+    border-color: Look.line;
+
+    label := Text {
+        text: root.text;
+        color: Look.ink;
+        font-size: Look.small;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+}
+
+/// What all buttons share. The pointer or the Enter key presses it. The space bar always plays
+/// or pauses, so it doesn't.
+component Pressable inherits Rectangle {
+    in property <string> command;
+    in property <string> label: root.command;
+    in property <bool> filled;
+    out property <bool> has-hover: touch.has-hover;
+    out property <bool> has-focus: focus.has-focus;
+
+    function press() {
+        App.run(root.command);
+    }
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.press(); }
+
+    background: root.filled ? Look.ink
+        : touch.pressed ? Look.press
+        : touch.has-hover ? Look.hover
+        : transparent;
+    animate background { duration: Look.fade; }
+
+    touch := TouchArea {
+        clicked => { root.press(); }
+    }
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return) {
+                root.press();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if focus.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: root.border-radius + 3px;
+        border-width: 2px;
+        border-color: Look.accent;
+    }
+
+    @children
+}
+
+/// A round-cornered button with only an icon. Its name appears when the pointer rests on it.
+export component IconButton inherits Pressable {
+    in property <Shape> shape;
+    /// The button is at the right edge, so its name must not go further right.
+    in property <bool> at-edge;
+    width: root.filled ? 48px : 44px;
+    height: self.width;
+    border-radius: root.filled ? 12px : 8px;
+
+    Icon {
+        shape: root.shape;
+        width: root.filled ? 26px : 22px;
+        colour: root.filled ? Look.back : Look.ink;
+    }
+
+    note := Bubble {
+        property <bool> wanted: root.has-hover || root.has-focus;
+        x: root.at-edge ? root.width - self.width : (root.width - self.width) / 2;
+        y: -44px;
+        text: App.hint(root.command);
+        opacity: 0;
+        states [
+            visible when note.wanted: {
+                opacity: 1;
+                in { animate opacity { duration: Look.fade; delay: 400ms; } }
+            }
+        ]
+    }
+}
+
+export component TextButton inherits Pressable {
+    in property <Shape> shape;
+    width: content.preferred-width;
+    height: 48px;
+    border-radius: 10px;
+    border-width: root.filled ? 0px : 1px;
+    border-color: Look.line;
+
+    content := HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 20px;
+                shape: root.shape;
+                colour: root.filled ? Look.back : Look.ink;
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.filled ? Look.back : Look.ink;
+            font-size: Look.body;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// A line that is filled up to a value from 0 to 1. Follows the pointer while it is held.
+export component Slider {
+    in property <float> value;
+    in property <string> label;
+    /// What a screen reader says for the value.
+    in property <string> value-text;
+    in property <brush> colour: Look.ink;
+    /// Writes the value under the pointer above the line.
+    in property <bool> shows-time;
+    out property <bool> is-held: touch.pressed;
+    callback changed(value: float, step: Drag);
+
+    property <float> pointed: clamp(touch.mouse-x / root.width, 0, 1);
+    property <float> shown: touch.pressed ? root.pointed : clamp(root.value, 0, 1);
+
+    height: 28px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value-text;
+
+    Rectangle {
+        height: touch.has-hover || touch.pressed ? 6px : 4px;
+        border-radius: self.height / 2;
+        background: Look.track;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.shown;
+            border-radius: parent.border-radius;
+            background: root.colour;
+        }
+    }
+
+    Rectangle {
+        x: root.width * root.shown - self.width / 2;
+        width: 14px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Look.ink;
+    }
+
+    touch := TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    root.changed(root.pointed, Drag.start);
+                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    root.changed(root.pointed, Drag.end);
+                }
+            }
+        }
+        moved => { root.changed(root.pointed, Drag.move); }
+    }
+
+    if root.shows-time && (touch.has-hover || touch.pressed): Bubble {
+        x: clamp(root.width * root.pointed - self.width / 2, 0px, root.width - self.width);
+        y: -34px;
+        text: App.time-at(root.pointed);
+    }
+}

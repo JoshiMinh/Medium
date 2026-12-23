@@ -6,11 +6,25 @@ use std::ffi::c_void;
 use std::ptr::null_mut;
 
 use windows::Win32::Graphics::Direct3D12::{ID3D12Device, ID3D12Fence, ID3D12Resource};
-use windows::core::Interface;
+use windows::Win32::System::LibraryLoader::LoadLibraryW;
+use windows::core::{HSTRING, Interface};
 
 use super::{Buffer, Hardware, Open};
 use crate::error::{Error, allocated, check};
 use crate::ff;
+
+/// Finds out whether FFmpeg can be used. Without this, the first call into a missing library
+/// would end the program. Must succeed before anything else here is used.
+pub fn check_libraries() -> Result<(), String> {
+    let names = option_env!("FFMPEG_DLLS").unwrap_or_default();
+    for name in names.split(',').filter(|name| !name.is_empty()) {
+        // Stays loaded, so the first call finds it at once.
+        if let Err(error) = unsafe { LoadLibraryW(&HSTRING::from(name)) } {
+            return Err(format!("{name} can't be loaded: {}", error.message()));
+        }
+    }
+    Ok(())
+}
 
 /// The renderer's DX12 device. Decoding on it means pictures never leave the GPU.
 #[derive(Clone)]

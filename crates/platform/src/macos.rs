@@ -11,6 +11,8 @@ use crate::{Place, Platform};
 pub struct Os;
 
 impl Platform for Os {
+    const PRIMARY_KEY: &'static str = "Cmd";
+
     fn prepare<T: 'static>(events: &mut EventLoopBuilder<T>, place: Place) {
         if place == Place::Background {
             // No Dock icon, and leave the active app active.

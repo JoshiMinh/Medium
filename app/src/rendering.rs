@@ -14,7 +14,7 @@ use winit::window::Window;
 use crate::stage::{Stage, Task};
 
 pub enum Report {
-    /// The window has something to show, if only black.
+    /// The window has something to show, if only black. Comes once.
     Ready,
     /// The last picture of the file was drawn.
     End,
@@ -30,10 +30,12 @@ pub struct Rendering {
 }
 
 impl Rendering {
+    /// With `needs_cover`, the window stays empty until the stage has something to lay over it.
     pub fn start(
         gpu: Arc<Gpu>,
         window: Arc<Window>,
         stage: Arc<Stage>,
+        needs_cover: bool,
         report: impl Fn(Report) + Send + 'static,
     ) -> Result<Self, String> {
         let surface = gpu.surface(window.clone())?;
@@ -46,7 +48,7 @@ impl Rendering {
                 let size = window.inner_size().into();
                 let draw = || {
                     Screen::new(gpu.clone(), surface, size)
-                        .and_then(|screen| run(screen, &window, &shared, &report))
+                        .and_then(|screen| run(screen, needs_cover, &window, &shared, &report))
                 };
                 // wgpu panics if the GPU is lost at the wrong moment. Nothing that was in use
                 // then is used again.
@@ -79,10 +81,14 @@ impl Drop for Rendering {
 /// Returns when asked to quit, or when the GPU has a problem.
 fn run(
     mut screen: Screen,
+    needs_cover: bool,
     window: &Window,
     stage: &Stage,
     report: &impl Fn(Report),
 ) -> Result<(), String> {
+    if needs_cover {
+        screen.cover(stage.first_cover().as_ref());
+    }
     screen.draw(|| {});
     report(Report::Ready);
     while !screen.has_problem() {
@@ -90,11 +96,15 @@ fn run(
             Task::Draw {
                 resize,
                 clear,
+                cover,
                 frame,
                 generation,
             } => {
                 if let Some(size) = resize {
                     screen.resize(size);
+                }
+                if let Some(cover) = cover {
+                    screen.cover(cover.as_ref());
                 }
                 let time = frame.as_ref().map(|f| f.time);
                 if clear || frame.is_some() {

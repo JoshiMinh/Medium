@@ -2,13 +2,16 @@
 
 //! Opens files and the GPU on their own threads, at the same time.
 
+use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
+use medium_core::PRODUCT_NAME;
 use medium_core::formats::{self, Kind};
 use medium_media::Input;
 use medium_render::Gpu;
+use medium_ui::Page;
 
 use crate::messages::say;
 use crate::player::{Player, Settings};
@@ -67,7 +70,7 @@ impl Turns {
 /// An open file.
 pub enum Opened {
     Media(Player),
-    Picture(#[allow(dead_code)] Viewer),
+    Picture(Viewer),
 }
 
 impl Opened {
@@ -81,7 +84,7 @@ impl Opened {
         turns: &Turns,
         number: u32,
     ) -> Result<Option<Self>, String> {
-        let format = formats::identify_file(path).map_err(|e| e.to_string())?;
+        let format = formats::identify_file(path).map_err(|e| reason(&e))?;
         let format = format.ok_or("the format is not recognised")?;
         say(format_args!("format: {} ({:?})", format.name, format.kind));
         if format.kind == Kind::Picture {
@@ -91,6 +94,8 @@ impl Opened {
             }
             return Viewer::open(path, stage).map(|viewer| Some(Self::Picture(viewer)));
         }
+        medium_media::check_libraries()
+            .map_err(|problem| format!("{problem} Installing {PRODUCT_NAME} again should help."))?;
         let input = Input::open(path).map_err(|e| e.to_string())?;
         // Someone else reports why there is no GPU.
         let Ok(gpu) = gpu.wait() else {
@@ -101,6 +106,35 @@ impl Opened {
             return Ok(None);
         }
         Player::open(input, settings, stage, gpu).map(|player| Some(Self::Media(player)))
+    }
+
+    /// How the interface shows this file.
+    pub fn page(&self) -> Page {
+        match self {
+            Self::Media(player) if player.has_video => Page::Video,
+            Self::Media(_) => Page::Sound,
+            Self::Picture(_) => Page::Picture,
+        }
+    }
+
+    /// Whether pausing makes sense.
+    pub fn can_play(&self) -> bool {
+        match self {
+            Self::Media(_) => true,
+            Self::Picture(viewer) => viewer.is_moving,
+        }
+    }
+
+    pub fn has_sound(&self) -> bool {
+        matches!(self, Self::Media(player) if player.has_sound)
+    }
+
+    /// In seconds, if it is known.
+    pub fn duration(&self) -> Option<f64> {
+        match self {
+            Self::Media(player) => player.duration,
+            Self::Picture(_) => None,
+        }
     }
 
     pub fn seek(&self, time: f64) {
@@ -114,5 +148,15 @@ impl Opened {
             Self::Media(player) => player.decoder(),
             Self::Picture(_) => String::new(),
         }
+    }
+}
+
+/// Why a file can't be read, without the numbers the system adds.
+fn reason(error: &io::Error) -> String {
+    match error.kind() {
+        ErrorKind::NotFound => "the file does not exist".into(),
+        ErrorKind::PermissionDenied => "reading the file is not allowed".into(),
+        ErrorKind::IsADirectory => "it is a folder".into(),
+        _ => error.to_string(),
     }
 }

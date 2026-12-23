@@ -9,6 +9,11 @@ use crate::ff;
 #[derive(Clone)]
 pub enum GpuDevice {}
 
+/// The system loads FFmpeg before the program starts, so it can't be missing now.
+pub fn check_libraries() -> Result<(), String> {
+    Ok(())
+}
+
 /// A decoded picture on the GPU. None exist yet.
 pub enum GpuTexture {}
 

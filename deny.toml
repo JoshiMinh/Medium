@@ -16,6 +16,9 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
+    # Slint may be used under GPL, this licence, or a paid one. We use this one. It asks for a
+    # visible notice in the app or on its download page.
+    "LicenseRef-Slint-Royalty-free-2.0",
     "MIT",
     "Unicode-3.0",
     "Zlib",
@@ -33,6 +36,13 @@ skip = [
     { crate = "shlex@1.3.0", reason = "bindgen" },
     # flate2, which png uses too, has moved on to 0.9.
     { crate = "miniz_oxide@0.8.9", reason = "png" },
+    { crate = "itertools@0.13.0", reason = "bindgen" },
+    # Slint reads its own language with it while building. Not shipped.
+    { crate = "hashbrown@0.14.5", reason = "rowan" },
+    # Slint itself uses two versions.
+    { crate = "read-fonts@0.41.0", reason = "skrifa 0.44" },
+    { crate = "skrifa@0.44.0", reason = "Slint" },
+    { crate = "glow@0.17.0", reason = "wgpu 30" },
     # Newer versions come through wgpu 30, which Slint requires.
     { crate = "hashbrown@0.16.1", reason = "wgpu 30" },
     { crate = "thiserror@1.0.69", reason = "Linux only: winit" },
@@ -40,14 +50,18 @@ skip = [
     { crate = "block2@0.5.1", reason = "macOS only: winit" },
     { crate = "objc2@0.5.3", reason = "macOS only: winit" },
     { crate = "objc2-foundation@0.2.2", reason = "macOS only: winit" },
+    { crate = "objc2-app-kit@0.2.2", reason = "macOS only: winit" },
+    { crate = "smol_str@0.2.2", reason = "winit" },
+    { crate = "tiny-skia@0.11.4", reason = "Linux only: window frames on Wayland" },
+    { crate = "tiny-skia-path@0.11.4", reason = "Linux only: tiny-skia 0.11" },
     # The rest comes through winit.
     { crate = "bitflags@1.3.2", reason = "macOS only: core-graphics 0.23" },
     { crate = "rustix@0.38.44", reason = "Linux only: Wayland support" },
     { crate = "linux-raw-sys@0.4.15", reason = "Linux only: rustix 0.38" },
     { crate = "syn@2.0.119", reason = "Used while building, not shipped" },
-    # The next four are Windows halves of Linux libraries. No build contains them.
+    # Windows halves of Linux libraries. No build contains them, except 0.61 for the file dialog.
     { crate = "windows-sys@0.59.0", reason = "rustix 0.38" },
-    { crate = "windows-sys@0.61.2", reason = "errno" },
+    { crate = "windows-sys@0.61.2", reason = "rfd, errno" },
     { crate = "windows-sys@0.101.0", reason = "polling" },
     { crate = "windows-link@0.2.1", reason = "windows-sys 0.61" },
 ]

@@ -1,0 +1,24 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+use std::path::PathBuf;
+
+use winit::window::Window;
+
+/// Opens the system's dialog to choose a file, and returns at once. Each filter has a name and
+/// extensions. `answer` runs on another thread, with nothing if the user chose none. Must be
+/// called on the window's thread.
+pub fn choose_file(
+    window: &Window,
+    filters: &[(String, Vec<&str>)],
+    answer: impl FnOnce(Option<PathBuf>) + Send + 'static,
+) {
+    let mut dialog = rfd::AsyncFileDialog::new().set_parent(window);
+    for (name, extensions) in filters {
+        dialog = dialog.add_filter(name, extensions);
+    }
+    let chosen = dialog.pick_file();
+    std::thread::spawn(move || {
+        let file = pollster::block_on(chosen);
+        answer(file.map(|file| file.path().into()));
+    });
+}

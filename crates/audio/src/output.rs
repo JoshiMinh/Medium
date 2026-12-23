@@ -10,6 +10,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 
 use crate::timeline::{Reading, Timeline};
+use crate::volume::{Fader, Volume};
 
 /// An open device. It plays what is written to its timeline until it is dropped.
 pub struct Output {
@@ -19,15 +20,14 @@ pub struct Output {
 }
 
 impl Output {
-    /// A muted output behaves the same but gives the device only silence.
-    pub fn open(muted: bool) -> Result<Self, String> {
+    pub fn open(volume: Arc<Volume>) -> Result<Self, String> {
         let device = cpal::default_host().default_output_device();
         let device = device.ok_or("there is no sound device")?;
-        Self::open_device(&device, muted).or_else(|problem| {
+        Self::open_device(&device, &volume).or_else(|problem| {
             // Windows opens "the default device" in another way than a certain device. After
             // Bluetooth headphones came or went, the first way failed for minutes.
             let same = Self::by_id(&device).ok_or_else(|| problem.clone())?;
-            Self::open_device(&same, muted).map_err(|second| format!("{problem}; {second}"))
+            Self::open_device(&same, &volume).map_err(|second| format!("{problem}; {second}"))
         })
     }
 
@@ -36,7 +36,7 @@ impl Output {
         cpal::default_host().device_by_id(&device.id().ok()?)
     }
 
-    fn open_device(device: &Device, muted: bool) -> Result<Self, String> {
+    fn open_device(device: &Device, volume: &Arc<Volume>) -> Result<Self, String> {
         let config = device.default_output_config().map_err(|e| e.to_string())?;
         let open = match config.sample_format() {
             SampleFormat::F32 => Self::start::<f32>,
@@ -44,18 +44,19 @@ impl Output {
             SampleFormat::I16 => Self::start::<i16>,
             other => return Err(format!("the sound device uses unknown samples, {other}")),
         };
-        open(device, config.config(), muted).map_err(|e| e.to_string())
+        open(device, config.config(), volume.clone()).map_err(|e| e.to_string())
     }
 
     fn start<T: SizedSample + FromSample<f32>>(
         device: &Device,
         config: StreamConfig,
-        muted: bool,
+        volume: Arc<Volume>,
     ) -> Result<Self, cpal::Error> {
         let channels = config.channels as usize;
         let timeline = Arc::new(Timeline::new(config.sample_rate, channels));
         let lost = Arc::new(AtomicBool::new(false));
-        let volume = if muted { 0.0 } else { 1.0 };
+        let mut fader = Fader::new(&volume, config.sample_rate);
+        let mut factor = 0.0;
         let mut reading = Reading::default();
         let stream = device.build_output_stream::<T, _, _>(
             config,
@@ -65,7 +66,12 @@ impl Output {
                     let times = info.timestamp();
                     let delay = times.playback.saturating_duration_since(times.callback);
                     let count = out.len();
-                    let give = |i: usize, value: f32| out[i] = T::from_sample(value * volume);
+                    let give = |i: usize, value: f32| {
+                        if i.is_multiple_of(channels) {
+                            factor = fader.next(&volume);
+                        }
+                        out[i] = T::from_sample(value * factor);
+                    };
                     timeline.read(&mut reading, Instant::now(), delay, give, count);
                 }
             },
@@ -126,7 +132,7 @@ mod tests {
     fn the_default_device_also_opens_by_its_own_name() {
         let device = cpal::default_host().default_output_device();
         let same = Output::by_id(&device.expect("a sound device")).expect("the same device");
-        let output = Output::open_device(&same, true).unwrap();
+        let output = Output::open_device(&same, &Arc::new(Volume::new(0.0))).unwrap();
         let timeline = output.timeline();
         timeline.write(&vec![
             0.0;

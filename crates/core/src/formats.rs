@@ -227,6 +227,13 @@ pub const FORMATS: &[Format] = &[
     format("Motion JPEG", Video, &[], &["mjpeg"], "video/x-motion-jpeg", &[&[JPEG]]),
 ];
 
+/// Every extension of one kind, or of all.
+pub fn extensions(kind: Option<Kind>) -> Vec<&'static str> {
+    let formats = FORMATS.iter();
+    let wanted = formats.filter(|format| kind.is_none_or(|kind| format.kind == kind));
+    wanted.flat_map(Format::extensions).collect()
+}
+
 /// How much of a file `identify` needs.
 const HEAD: u64 = 4096;
 

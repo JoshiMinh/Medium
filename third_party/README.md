@@ -29,6 +29,6 @@ There are two changes. Without them, wgpu behaves as published.
 
 ### Updating
 
-A wgpu 30 update means copying the new version here and making the remaining changes again. Look for `Medium` in the changed files. After any wgpu or Slint update, rebuild the compiled shaders with `cargo run -p medium-render --example record-shaders`.
+A wgpu 30 update means copying the new version here and making the remaining changes again. Look for `Medium` in the changed files. After any wgpu or Slint update, rebuild the compiled shaders with `cargo run -p medium-ui --example record-shaders`.
 
 When neither change is needed, delete `third_party/wgpu-hal` and the `[patch.crates-io]` sections in `Cargo.toml` and `prototypes/Cargo.toml`.

@@ -7,7 +7,7 @@ mod common;
 
 use std::collections::VecDeque;
 
-use common::{Decoding, FORMAT, Player, compare, draw, gpus, values};
+use common::{Decoding, FORMAT, Player, compare, draw, draw_covered, gpus, values};
 use medium_images::Image;
 use medium_media::Pixels;
 use medium_render::{Compositor, Content, Screen, compiled_shaders};
@@ -138,6 +138,47 @@ fn images_are_drawn_exactly() {
     }
 }
 
+/// The layer covers the whole target, also where the picture leaves it black.
+#[test]
+fn a_layer_lies_over_the_picture() {
+    let size = wgpu::Extent3d {
+        width: 40,
+        height: 10,
+        depth_or_array_layers: 1,
+    };
+    for gpu in gpus() {
+        let layer = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        // Half of a red that is half transparent, then nothing.
+        let half = |x: u32| if x < 20 { [128, 0, 0, 128] } else { [0; 4] };
+        let pixels = image(40, 10, |x, _| half(x)).pixels;
+        let rows = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(160),
+            rows_per_image: None,
+        };
+        gpu.queue
+            .write_texture(layer.as_image_copy(), &pixels, rows, size);
+        let mut compositor = Compositor::new(&gpu, FORMAT);
+        let white = Content::Image(image(10, 10, |_, _| [255; 4]));
+        let drawn = draw_covered(&gpu, &mut compositor, white, Some(&layer), (40, 10)).unwrap();
+        let red = |x: usize| [0, 1, 2].map(|c| (drawn[x * 4 + c] * 255.0).round());
+        // The picture is from 15 to 25.
+        assert_eq!(red(5), [128.0, 0.0, 0.0]);
+        assert_eq!(red(17), [255.0, 127.0, 127.0]);
+        assert_eq!(red(22), [255.0; 3]);
+        assert_eq!(red(35), [0.0; 3]);
+    }
+}
+
 /// Without smaller versions, single black and white pixels would flicker or turn into stripes.
 #[test]
 fn large_images_are_reduced_smoothly() {
@@ -186,7 +227,7 @@ fn hardware_pictures_stay_on_the_gpu() {
     }
 }
 
-/// If this fails, run `cargo run -p medium-render --example record-shaders`.
+/// If this fails, run `cargo run -p medium-ui --example record-shaders`.
 #[test]
 fn every_shader_is_built_in() {
     // Other tests in this process draw to other formats, but with the same shaders.

@@ -1,0 +1,288 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! The interface: what lies over the picture, and what the user does with it. The only crate that
+//! uses Slint.
+//!
+//! The app describes what to show in a `View`. The interface draws it into a texture, which the
+//! render thread lays over the picture. What the user asked for waits in `take_actions`.
+
+mod window;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use medium_core::Look;
+use medium_core::commands::{self, Command};
+use medium_render::{Gpu, Layer};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+
+#[allow(clippy::all, unsafe_code)]
+mod generated {
+    slint::include_modules!();
+}
+
+pub use generated::Page;
+use generated::{App, Drag, Main};
+
+use window::Canvas;
+
+/// Used where the system has no accent colour. For dark and for light backgrounds.
+const ACCENTS: [[u8; 3]; 2] = [[0x60, 0xCD, 0xFF], [0x00, 0x5F, 0xB8]];
+
+/// Time between two images of an animation.
+const ANIMATION_STEP: Duration = Duration::from_millis(16);
+
+/// The height of the area at the bottom where the controls are.
+pub const CONTROLS_HEIGHT: f64 = 120.0;
+
+/// Everything the interface shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View<'a> {
+    pub page: Page,
+    /// Whether the controls over a video or picture are visible.
+    pub awake: bool,
+    pub name: &'a str,
+    pub problem_title: &'a str,
+    pub problem_detail: &'a str,
+    pub can_play: bool,
+    pub has_sound: bool,
+    pub playing: bool,
+    /// In seconds.
+    pub position: f64,
+    /// Without one, there is no seek bar.
+    pub duration: Option<f64>,
+    /// From 0 to 1.
+    pub volume: f64,
+    pub muted: bool,
+    pub full_screen: bool,
+    /// Someone holds a file over the window.
+    pub dropping: bool,
+}
+
+/// What the user asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Run(Command),
+    /// The seek bar was taken, moved or let go, at this part of the duration.
+    Seek(Step, f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    Start,
+    Move,
+    End,
+}
+
+/// What the pointer does. Positions count from the top left, in units that don't depend on the
+/// scale of the display.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pointer {
+    Moved(f64, f64),
+    Pressed(f64, f64),
+    Released(f64, f64),
+    Left,
+}
+
+/// Belongs to one thread, and each thread can have only one in its life. If the GPU is lost while
+/// it draws, it panics, and then the thread must end: Slint leaves its memory in disorder.
+pub struct Interface {
+    canvas: Rc<Canvas>,
+    main: Main,
+    actions: Rc<RefCell<Vec<Action>>>,
+    duration: Rc<Cell<f64>>,
+}
+
+impl Interface {
+    /// `primary_key` is the name of the key that most shortcuts need.
+    pub fn new(
+        gpu: &Gpu,
+        size: (u32, u32),
+        scale: f64,
+        primary_key: &'static str,
+    ) -> Result<Self, String> {
+        let canvas = window::open(gpu)?;
+        let main = Main::new().map_err(|e| e.to_string())?;
+        let actions = Rc::<RefCell<Vec<Action>>>::default();
+        let app = main.global::<App>();
+        app.on_run({
+            let actions = actions.clone();
+            move |name| {
+                let command = commands::from_text(&name);
+                debug_assert!(command.is_some(), "there is no command {name}");
+                actions.borrow_mut().extend(command.map(Action::Run));
+            }
+        });
+        let duration = Rc::<Cell<f64>>::default();
+        app.on_time_at({
+            let duration = duration.clone();
+            move |part| time(duration.get() * f64::from(part)).into()
+        });
+        app.on_hint(move |name| commands::hint(&name, primary_key).into());
+        main.on_set_volume({
+            let actions = actions.clone();
+            move |volume| {
+                let command = Command::SetVolume(volume.into());
+                actions.borrow_mut().push(Action::Run(command));
+            }
+        });
+        main.on_seek({
+            let actions = actions.clone();
+            move |part, step| {
+                let step = match step {
+                    Drag::Start => Step::Start,
+                    Drag::Move => Step::Move,
+                    Drag::End => Step::End,
+                };
+                actions.borrow_mut().push(Action::Seek(step, part.into()));
+            }
+        });
+        let interface = Self {
+            canvas,
+            main,
+            actions,
+            duration,
+        };
+        interface.resize(size, scale);
+        interface.send(WindowEvent::WindowActiveChanged(true));
+        interface.main.show().map_err(|e| e.to_string())?;
+        Ok(interface)
+    }
+
+    fn send(&self, event: WindowEvent) {
+        self.main.window().dispatch_event(event);
+    }
+
+    /// A minimised window has no size. The interface stays as it was.
+    pub fn resize(&self, (width, height): (u32, u32), scale: f64) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        let (size, scale_factor) = (PhysicalSize::new(width, height), scale as f32);
+        self.canvas.set_size(size);
+        self.send(WindowEvent::ScaleFactorChanged { scale_factor });
+        let size = size.to_logical(scale_factor);
+        self.send(WindowEvent::Resized { size });
+    }
+
+    pub fn show(&self, view: &View, look: &Look) {
+        let main = &self.main;
+        // Pictures are bright or dark whatever the system prefers, so what lies on them is dark.
+        let over_picture = matches!(view.page, Page::Video | Page::Picture);
+        let dark = look.dark || over_picture;
+        let [red, green, blue] = look.accents.unwrap_or(ACCENTS)[usize::from(!dark)];
+        let colors = main.global::<generated::Look>();
+        colors.set_dark(dark);
+        colors.set_accent(slint::Color::from_rgb_u8(red, green, blue));
+        colors.set_motion(look.motion);
+
+        main.set_page(view.page);
+        main.set_awake(view.awake);
+        main.set_name(view.name.into());
+        main.set_problem_title(view.problem_title.into());
+        main.set_problem_detail(view.problem_detail.into());
+        main.set_can_play(view.can_play);
+        main.set_has_sound(view.has_sound);
+        main.set_playing(view.playing);
+        main.set_volume(view.volume as f32);
+        main.set_muted(view.muted);
+        main.set_fills_screen(view.full_screen);
+        main.set_dropping(view.dropping);
+        let duration = view.duration.filter(|duration| *duration > 0.0);
+        main.set_can_seek(duration.is_some());
+        // Nobody sees the rest while it is hidden, so it need not be drawn again.
+        if let Some(duration) = duration.filter(|_| view.awake) {
+            self.duration.set(duration);
+            main.set_progress((view.position / duration) as f32);
+            main.set_position(time(view.position).into());
+            main.set_duration(time(duration).into());
+        }
+    }
+
+    pub fn point(&self, pointer: Pointer) {
+        let at = |x: f64, y: f64| LogicalPosition::new(x as f32, y as f32);
+        let button = PointerEventButton::Left;
+        self.send(match pointer {
+            Pointer::Moved(x, y) => WindowEvent::PointerMoved { position: at(x, y) },
+            Pointer::Pressed(x, y) => WindowEvent::PointerPressed {
+                position: at(x, y),
+                button,
+            },
+            Pointer::Released(x, y) => WindowEvent::PointerReleased {
+                position: at(x, y),
+                button,
+            },
+            Pointer::Left => WindowEvent::PointerExited,
+        });
+    }
+
+    fn press(&self, key: Key) {
+        self.send(WindowEvent::KeyPressed { text: key.into() });
+        self.send(WindowEvent::KeyReleased { text: key.into() });
+    }
+
+    /// Moves the keyboard to the next or previous button.
+    pub fn move_focus(&self, back: bool) {
+        self.press(if back { Key::Backtab } else { Key::Tab });
+    }
+
+    /// Presses the button that has the keyboard.
+    pub fn press_focused(&self) {
+        self.press(Key::Return);
+    }
+
+    /// What the user asked for since the last call.
+    pub fn take_actions(&self) -> Vec<Action> {
+        self.actions.take()
+    }
+
+    /// Draws the interface if anything changed.
+    pub fn draw(&self) -> Result<Option<Layer>, String> {
+        slint::platform::update_timers_and_animations();
+        self.canvas.draw()
+    }
+
+    /// Whether everything has faded out, so there is nothing to lay over the picture.
+    pub fn is_invisible(&self) -> bool {
+        let main = &self.main;
+        let hides = matches!(main.get_page(), Page::Video | Page::Picture) && !main.get_awake();
+        let nothing = hides || main.get_page() == Page::Opening;
+        // An animation starts only when it is drawn for the first time.
+        let is_settled = !self.canvas.has_changed() && !main.window().has_active_animations();
+        nothing && !main.get_dropping() && is_settled
+    }
+
+    /// How long until the interface changes by itself.
+    pub fn next_change(&self) -> Option<Duration> {
+        match self.main.window().has_active_animations() {
+            true => Some(ANIMATION_STEP),
+            false => slint::platform::duration_until_next_timer_update(),
+        }
+    }
+}
+
+/// Writes seconds as 1:02:03, or 2:03 below an hour.
+fn time(seconds: f64) -> String {
+    let all = seconds.max(0.0) as u64;
+    let (hours, minutes, seconds) = (all / 3600, all / 60 % 60, all % 60);
+    match hours {
+        0 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_times() {
+        assert_eq!(time(0.0), "0:00");
+        assert_eq!(time(-1.0), "0:00");
+        assert_eq!(time(59.999), "0:59");
+        assert_eq!(time(61.0), "1:01");
+        assert_eq!(time(5047.0), "1:24:07");
+    }
+}

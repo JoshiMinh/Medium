@@ -7,7 +7,7 @@
 //! fails when that happens. To rebuild the file, run in the repository folder:
 //!
 //! ```text
-//! cargo run -p medium-render --example record-shaders
+//! cargo run -p medium-ui --example record-shaders
 //! ```
 
 use std::collections::HashMap;

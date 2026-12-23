@@ -27,7 +27,7 @@ pub enum GpuChoice {
 }
 
 pub struct Gpu {
-    instance: wgpu::Instance,
+    pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
@@ -40,7 +40,9 @@ impl Gpu {
         let (instance, adapter) = system::open(choice)?;
         let useful = wgpu::Features::TEXTURE_FORMAT_NV12
             | wgpu::Features::TEXTURE_FORMAT_P010
-            | wgpu::Features::TEXTURE_FORMAT_16BIT_NORM;
+            | wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+            // For the tests, which draw to exact numbers.
+            | wgpu::Features::FLOAT32_BLENDABLE;
         let request = adapter.request_device(&wgpu::DeviceDescriptor {
             required_features: useful & adapter.features(),
             required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),

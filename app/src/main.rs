@@ -3,6 +3,7 @@
 // Without this, Windows opens a console beside the window. Output still reaches a pipe or file.
 #![windows_subsystem = "windows"]
 
+mod controls;
 mod keys;
 mod messages;
 mod opening;
@@ -19,17 +20,21 @@ use std::process::ExitCode;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use medium_audio::Volume;
 use medium_core::PRODUCT_NAME;
 use medium_core::commands::{self, Command, Shortcut};
-use medium_platform::{Os, Place, Platform};
-use medium_render::Gpu;
+use medium_core::formats::{self, Kind};
+use medium_platform::{Os, Place, Platform, choose_file};
+use medium_render::{Gpu, compiled_shaders};
+use medium_ui::{Action, Page, Step};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, WindowEvent};
+use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::ModifiersState;
-use winit::window::{Window, WindowId};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::window::{Fullscreen, Window, WindowId};
 
+use controls::{Controls, State};
 use messages::{say, warn};
 use opening::{GpuPlace, Opened, Turns};
 use options::Options;
@@ -37,7 +42,7 @@ use player::Settings;
 use rendering::{Rendering, Report};
 use stage::Stage;
 
-/// How often one file may cost us the GPU before we stop trying.
+/// How often the GPU may be lost with one file before we stop trying.
 const MOST_GPU_LOSSES: u32 = 3;
 
 /// `--exit-after` counts from when the window is visible, or from this long after the start.
@@ -46,6 +51,16 @@ const LONGEST_START: Duration = Duration::from_secs(10);
 /// How long to wait for the last user of a lost GPU.
 const GPU_PATIENCE: Duration = Duration::from_secs(5);
 
+/// How often to look whether the picture of the last seek has arrived while someone drags the seek
+/// bar.
+const DRAG_STEP: Duration = Duration::from_millis(8);
+
+/// How much one step of the mouse wheel changes the volume.
+const WHEEL_STEP: f64 = 0.05;
+
+/// A touchpad scrolls by pixels. This many are one step.
+const WHEEL_PIXELS: f64 = 100.0;
+
 /// Results from other threads.
 enum Event {
     /// The GPU is open, or why not.
@@ -53,6 +68,9 @@ enum Event {
     /// The number says which request it answers.
     Opened(u32, Result<Opened, String>),
     Rendering(Report),
+    Interface(controls::Report),
+    /// The file dialog has closed, with a file or without.
+    Chosen(Option<PathBuf>),
 }
 
 /// The file that is open or being opened.
@@ -62,8 +80,27 @@ struct Current {
     asked: Instant,
     /// Where to start, in seconds.
     time: f64,
-    /// How often the GPU was lost while playing it.
-    gpu_losses: u32,
+}
+
+/// What the window shows. Stays while the next file opens.
+#[derive(Default)]
+struct Shown {
+    page: Option<Page>,
+    name: String,
+    /// Why there is no file, for the page that says so.
+    problem: String,
+    duration: Option<f64>,
+    can_play: bool,
+    has_sound: bool,
+}
+
+/// Someone holds the seek bar.
+struct Dragging {
+    was_paused: bool,
+    /// In seconds.
+    time: f64,
+    /// The time was not asked for yet, because the last picture is still on its way.
+    waits: bool,
 }
 
 impl Current {
@@ -74,7 +111,6 @@ impl Current {
             path,
             asked: Instant::now(),
             time: 0.0,
-            gpu_losses: 0,
         }
     }
 }
@@ -83,6 +119,8 @@ struct App {
     started: Instant,
     /// When the window became visible.
     ready: Option<Instant>,
+    /// When the interface was drawn for the first time.
+    interface_drawn: Option<Instant>,
     options: Options,
     events: EventLoopProxy<Event>,
     keys: ModifiersState,
@@ -92,20 +130,37 @@ struct App {
     /// Why the program ends with an error.
     problem: Option<String>,
     current: Option<Current>,
+    shown: Shown,
+    /// How often the GPU was lost since the last file was asked for.
+    gpu_losses: u32,
+    dragging: Option<Dragging>,
+    /// Someone holds a file over the window.
+    dropping: bool,
+    /// The file dialog is open.
+    choosing: bool,
+    /// From 0 to 1.
+    level: f64,
+    muted: bool,
+    volume: Arc<Volume>,
+    full_screen: bool,
     turns: Arc<Turns>,
     stage: Arc<Stage>,
     // Dropped in this order: the decoder closes after the render thread returned its frames.
     rendering: Option<Rendering>,
     file: Option<Opened>,
+    controls: Controls,
     gpu: Arc<GpuPlace>,
     window: Option<Arc<Window>>,
 }
 
 impl App {
     fn run(&mut self, events: &ActiveEventLoop, command: Command) {
+        self.controls.wake();
         match command {
             Command::Open(path) => {
                 self.current = Some(Current::new(path));
+                self.gpu_losses = 0;
+                self.dragging = None;
                 self.stage.set_paused(false);
                 self.open();
             }
@@ -116,6 +171,12 @@ impl App {
             Command::PlayOrPause => self.stage.set_paused(!self.stage.is_paused()),
             Command::Skip(seconds) => self.seek(self.stage.position() + seconds),
             Command::GoTo(time) => self.seek(time),
+            Command::ChooseFile => self.choose_file(),
+            Command::SetVolume(level) => self.set_volume(level, false),
+            Command::ChangeVolume(change) => self.set_volume(self.level + change, false),
+            Command::Mute => self.set_volume(self.level, !self.muted),
+            Command::FullScreen => self.fill_screen(!self.full_screen),
+            Command::LeaveFullScreen => self.fill_screen(false),
             Command::Quit => events.exit(),
         }
     }
@@ -124,6 +185,81 @@ impl App {
         if let Some(file) = &self.file {
             file.seek(time);
         }
+    }
+
+    /// Follows the seek bar. Playback rests meanwhile.
+    fn drag(&mut self, step: Step, part: f64) {
+        let Some(duration) = self.shown.duration else {
+            return;
+        };
+        let time = part * duration;
+        let dragging = self.dragging.get_or_insert_with(|| Dragging {
+            was_paused: self.stage.is_paused(),
+            time,
+            waits: true,
+        });
+        (dragging.time, dragging.waits) = (time, true);
+        if step == Step::End {
+            let was_paused = dragging.was_paused;
+            self.dragging = None;
+            self.seek(time);
+            self.stage.set_paused(was_paused);
+        } else {
+            self.stage.set_paused(true);
+        }
+    }
+
+    /// Shows the picture where the seek bar is held, once the last one is visible. Returns when to
+    /// look again.
+    fn follow_drag(&mut self, now: Instant) -> Option<Instant> {
+        let dragging = self.dragging.as_mut().filter(|dragging| dragging.waits)?;
+        if self.stage.is_seeking() {
+            return Some(now + DRAG_STEP);
+        }
+        dragging.waits = false;
+        let time = dragging.time;
+        self.seek(time);
+        None
+    }
+
+    fn set_volume(&mut self, level: f64, muted: bool) {
+        // Rounded, so that many small steps end exactly where they should.
+        self.level = (level.clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
+        self.muted = muted;
+        // Tests run in the background and must not be heard either.
+        let is_silent = muted || self.options.place == Place::Background;
+        self.volume.set(if is_silent { 0.0 } else { self.level });
+    }
+
+    fn fill_screen(&mut self, full_screen: bool) {
+        self.full_screen = full_screen;
+        // A window that fills the screen can't stay in the background.
+        if self.options.place == Place::Desktop
+            && let Some(window) = &self.window
+        {
+            window.set_fullscreen(full_screen.then_some(Fullscreen::Borderless(None)));
+        }
+    }
+
+    fn choose_file(&mut self) {
+        let Some(window) = &self.window else {
+            return;
+        };
+        if self.choosing || self.options.place == Place::Background {
+            return;
+        }
+        self.choosing = true;
+        let filters = [
+            (format!("Everything {PRODUCT_NAME} opens"), None),
+            ("Video".into(), Some(Kind::Video)),
+            ("Music".into(), Some(Kind::Audio)),
+            ("Pictures".into(), Some(Kind::Picture)),
+        ];
+        let filters = filters.map(|(name, kind)| (name, formats::extensions(kind)));
+        let events = self.events.clone();
+        choose_file(window, &filters, move |path| {
+            let _ = events.send_event(Event::Chosen(path));
+        });
     }
 
     /// Windows returns a lost GPU only after everything on it is gone, so this waits for the old one.
@@ -155,9 +291,8 @@ impl App {
         let settings = Settings {
             time: current.time,
             // After a loss, decode apart from the renderer, so it can't happen again.
-            share_gpu: current.gpu_losses == 0,
-            // Tests run in the background and must not be heard either.
-            muted: self.options.muted || self.options.place == Place::Background,
+            share_gpu: self.gpu_losses == 0,
+            volume: self.volume.clone(),
         };
         std::thread::spawn(move || {
             drop(old);
@@ -181,9 +316,49 @@ impl App {
         let report = move |report| {
             let _ = events.send_event(Event::Rendering(report));
         };
-        match Rendering::start(gpu, window.clone(), self.stage.clone(), report) {
+        // These pages are nothing but interface. A video or picture doesn't wait for it.
+        let needs_cover = matches!(
+            self.shown.page,
+            Some(Page::Start | Page::Sound | Page::Problem)
+        );
+        let window = window.clone();
+        match Rendering::start(gpu, window, self.stage.clone(), needs_cover, report) {
             Ok(rendering) => self.rendering = Some(rendering),
-            Err(problem) => self.show_problem(&problem),
+            Err(problem) => return self.show_problem(&problem),
+        }
+        if needs_cover {
+            self.open_interface();
+        }
+    }
+
+    fn open_interface(&mut self) {
+        let state = self.interface_state();
+        if let (Some(window), Some(gpu)) = (&self.window, self.gpu.get()) {
+            let events = self.events.clone();
+            let report = move |report| {
+                let _ = events.send_event(Event::Interface(report));
+            };
+            let stage = self.stage.clone();
+            self.controls.open(gpu, window, stage, state, report);
+        }
+    }
+
+    fn interface_state(&self) -> State {
+        let (dragging, shown) = (self.dragging.as_ref(), &self.shown);
+        let is_paused = dragging.map_or_else(|| self.stage.is_paused(), |d| d.was_paused);
+        State {
+            page: shown.page.unwrap_or(Page::Opening),
+            name: shown.name.clone(),
+            problem: shown.problem.clone(),
+            duration: shown.duration,
+            can_play: shown.can_play,
+            has_sound: shown.has_sound,
+            playing: !is_paused && (dragging.is_some() || !self.stage.is_at_end()),
+            held: dragging.map(|d| d.time),
+            level: self.level,
+            muted: self.muted,
+            full_screen: self.full_screen,
+            dropping: self.dropping,
         }
     }
 
@@ -192,14 +367,18 @@ impl App {
         warn(format_args!("the GPU stopped working: {problem}"));
         self.rendering = None;
         self.file = None;
+        self.controls.close();
+        self.stage.forget_cover();
+        if let Some(dragging) = self.dragging.take() {
+            self.stage.set_paused(dragging.was_paused);
+        }
         let old = self.gpu.take();
         let old = old.map_or(Weak::new(), |gpu| Arc::downgrade(&gpu));
-        let losses = self.current.as_mut().map_or(MOST_GPU_LOSSES, |current| {
+        if let Some(current) = &mut self.current {
             current.time = self.stage.position();
-            current.gpu_losses += 1;
-            current.gpu_losses
-        });
-        if losses < MOST_GPU_LOSSES {
+        }
+        self.gpu_losses += 1;
+        if self.gpu_losses < MOST_GPU_LOSSES {
             self.open_gpu(old);
             self.open();
         } else {
@@ -209,6 +388,18 @@ impl App {
         }
     }
 
+    /// The file can't be opened.
+    fn show_file_problem(&mut self, problem: &str) {
+        warn(format_args!("{problem}"));
+        self.shown = Shown {
+            page: Some(Page::Problem),
+            problem: sentence(problem),
+            ..Shown::default()
+        };
+        self.set_title(None);
+    }
+
+    /// Without drawing, only the title can say why.
     fn show_problem(&self, problem: &str) {
         warn(format_args!("{problem}"));
         self.set_title(Some(problem));
@@ -239,6 +430,8 @@ impl App {
         };
         let start = Some(self.started);
         let asked = self.current.as_ref().map(|current| current.asked);
+        let page = self.shown.page.unwrap_or(Page::Opening);
+        let muted = if self.muted { ", muted" } else { "" };
         for (name, value) in [
             ("gpu", gpu),
             ("decoder", decoder),
@@ -254,8 +447,33 @@ impl App {
             ("slowest seek", ms(stats.slowest_seek)),
             ("picture", format!("{:.3} s", stats.picture.unwrap_or(-1.0))),
             ("position", format!("{:.3} s", self.stage.position())),
+            ("interface", between(start, self.interface_drawn)),
+            ("compiled shaders", compiled_shaders().to_string()),
+            ("page", format!("{page:?}")),
+            ("volume", format!("{}{muted}", self.level)),
+            ("full screen", self.full_screen.to_string()),
         ] {
             say(format_args!("{name}: {value}"));
+        }
+    }
+}
+
+impl App {
+    fn refresh_look(&mut self) {
+        if let Some(window) = &self.window {
+            self.controls.refresh_look(window);
+        }
+    }
+
+    fn press_key(&mut self, events: &ActiveEventLoop, event: &KeyEvent) {
+        let primary = Os::primary_key(self.keys);
+        let key = keys::translate(&event.logical_key);
+        let command = key.and_then(|key| commands::from_shortcut(Shortcut { primary, key }));
+        match (command, &event.logical_key) {
+            (Some(command), _) if command.repeats() || !event.repeat => self.run(events, command),
+            (None, Key::Named(NamedKey::Tab)) => self.controls.move_focus(self.keys.shift_key()),
+            (None, Key::Named(NamedKey::Enter)) if !event.repeat => self.controls.press_focused(),
+            _ => {}
         }
     }
 }
@@ -268,6 +486,7 @@ impl ApplicationHandler<Event> for App {
         let attributes = Window::default_attributes()
             .with_title(PRODUCT_NAME)
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
+            .with_min_inner_size(LogicalSize::new(360.0, 240.0))
             .with_visible(false);
         let attributes = Os::window(events, attributes, self.options.place);
         match events.create_window(attributes) {
@@ -293,12 +512,21 @@ impl ApplicationHandler<Event> for App {
                 std::thread::spawn(move || drop(result));
             }
             Event::Opened(_, Ok(file)) => {
+                let current = self.current.as_ref();
+                self.shown = Shown {
+                    page: Some(file.page()),
+                    name: current.map_or(String::new(), |c| c.name.clone()),
+                    problem: String::new(),
+                    duration: file.duration(),
+                    can_play: file.can_play(),
+                    has_sound: file.has_sound(),
+                };
                 self.file = Some(file);
                 self.set_title(None);
             }
             Event::Opened(_, Err(problem)) => {
                 self.stage.clear();
-                self.show_problem(&problem);
+                self.show_file_problem(&problem);
             }
             Event::Rendering(Report::Ready) => {
                 if self.ready.is_none() {
@@ -311,6 +539,27 @@ impl ApplicationHandler<Event> for App {
                 if let Some(window) = &self.window {
                     Os::show(window, self.options.place);
                 }
+                if !self.controls.is_open() {
+                    self.open_interface();
+                }
+            }
+            Event::Interface(controls::Report::Drawn(time)) => {
+                self.interface_drawn.get_or_insert(time);
+            }
+            Event::Interface(controls::Report::ShowCursor(visible)) => {
+                if let Some(window) = &self.window {
+                    window.set_cursor_visible(visible);
+                }
+            }
+            Event::Interface(controls::Report::Act(action)) => match action {
+                Action::Run(command) => self.run(events, command),
+                Action::Seek(step, part) => self.drag(step, part),
+            },
+            Event::Chosen(path) => {
+                self.choosing = false;
+                if let Some(path) = path {
+                    self.run(events, Command::Open(path));
+                }
             }
             Event::Rendering(Report::End) if self.options.exit_at_end => events.exit(),
             Event::Rendering(Report::End) => {}
@@ -322,24 +571,53 @@ impl ApplicationHandler<Event> for App {
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.run(events, Command::Quit),
-            WindowEvent::DroppedFile(path) => self.run(events, Command::Open(path)),
-            WindowEvent::Resized(size) => self.stage.resize(size.into()),
+            WindowEvent::HoveredFile(_) => self.dropping = true,
+            WindowEvent::HoveredFileCancelled => self.dropping = false,
+            WindowEvent::DroppedFile(path) => {
+                self.dropping = false;
+                self.run(events, Command::Open(path));
+            }
+            WindowEvent::Resized(size) => {
+                self.stage.resize(size.into());
+                if let Some(window) = &self.window {
+                    self.controls.resize(window);
+                }
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                if let Some(window) = &self.window {
+                    self.controls.resize(window);
+                }
+            }
+            WindowEvent::ThemeChanged(_) => self.refresh_look(),
             WindowEvent::RedrawRequested => self.stage.redraw(),
             WindowEvent::ModifiersChanged(keys) => self.keys = keys.state(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                let Some(key) = keys::translate(&event.logical_key) else {
-                    return;
+                self.press_key(events, &event);
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.controls.move_pointer(position);
+            }
+            WindowEvent::CursorLeft { .. } => self.controls.leave(),
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
+                self.controls.press(state == ElementState::Pressed);
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.shown.has_sound => {
+                let steps = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => f64::from(y),
+                    MouseScrollDelta::PixelDelta(to) => to.y / WHEEL_PIXELS,
                 };
-                let primary = Os::primary_key(self.keys);
-                let command = commands::from_shortcut(Shortcut { primary, key });
-                if let Some(command) = command.filter(|c| c.repeats() || !event.repeat) {
-                    self.run(events, command);
-                }
+                self.run(events, Command::ChangeVolume(steps * WHEEL_STEP));
             }
             WindowEvent::Focused(true) if self.options.place == Place::Background => {
                 self.problem = Some("the background window took focus".into());
                 events.exit();
             }
+            // The colours may have changed in the settings meanwhile.
+            WindowEvent::Focused(true) => self.refresh_look(),
             _ => {}
         }
     }
@@ -349,13 +627,30 @@ impl ApplicationHandler<Event> for App {
         while let Some((_, command)) = self.later.pop_front_if(|(time, _)| *time <= now) {
             self.run(events, command);
         }
-        let next = self.later.front().map(|(time, _)| *time);
-        match self.close_at.into_iter().chain(next).min() {
+        let next = [
+            self.close_at,
+            self.later.front().map(|(time, _)| *time),
+            self.follow_drag(now),
+        ];
+        self.controls.show(self.interface_state());
+        match next.into_iter().flatten().min() {
             Some(_) if self.close_at.is_some_and(|time| time <= now) => events.exit(),
             Some(time) => events.set_control_flow(ControlFlow::WaitUntil(time)),
             None => events.set_control_flow(ControlFlow::Wait),
         }
     }
+}
+
+/// Makes a sentence of a message that others may put behind a colon.
+fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    let end = if text.ends_with(['.', '!', '?']) {
+        ""
+    } else {
+        "."
+    };
+    first.chain(letters).chain(end.chars()).collect()
 }
 
 fn start(started: Instant, mut options: Options) -> Result<(), String> {
@@ -366,6 +661,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let mut app = App {
         started,
         ready: None,
+        interface_drawn: None,
         options,
         events: events.create_proxy(),
         keys: ModifiersState::empty(),
@@ -373,18 +669,31 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         later: VecDeque::new(),
         problem: None,
         current: None,
+        shown: Shown::default(),
+        gpu_losses: 0,
+        dragging: None,
+        dropping: false,
+        choosing: false,
+        level: 1.0,
+        muted: false,
+        volume: Arc::new(Volume::new(0.0)),
+        full_screen: false,
         turns: Arc::default(),
         stage: Arc::default(),
         rendering: None,
         file: None,
+        controls: Controls::default(),
         gpu: Arc::default(),
         window: None,
     };
+    app.set_volume(app.level, app.options.muted);
     // Opening the GPU takes longest, so it starts before the window.
     app.open_gpu(Weak::new());
     if let Some(Command::Open(path)) = command {
         app.current = Some(Current::new(path));
         app.open();
+    } else {
+        app.shown.page = Some(Page::Start);
     }
     events.run_app(&mut app).map_err(|e| e.to_string())?;
     if app.options.stats {
@@ -402,5 +711,17 @@ fn main() -> ExitCode {
             warn(format_args!("{PRODUCT_NAME}: {problem}"));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_become_sentences() {
+        assert_eq!(sentence("it is a folder"), "It is a folder.");
+        assert_eq!(sentence("Try again."), "Try again.");
+        assert_eq!(sentence(""), ".");
     }
 }

@@ -1,6 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-//! Which hardware decoders each operating system offers, best first.
+//! What differs between operating systems: how FFmpeg is loaded, and which hardware decoders
+//! there are, best first.
 
 use crate::error::{Error, check};
 use crate::ff;
@@ -10,14 +11,14 @@ mod windows;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::hardware;
 #[cfg(target_os = "windows")]
-pub use windows::{GpuDevice, GpuTexture};
+pub use windows::{GpuDevice, GpuTexture, check_libraries};
 
 #[cfg(not(target_os = "windows"))]
 mod other;
 #[cfg(not(target_os = "windows"))]
 pub(crate) use other::hardware;
 #[cfg(not(target_os = "windows"))]
-pub use other::{GpuDevice, GpuTexture};
+pub use other::{GpuDevice, GpuTexture, check_libraries};
 
 /// A hardware decoder that FFmpeg can use.
 pub(crate) struct Hardware {

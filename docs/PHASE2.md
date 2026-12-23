@@ -1,0 +1,65 @@
+# Phase 2 findings
+
+Status: the basic controls work: play, seek bar, volume, full screen, file dialog and a clear message when a file can't be opened. The rest of Phase 2 has not been started.
+
+## Basic controls
+
+The design follows the approved mock-ups. Four things differ for now:
+
+- **The title bar is the one of the system.** The mock-ups draw our own. In full screen the file name appears at the top.
+- **An "Open file" button is among the controls,** because the command palette does not exist yet.
+- **Buttons for missing functions are left out:** previous and next, subtitles, sound track, speed, shuffle, repeat, zoom and more.
+- **Dragging the seek bar shows exact pictures,** one after the other as fast as they can be decoded. In long 4K videos that is slow; keyframes first would be faster.
+
+### How it works
+
+- `crates/ui` is the only crate that uses Slint. The app gives it a `View` and gets back commands of the registry.
+- The interface has its own thread (`app/src/controls.rs`). It draws into a texture, and the render thread lays that over the picture. A video never waits for the interface.
+- A new interface layer waits for the next picture if that comes within 20 ms. Otherwise a 60 Hz display would have to show both, and the picture would be late.
+- When the controls have faded out, there is no layer at all.
+- The window appears only when the interface is drawn, so the start screen never flashes black. With a file, the window does not wait.
+- Volume follows a cubic curve and changes over at most 20 ms, so it does not click.
+
+## Measurements
+
+From `tools/bench` with `--minutes 1` on 2026-12-23, on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti). The window was 1280x720 and off-screen. The computer was 29% busy on average, with moments at 100%. Times are the fastest and slowest of 5 warm starts, and the slowest counts. "Before" is Phase 1, without an interface and under a similar load.
+
+| | Target | NVIDIA | Before | Intel | Before |
+|---|---|---|---|---|---|
+| Window with the start screen | under 400 ms | **296 to 497 ms** | 376 to 1978 ms | 258 to 298 ms | 72 to 184 ms |
+| 1080p video, app closed | under 600 ms | 310 to 388 ms | 404 to 610 ms | 300 to 336 ms | 101 to 107 ms |
+| 1080p video, app already open | under 150 ms | 55 to 73 ms | 43 to 64 ms | 47 to 111 ms | 39 to 41 ms |
+| 24-megapixel JPEG, app closed | under 500 ms | 309 to 409 ms | 420 to 604 ms | 308 to 333 ms | 199 to 220 ms |
+| Seek to a keyframe, 1080p | under 50 ms | 5 to 10 ms | 4 to 9 ms | 3 to 10 ms | 4 to 6 ms |
+| Memory, idle | under 100 MB | **103 MB** | 137 MB | **178 MB** | 114 MB |
+| Memory, 1080p60 | under 200 MB | 166 MB | 192 MB | **265 MB** | 197 MB |
+| Memory, 4K60 | not set | 287 MB | 317 MB | 604 MB | 543 MB |
+| Dropped, 1 minute of 4K60 10-bit HEVC | 0 | 0 of 3,658 | | 0 of 3,658 | |
+| Processor, 4K60 | under 5% | 0.5% | 0.6% | 0.6% | 0.5% |
+
+With the controls visible for 40 s of 4K60 with sound, nothing was dropped either (0 of 2,398 on each GPU), and no picture came more than 4.1 ms late.
+
+- **Intel needs 61 to 68 MB more memory than before.** The cause has not been examined. Intel shares the memory of the computer, so everything the interface keeps on the GPU counts there.
+- **Starting on Intel is slower than in Phase 1.** Why videos and pictures are affected too, although they don't wait for the interface, is not known.
+- **Not measured:** 10 minutes of 4K60 with the interface, and the first start after booting.
+
+## Tests
+
+- `crates/ui/tests/pages.rs` uses the interface without a window: clicks, a double click, dragging, the keyboard, and every page in dark and light at three sizes.
+- `crates/render/tests/decoding.rs` checks that the layer blends correctly over a picture on both GPUs.
+- `app/tests/window.rs` runs the real program in the background. Volume, full screen, all pages and a start without FFmpeg are covered.
+- Mouse messages sent to the hidden window on 2026-12-23 worked for mute, volume, pause, a double click, the wheel and dragging the seek bar. That was a trial by hand, not an automatic test.
+- **Not tested:** the real full screen, the file dialog, dropping a file, and how the volume sounds. They need a visible window or sound. On macOS and Linux nothing was run.
+
+## Lessons
+
+1. **Slint can't be used again on a thread where it panicked.** If the GPU is lost while Slint draws, it panics and leaves a pointer to freed memory behind. Catching the panic is not enough: the next use crashed in 7 of 8 runs. The interface now has a thread that ends with the lost GPU, and 8 of 8 runs recovered. `plays_a_file_that_breaks_the_decoder` covers it.
+2. **A missing FFmpeg file no longer ends the program.** `medium_media::check_libraries` loads each file before the first use and names the one that fails. Pictures open without FFmpeg.
+
+3. **Ready-made shaders must fit the build that ships.** Development builds of wgpu add debug information to shaders, so shaders recorded by one did not fit a release build. Every release start compiled all of them, and the start screen took 1.0 to 1.4 s. Phase 1 had the same fault without anyone noticing, because the test runs in a development build. Debug information is now off everywhere, the shaders shrank from 510 to 88 KB, and the benchmark checks the release build.
+
+## Not done yet
+
+- Screen readers can't read the interface. Slint supports them only through its own window code, which we do not use.
+- The volume is not remembered between starts.
+- The notice that Slint's licence asks for must be in the app or on the download page before a release.

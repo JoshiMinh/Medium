@@ -6,6 +6,8 @@ Measured 2026-12-23 on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti) w
 
 ## Benchmark
 
+The release build measured here compiled its shaders at every start, which was found only in Phase 2. Starting is faster on NVIDIA since; see [PHASE2.md](PHASE2.md).
+
 From `tools/bench` with `--minutes 10`, one GPU after the other. The computer was in use: the processor was 36% busy on average during the NVIDIA run and 26% during the Intel run, with moments near 100%. Times are the fastest and slowest of 5 warm starts, and the slowest counts.
 
 | | Target | NVIDIA | Intel |
@@ -98,5 +100,4 @@ JPEG, PNG, WebP and GIF, still and moving, through the `image` crate. Photos are
 
 - Rotated videos play unrotated. HDR video is shown without tone mapping (Phase 4).
 - FFmpeg 9.1: winget had no shared LGPL build on 2026-12-23.
-- If an FFmpeg DLL is missing, opening a video ends the program without a message.
 - macOS and Linux: `core`, `images` and `platform` pass a type check for both, and `audio` for macOS. The other crates were not built there, because the FFmpeg and ALSA files for those systems are missing here. Nothing was run on them.

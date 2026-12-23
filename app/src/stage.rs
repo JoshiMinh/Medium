@@ -13,13 +13,17 @@ use std::time::{Duration, Instant};
 use medium_audio::Timeline;
 use medium_core::clock::Clock;
 use medium_media::Seek;
-use medium_render::Content;
+use medium_render::{Content, Layer};
 
 /// Decoded pictures waiting for their time. Each 4K picture is 12 to 25 MB.
 const WAITING_FRAMES: usize = 3;
 
 /// The longest the render thread sleeps before it looks for something new, such as a resize.
 const LONGEST_SLEEP: Duration = Duration::from_millis(10);
+
+/// If the next picture comes this soon, in seconds, a change of the interface waits for it. Drawing
+/// both would delay the picture on a display that is just as fast as the video.
+const SOON: f64 = 0.02;
 
 /// Something to show, and when.
 pub struct Frame {
@@ -85,6 +89,8 @@ struct State {
     clock: Clock,
     /// Replaces `clock` while sound plays.
     timeline: Option<Arc<Timeline>>,
+    /// What lies over the picture from now on, if that changed.
+    cover: Option<Option<Layer>>,
     resize: Option<(u32, u32)>,
     redraw: bool,
     clear: bool,
@@ -98,6 +104,7 @@ pub enum Task {
         resize: Option<(u32, u32)>,
         /// Remove the picture of the last file.
         clear: bool,
+        cover: Option<Option<Layer>>,
         frame: Option<Frame>,
         /// Which seek the frame belongs to.
         generation: u64,
@@ -179,6 +186,30 @@ impl Stage {
     /// Whether everything was shown and heard.
     pub fn is_at_end(&self) -> bool {
         self.state().end_reported
+    }
+
+    /// Whether the picture or sound of the last seek is still on its way.
+    pub fn is_seeking(&self) -> bool {
+        let state = self.state();
+        state.video == Part::Preparing || state.sound == Part::Preparing
+    }
+
+    /// Lays something over the picture, or nothing.
+    pub fn cover(&self, layer: Option<Layer>) {
+        self.state().cover = Some(layer);
+        self.task.notify_one();
+    }
+
+    /// Waits for the first call to `cover`, so that the window never appears empty.
+    pub fn first_cover(&self) -> Option<Layer> {
+        let is_missing = |state: &mut State| state.cover.is_none() && !state.quit;
+        let mut state = self.task.wait_while(self.state(), is_missing).unwrap();
+        state.cover.take().flatten()
+    }
+
+    /// Lets go of what `cover` got, because its GPU is lost.
+    pub fn forget_cover(&self) {
+        self.state().cover = None;
     }
 
     /// Removes the picture from the window.
@@ -322,11 +353,14 @@ impl Stage {
             let resize = state.resize.take();
             let redraw = std::mem::take(&mut state.redraw);
             let clear = std::mem::take(&mut state.clear);
-            if frame.is_some() || resize.is_some() || redraw || clear {
+            let mut has_task = frame.is_some() || resize.is_some() || redraw || clear;
+            has_task |= state.cover.is_some() && !state.is_picture_soon();
+            if has_task {
                 let generation = state.seek.generation;
                 return Task::Draw {
                     resize,
                     clear,
+                    cover: state.cover.take(),
                     frame,
                     generation,
                 };
@@ -423,7 +457,8 @@ impl State {
         }
         self.clock.stop_at(self.seek.time);
         self.started = true;
-        if !self.paused {
+        // A still picture has no time that could go on.
+        if !self.paused && !self.has_ended() {
             self.run();
         }
     }
@@ -485,6 +520,11 @@ impl State {
         let is_done = |part| matches!(part, Part::Missing | Part::Ended);
         let had_any = self.video != Part::Missing || self.sound != Part::Missing;
         had_any && is_done(self.video) && is_done(self.sound) && self.frames.is_empty()
+    }
+
+    fn is_picture_soon(&self) -> bool {
+        let soon = self.position(Instant::now()) + SOON;
+        self.is_running() && self.frames.front().is_some_and(|f| f.time < soon)
     }
 
     /// The newest frame whose time has come. The first one is due at once.

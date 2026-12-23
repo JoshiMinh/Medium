@@ -1,0 +1,297 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+import { App, Drag, IconButton, Icons, Slider, TextButton } from "parts.slint";
+
+export { App, Look }
+
+export enum Page {
+    /// A file is being opened. The last picture stays visible.
+    opening,
+    /// No file is open.
+    start,
+    video,
+    sound,
+    picture,
+    problem,
+}
+
+component Heading inherits Text {
+    color: Look.ink;
+    font-size: Look.title;
+    font-weight: 600;
+    wrap: word-wrap;
+}
+
+component Start {
+    property <length> margin: min(96px, root.width * 7.5%);
+    property <bool> wide: root.width >= 960px && root.height >= 480px;
+
+    VerticalLayout {
+        x: root.margin;
+        width: root.wide ? 432px : root.width - 2 * root.margin;
+        alignment: center;
+        spacing: 20px;
+        Heading { text: "Drop a file to open it"; }
+        Text {
+            text: "Video, music or pictures, anywhere in this window.";
+            color: Look.quiet;
+            font-size: Look.large;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            padding-top: 8px;
+            TextButton { command: "Open file"; shape: Icons.folder; filled: true; }
+        }
+    }
+
+    // Three panels that get smaller, like those of the logo.
+    if root.wide: HorizontalLayout {
+        x: parent.width - self.width - 56px;
+        width: self.preferred-width;
+        spacing: 16px;
+        for panel in [
+            { name: "Video", width: 304px, height: 432px },
+            { name: "Music", width: 176px, height: 344px },
+            { name: "Pictures", width: 104px, height: 264px },
+        ]: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: panel.width;
+                height: min(panel.height, root.height * 0.8);
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: Look.line;
+                background: Look.panel;
+                Text {
+                    x: 16px;
+                    y: parent.height - self.height - 16px;
+                    text: panel.name;
+                    color: Look.quiet;
+                    font-size: Look.small;
+                }
+            }
+        }
+    }
+}
+
+component Problem {
+    in property <string> title;
+    in property <string> detail;
+
+    VerticalLayout {
+        width: min(704px, root.width - 64px);
+        alignment: center;
+        spacing: 16px;
+        Heading { text: root.title; }
+        Text {
+            text: root.detail;
+            color: Look.quiet;
+            font-size: Look.large;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            padding-top: 12px;
+            TextButton {
+                command: "Open file";
+                label: "Open another file";
+                shape: Icons.folder;
+                filled: true;
+            }
+        }
+    }
+}
+
+component Centred inherits VerticalLayout {
+    alignment: center;
+}
+
+component Controls {
+    in property <bool> can-play;
+    in property <bool> can-seek;
+    in property <bool> has-sound;
+    in property <bool> playing;
+    in property <float> progress;
+    in property <string> position;
+    in property <string> duration;
+    in property <float> volume;
+    in property <bool> muted;
+    in property <bool> fills-screen;
+    callback seek(part: float, step: Drag);
+    callback set-volume(volume: float);
+
+    property <length> margin: root.width < 640px ? 16px : 32px;
+
+    if root.can-seek: Slider {
+        x: root.margin;
+        y: root.height - 104px;
+        width: root.width - 2 * root.margin;
+        value: root.progress;
+        label: "Position";
+        value-text: root.position + " of " + root.duration;
+        colour: Look.accent;
+        shows-time: true;
+        changed(part, step) => { root.seek(part, step); }
+    }
+
+    HorizontalLayout {
+        x: root.margin;
+        y: root.height - 68px;
+        width: root.width - 2 * root.margin;
+        height: 48px;
+        spacing: 4px;
+
+        if root.can-play: IconButton {
+            command: "Play or pause";
+            label: root.playing ? "Pause" : "Play";
+            shape: root.playing ? Icons.pause : Icons.play;
+            filled: true;
+        }
+        if root.can-seek: HorizontalLayout {
+            padding-left: 16px;
+            spacing: 5px;
+            Text {
+                text: root.position;
+                color: Look.ink;
+                font-size: Look.body;
+                vertical-alignment: center;
+            }
+            if root.width >= 480px: Text {
+                text: "of " + root.duration;
+                color: Look.quiet;
+                font-size: Look.body;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.has-sound: Centred {
+            IconButton {
+                command: "Mute";
+                label: root.muted ? "Turn sound on" : "Mute";
+                shape: root.muted ? Icons.muted : Icons.volume;
+            }
+        }
+        if root.has-sound && root.width >= 640px: Centred {
+            padding-right: 16px;
+            Slider {
+                width: 88px;
+                value: root.muted ? 0 : root.volume;
+                label: "Volume";
+                value-text: round(root.volume * 100) + "%";
+                changed(volume, step) => { root.set-volume(volume); }
+            }
+        }
+        Centred { IconButton { command: "Open file"; shape: Icons.folder; } }
+        Centred {
+            IconButton {
+                command: "Full screen";
+                shape: root.fills-screen ? Icons.leave-screen : Icons.fill-screen;
+                at-edge: true;
+            }
+        }
+    }
+}
+
+export component Main inherits Window {
+    in property <Page> page: Page.opening;
+    /// The controls. They hide while a video plays and nobody touches anything.
+    in property <bool> awake: true;
+    in property <string> name;
+    in property <string> problem-title;
+    in property <string> problem-detail;
+    in property <bool> can-play;
+    in property <bool> can-seek;
+    in property <bool> has-sound;
+    in property <bool> playing;
+    in property <float> progress;
+    in property <string> position;
+    in property <string> duration;
+    in property <float> volume: 1;
+    in property <bool> muted;
+    in property <bool> fills-screen;
+    /// Someone holds a file over the window.
+    in property <bool> dropping;
+    callback seek(part: float, step: Drag);
+    callback set-volume(volume: float);
+
+    property <bool> over-picture: root.page == Page.video || root.page == Page.picture;
+    property <bool> has-controls: root.over-picture || root.page == Page.sound;
+
+    background: root.over-picture || root.page == Page.opening ? transparent : Look.back;
+    default-font-size: Look.body;
+
+    if root.page == Page.start: Start { width: 100%; height: 100%; }
+    if root.page == Page.problem: Problem {
+        width: 100%;
+        height: 100%;
+        title: root.problem-title;
+        detail: root.problem-detail;
+    }
+    if root.page == Page.sound: Heading {
+        x: root.width * 7.5%;
+        y: (root.height - 104px - self.height) / 2;
+        width: root.width * 85%;
+        text: root.name;
+    }
+
+    if root.has-controls: TouchArea {
+        double-clicked => { App.run("Full screen"); }
+    }
+
+    if root.has-controls: Rectangle {
+        width: 100%;
+        height: 100%;
+        opacity: root.awake ? 1 : 0;
+        animate opacity { duration: Look.fade; }
+
+        if root.over-picture: Rectangle {
+            y: parent.height - self.height;
+            height: min(220px, parent.height);
+            background: @linear-gradient(0deg, Look.shade 0%, transparent 100%);
+        }
+        // The window has a title bar, except in full screen.
+        if root.fills-screen: Rectangle {
+            y: 0;
+            height: 96px;
+            background: root.over-picture ? @linear-gradient(180deg, Look.shade 0%, transparent 100%) : transparent;
+            Text {
+                x: 32px;
+                y: 20px;
+                width: parent.width - 64px;
+                text: root.name;
+                color: Look.ink;
+                font-size: Look.body;
+                overflow: elide;
+            }
+        }
+        Controls {
+            width: 100%;
+            height: 100%;
+            can-play: root.can-play;
+            can-seek: root.can-seek;
+            has-sound: root.has-sound;
+            playing: root.playing;
+            progress: root.progress;
+            position: root.position;
+            duration: root.duration;
+            volume: root.volume;
+            muted: root.muted;
+            fills-screen: root.fills-screen;
+            seek(part, step) => { root.seek(part, step); }
+            set-volume(volume) => { root.set-volume(volume); }
+        }
+    }
+
+    if root.dropping: Rectangle {
+        x: 12px;
+        y: 12px;
+        width: parent.width - 24px;
+        height: parent.height - 24px;
+        border-radius: 16px;
+        border-width: 3px;
+        border-color: Look.accent;
+        background: Look.accent.with-alpha(12%);
+    }
+}

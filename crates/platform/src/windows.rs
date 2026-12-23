@@ -1,5 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+use medium_core::Look;
+use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -12,7 +14,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
 use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::{Icon, Window, WindowAttributes};
+use winit::window::{Icon, Theme, Window, WindowAttributes};
 
 use crate::{Place, Platform};
 
@@ -26,6 +28,8 @@ fn icon(events: &ActiveEventLoop, size: f64) -> Option<Icon> {
 }
 
 impl Platform for Os {
+    const PRIMARY_KEY: &'static str = "Ctrl";
+
     fn prepare<T: 'static>(_: &mut EventLoopBuilder<T>, _: Place) {}
 
     fn window(
@@ -59,6 +63,22 @@ impl Platform for Os {
             SetWindowLongPtrW(handle, GWL_EXSTYLE, style);
             let how = SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
             let _ = SetWindowPos(handle, Some(HWND_BOTTOM), 0, 0, 0, 0, how);
+        }
+    }
+
+    fn look(window: &Window) -> Look {
+        let settings = UISettings::new().ok();
+        let accent = |kind| {
+            let color = settings.as_ref()?.GetColorValue(kind).ok()?;
+            Some([color.R, color.G, color.B])
+        };
+        // The shades that Windows itself uses on dark and light backgrounds.
+        let accents = accent(UIColorType::AccentLight2).zip(accent(UIColorType::AccentDark1));
+        let motion = settings.as_ref().and_then(|s| s.AnimationsEnabled().ok());
+        Look {
+            dark: window.theme() != Some(Theme::Light),
+            accents: accents.map(|(dark, light)| [dark, light]),
+            motion: motion.unwrap_or(true),
         }
     }
 

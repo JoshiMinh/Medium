@@ -1,0 +1,400 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! The interface over the picture: when it is drawn, when the controls hide, and what the pointer
+//! does to it.
+//!
+//! It has its own thread. So nothing waits while it is prepared, and if the GPU is lost in the
+//! middle of a drawing, what Slint leaves behind ends with the thread.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use medium_core::{Look, PRODUCT_NAME};
+use medium_platform::{Os, Platform};
+use medium_render::Gpu;
+use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, View};
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::window::Window;
+
+use crate::messages::warn;
+use crate::stage::Stage;
+
+/// How long the controls stay after the last movement.
+const REST: Duration = Duration::from_millis(2500);
+
+/// The least time between two drawings, about 60 a second.
+const SHORTEST_STEP: Duration = Duration::from_millis(16);
+
+/// How often the seek bar moves: once for each pixel, within these limits in seconds.
+const PIXEL_STEPS: (f64, f64) = (0.033, 0.25);
+
+/// What the interface shows, except the position, which it asks the stage for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct State {
+    pub page: Page,
+    pub name: String,
+    /// Why there is no file, for the page that says so.
+    pub problem: String,
+    pub duration: Option<f64>,
+    pub can_play: bool,
+    pub has_sound: bool,
+    pub playing: bool,
+    /// Where someone holds the seek bar, in seconds.
+    pub held: Option<f64>,
+    /// From 0 to 1.
+    pub level: f64,
+    pub muted: bool,
+    pub full_screen: bool,
+    /// Someone holds a file over the window.
+    pub dropping: bool,
+}
+
+/// What the interface tells the app.
+pub enum Report {
+    /// It was drawn for the first time.
+    Drawn(Instant),
+    ShowCursor(bool),
+    Act(Action),
+}
+
+enum Message {
+    Show(State),
+    Look(Look),
+    Resize(PhysicalSize<u32>, f64),
+    Move(PhysicalPosition<f64>),
+    /// The left button was pressed or released.
+    Press(bool),
+    Leave,
+    /// Moves the keyboard to the next button, or back.
+    MoveFocus(bool),
+    PressFocused,
+    /// Someone did something, so the controls appear.
+    Wake,
+    Quit,
+}
+
+/// The app's side. Without an interface, all of this does nothing, and everything still works by
+/// keyboard.
+#[derive(Default)]
+pub struct Controls {
+    thread: Option<(Sender<Message>, JoinHandle<()>)>,
+    /// What was sent last.
+    state: Option<State>,
+}
+
+impl Controls {
+    /// Starts to prepare the interface. The stage then gets something to lay over the picture,
+    /// or nothing if this fails.
+    pub fn open(
+        &mut self,
+        gpu: Arc<Gpu>,
+        window: &Window,
+        stage: Arc<Stage>,
+        state: State,
+        report: impl Fn(Report) + Send + 'static,
+    ) {
+        self.close();
+        let (send, messages) = channel();
+        let (size, scale) = (window.inner_size(), window.scale_factor());
+        let look = Os::look(window);
+        self.state = Some(state.clone());
+        let shared = stage.clone();
+        let work = move || {
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                let interface = Interface::new(&gpu, size.into(), scale, Os::PRIMARY_KEY)?;
+                Drawer::new(interface, look, state, &shared, &report)
+                    .resized(size, scale)
+                    .run(&messages)
+            }));
+            match result {
+                Ok(Ok(())) => {}
+                Ok(Err(problem)) => warn(format_args!("no interface: {problem}")),
+                // Only a lost GPU does this. The render thread reports it.
+                Err(_) => {}
+            }
+            shared.cover(None);
+        };
+        let thread = std::thread::Builder::new().name("interface".into());
+        match thread.spawn(work) {
+            Ok(thread) => self.thread = Some((send, thread)),
+            Err(problem) => {
+                warn(format_args!("no interface: {problem}"));
+                stage.cover(None);
+            }
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.thread.is_some()
+    }
+
+    /// Lets go of the GPU.
+    pub fn close(&mut self) {
+        if let Some((send, thread)) = self.thread.take() {
+            let _ = send.send(Message::Quit);
+            let _ = thread.join();
+        }
+    }
+
+    fn send(&self, message: Message) {
+        if let Some((send, _)) = &self.thread {
+            // Fails only if the GPU was just lost.
+            let _ = send.send(message);
+        }
+    }
+
+    pub fn show(&mut self, state: State) {
+        if self.state.as_ref() != Some(&state) {
+            self.state = Some(state.clone());
+            self.send(Message::Show(state));
+        }
+    }
+
+    pub fn resize(&self, window: &Window) {
+        self.send(Message::Resize(window.inner_size(), window.scale_factor()));
+    }
+
+    /// Asks the system again how it wants programs to look.
+    pub fn refresh_look(&self, window: &Window) {
+        self.send(Message::Look(Os::look(window)));
+    }
+
+    pub fn wake(&self) {
+        self.send(Message::Wake);
+    }
+
+    pub fn move_pointer(&self, to: PhysicalPosition<f64>) {
+        self.send(Message::Move(to));
+    }
+
+    /// The left button was pressed or released.
+    pub fn press(&self, pressed: bool) {
+        self.send(Message::Press(pressed));
+    }
+
+    /// The pointer left the window.
+    pub fn leave(&self) {
+        self.send(Message::Leave);
+    }
+
+    pub fn move_focus(&self, back: bool) {
+        self.send(Message::MoveFocus(back));
+    }
+
+    pub fn press_focused(&self) {
+        self.send(Message::PressFocused);
+    }
+}
+
+impl Drop for Controls {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// The thread's side.
+struct Drawer<'a, R> {
+    interface: Interface,
+    look: Look,
+    state: State,
+    stage: &'a Stage,
+    report: &'a R,
+    /// Size of the window without the scale of the display.
+    size: LogicalSize<f64>,
+    scale: f64,
+    /// When someone last did something.
+    used: Instant,
+    pointer: Option<LogicalPosition<f64>>,
+    /// The left button is held.
+    pressed: bool,
+    cursor_visible: bool,
+    /// The stage has something from us to lay over the picture.
+    covers: bool,
+    drawn: Option<Instant>,
+}
+
+impl<'a, R: Fn(Report)> Drawer<'a, R> {
+    fn new(
+        interface: Interface,
+        look: Look,
+        state: State,
+        stage: &'a Stage,
+        report: &'a R,
+    ) -> Self {
+        Self {
+            interface,
+            look,
+            state,
+            stage,
+            report,
+            size: LogicalSize::default(),
+            scale: 1.0,
+            used: Instant::now(),
+            pointer: None,
+            pressed: false,
+            cursor_visible: true,
+            covers: false,
+            drawn: None,
+        }
+    }
+
+    fn resized(mut self, size: PhysicalSize<u32>, scale: f64) -> Self {
+        self.resize(size, scale);
+        self
+    }
+
+    fn run(mut self, messages: &Receiver<Message>) -> Result<(), String> {
+        let mut next = self.update()?;
+        loop {
+            let message = match next {
+                Some(time) => messages.recv_timeout(time.saturating_duration_since(Instant::now())),
+                None => messages.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            let first = match message {
+                Ok(message) => Some(message),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            };
+            // A mouse can move a thousand times a second. One drawing is enough for all that came.
+            for message in first.into_iter().chain(messages.try_iter()) {
+                if matches!(message, Message::Quit) {
+                    return Ok(());
+                }
+                self.receive(message);
+            }
+            for action in self.interface.take_actions() {
+                (self.report)(Report::Act(action));
+            }
+            next = self.update()?;
+        }
+    }
+
+    fn receive(&mut self, message: Message) {
+        match message {
+            Message::Show(state) => self.state = state,
+            Message::Look(look) => self.look = look,
+            Message::Resize(size, scale) => self.resize(size, scale),
+            Message::Move(to) => {
+                let to = to.to_logical(self.scale);
+                // Windows also reports a movement when something changes under a resting pointer.
+                if self.pointer.replace(to) != Some(to) {
+                    self.used = Instant::now();
+                    self.interface.point(Pointer::Moved(to.x, to.y));
+                }
+            }
+            Message::Press(pressed) => self.press(pressed),
+            // While a button is held, movements outside still arrive.
+            Message::Leave if self.pressed => {}
+            Message::Leave => self.leave(),
+            Message::MoveFocus(back) => {
+                self.used = Instant::now();
+                self.interface.move_focus(back);
+            }
+            Message::PressFocused => {
+                self.used = Instant::now();
+                self.interface.press_focused();
+            }
+            Message::Wake => self.used = Instant::now(),
+            Message::Quit => {}
+        }
+    }
+
+    fn resize(&mut self, size: PhysicalSize<u32>, scale: f64) {
+        (self.size, self.scale) = (size.to_logical(scale), scale);
+        self.interface.resize(size.into(), scale);
+    }
+
+    fn press(&mut self, pressed: bool) {
+        self.used = Instant::now();
+        self.pressed = pressed;
+        let Some(at) = self.pointer else {
+            return;
+        };
+        if pressed {
+            return self.interface.point(Pointer::Pressed(at.x, at.y));
+        }
+        self.interface.point(Pointer::Released(at.x, at.y));
+        let is_inside =
+            (0.0..self.size.width).contains(&at.x) && (0.0..self.size.height).contains(&at.y);
+        if !is_inside {
+            self.leave();
+        }
+    }
+
+    fn leave(&mut self) {
+        self.pointer = None;
+        self.interface.point(Pointer::Left);
+    }
+
+    /// When the controls hide, if they do.
+    fn hides_at(&self) -> Option<Instant> {
+        let bar = self.size.height - CONTROLS_HEIGHT;
+        let is_used = self.pressed || self.pointer.is_some_and(|at| at.y >= bar);
+        let hides = match self.state.page {
+            Page::Video => self.state.playing,
+            Page::Picture => true,
+            _ => false,
+        };
+        (hides && !is_used && !self.state.dropping).then(|| self.used + REST)
+    }
+
+    /// Draws the interface if needed. Returns when to do that again.
+    fn update(&mut self) -> Result<Option<Instant>, String> {
+        let now = Instant::now();
+        if let Some(next) = self.drawn.map(|drawn| drawn + SHORTEST_STEP)
+            && now < next
+        {
+            return Ok(Some(next));
+        }
+        let hides_at = self.hides_at();
+        let awake = hides_at.is_none_or(|time| time > now);
+        if self.cursor_visible != awake {
+            self.cursor_visible = awake;
+            (self.report)(Report::ShowCursor(awake));
+        }
+        let state = &self.state;
+        let view = View {
+            page: state.page,
+            awake,
+            name: &state.name,
+            problem_title: &format!("{PRODUCT_NAME} can't open this file"),
+            problem_detail: &state.problem,
+            can_play: state.can_play,
+            has_sound: state.has_sound,
+            playing: state.playing,
+            position: state.held.unwrap_or_else(|| self.stage.position()),
+            duration: state.duration,
+            volume: state.level,
+            muted: state.muted,
+            full_screen: state.full_screen,
+            dropping: state.dropping,
+        };
+        self.interface.show(&view, &self.look);
+        let layer = self.interface.draw()?;
+        if layer.is_some() && self.drawn.replace(now).is_none() {
+            (self.report)(Report::Drawn(Instant::now()));
+        }
+        if self.interface.is_invisible() {
+            if std::mem::take(&mut self.covers) || layer.is_some() {
+                self.stage.cover(None);
+            }
+        } else if layer.is_some() {
+            self.covers = true;
+            self.stage.cover(layer);
+        }
+        let step = state.duration.filter(|_| awake && state.playing);
+        let step = step.map(|duration| {
+            let (shortest, longest) = PIXEL_STEPS;
+            (duration / self.size.width.max(1.0)).clamp(shortest, longest)
+        });
+        let changes = [
+            self.interface.next_change().map(|time| now + time),
+            step.map(|step| now + Duration::from_secs_f64(step)),
+            hides_at.filter(|_| awake),
+        ];
+        Ok(changes.into_iter().flatten().min())
+    }
+}

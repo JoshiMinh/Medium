@@ -16,6 +16,8 @@ pub struct Viewer {
     stage: Arc<Stage>,
     /// How the stage calls this file.
     file: u64,
+    /// More than one image may follow.
+    pub is_moving: bool,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -28,16 +30,17 @@ impl Viewer {
             .name("picture".into())
             .spawn(move || show(path, &shared, &opened))
             .map_err(|e| e.to_string())?;
-        let file = result.recv().unwrap_or(Err("the decoder failed".into()))?;
+        let (file, is_moving) = result.recv().unwrap_or(Err("the decoder failed".into()))?;
         Ok(Self {
             stage,
             file,
+            is_moving,
             thread: Some(thread),
         })
     }
 }
 
-fn show(path: PathBuf, stage: &Stage, opened: &Sender<Result<u64, String>>) {
+fn show(path: PathBuf, stage: &Stage, opened: &Sender<Result<(u64, bool), String>>) {
     let (mut images, first) = match open(&path) {
         Ok(result) => result,
         Err(problem) => {
@@ -46,7 +49,7 @@ fn show(path: PathBuf, stage: &Stage, opened: &Sender<Result<u64, String>>) {
         }
     };
     let file = stage.open(0.0, true, false).generation;
-    let _ = opened.send(Ok(file));
+    let _ = opened.send(Ok((file, images.is_moving())));
     let mut next = Some(first);
     let mut time = 0.0;
     while let Some((image, duration)) = next {

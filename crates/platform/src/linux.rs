@@ -12,6 +12,8 @@ use crate::{Place, Platform};
 pub struct Os;
 
 impl Platform for Os {
+    const PRIMARY_KEY: &'static str = "Ctrl";
+
     fn prepare<T: 'static>(_: &mut EventLoopBuilder<T>, _: Place) {}
 
     /// The desktop finds the icon through this name, in the installed desktop file. The same

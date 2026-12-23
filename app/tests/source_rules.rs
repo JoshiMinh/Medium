@@ -32,7 +32,7 @@ fn collect(root: &Path, folder: &Path, found: &mut Vec<(String, String)>) {
     for path in entries.map(|entry| entry.unwrap().path()) {
         if path.is_dir() {
             collect(root, &path, found);
-        } else if path.extension().is_some_and(|e| e == "rs") {
+        } else if path.extension().is_some_and(|e| e == "rs" || e == "slint") {
             let name = path.strip_prefix(root).unwrap().to_string_lossy();
             let text = fs::read_to_string(&path).unwrap();
             found.push((name.replace('\\', "/"), text));

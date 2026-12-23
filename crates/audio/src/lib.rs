@@ -4,6 +4,8 @@
 
 mod output;
 mod timeline;
+mod volume;
 
 pub use output::Output;
 pub use timeline::Timeline;
+pub use volume::Volume;

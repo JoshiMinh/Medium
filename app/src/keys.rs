@@ -10,7 +10,11 @@ pub fn translate(key: &Pressed) -> Option<Key> {
         Pressed::Named(NamedKey::Space) => Some(Key::Space),
         Pressed::Named(NamedKey::ArrowLeft) => Some(Key::Left),
         Pressed::Named(NamedKey::ArrowRight) => Some(Key::Right),
+        Pressed::Named(NamedKey::ArrowUp) => Some(Key::Up),
+        Pressed::Named(NamedKey::ArrowDown) => Some(Key::Down),
         Pressed::Named(NamedKey::Home) => Some(Key::Home),
+        Pressed::Named(NamedKey::Escape) => Some(Key::Escape),
+        Pressed::Named(NamedKey::F11) => Some(Key::Function(11)),
         Pressed::Character(text) => {
             let mut letters = text.chars().flat_map(char::to_lowercase);
             match (letters.next(), letters.next()) {

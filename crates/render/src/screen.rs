@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use wgpu::CurrentSurfaceTexture;
 
+use crate::Layer;
 use crate::compositor::{Compositor, Content, Picture};
 use crate::gpu::Gpu;
 
@@ -16,6 +17,7 @@ pub struct Screen {
     config: wgpu::SurfaceConfiguration,
     compositor: Compositor,
     picture: Option<Picture>,
+    layer: Option<wgpu::BindGroup>,
 }
 
 impl Screen {
@@ -45,6 +47,7 @@ impl Screen {
             surface,
             config,
             picture: None,
+            layer: None,
         })
     }
 
@@ -65,12 +68,17 @@ impl Screen {
         Ok(())
     }
 
+    /// Sets what lies over the picture, or nothing.
+    pub fn cover(&mut self, layer: Option<&Layer>) {
+        self.layer = layer.map(|layer| self.compositor.prepare_layer(layer));
+    }
+
     /// Whether the GPU must be opened again. `Gpu::problem` says why.
     pub fn has_problem(&self) -> bool {
         self.gpu.problem().is_some()
     }
 
-    /// Draws the picture. Returns whether it reached the window, which may be hidden or changing.
+    /// Draws the picture and its cover. Returns whether it reached the window, which may be hidden or changing.
     pub fn draw(&mut self, before_present: impl FnOnce()) -> bool {
         use CurrentSurfaceTexture as Current;
         let mut current = self.surface.get_current_texture();
@@ -84,8 +92,9 @@ impl Screen {
         let view = target.texture.create_view(&Default::default());
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let size = (self.config.width, self.config.height);
+        let (picture, layer) = (self.picture.as_ref(), self.layer.as_ref());
         self.compositor
-            .draw(&mut encoder, &view, size, self.picture.as_ref());
+            .draw(&mut encoder, &view, size, picture, layer);
         self.gpu.queue.submit([encoder.finish()]);
         before_present();
         self.gpu.queue.present(target);

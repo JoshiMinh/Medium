@@ -3,9 +3,12 @@
 //! Everything that differs between operating systems. Each one implements `Platform`, and the
 //! rest of the app only sees `Os`.
 
+use medium_core::Look;
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
-use winit::window::{Window, WindowAttributes};
+use winit::window::{Theme, Window, WindowAttributes};
+
+mod dialog;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -21,6 +24,8 @@ pub use macos::Os;
 #[cfg(target_os = "windows")]
 pub use windows::Os;
 
+pub use dialog::choose_file;
+
 /// Where the window goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Place {
@@ -31,6 +36,9 @@ pub enum Place {
 }
 
 pub trait Platform {
+    /// The name of the main shortcut key.
+    const PRIMARY_KEY: &'static str;
+
     /// Settings that must be made before the first window opens.
     fn prepare<T: 'static>(events: &mut EventLoopBuilder<T>, place: Place);
 
@@ -44,6 +52,14 @@ pub trait Platform {
     /// Makes the window visible, in the way `place` needs.
     fn show(window: &Window, _: Place) {
         window.set_visible(true);
+    }
+
+    /// How the user wants programs to look. Must be called on the window's thread.
+    fn look(window: &Window) -> Look {
+        Look {
+            dark: window.theme() != Some(Theme::Light),
+            ..Look::default()
+        }
     }
 
     /// Lets the calling thread run before those of other programs, so pictures are on time while

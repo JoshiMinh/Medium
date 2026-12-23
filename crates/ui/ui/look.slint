@@ -1,0 +1,27 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+// Every colour, size and duration of the interface.
+export global Look {
+    in property <bool> dark: true;
+    in property <color> accent: #60cdff;
+    /// No motion if the system asks for it.
+    in property <bool> motion: true;
+
+    out property <color> back: dark ? #18181b : #fafafa;
+    out property <color> panel: dark ? #27272a : #ececef;
+    out property <color> line: dark ? #3f3f46 : #d4d4d8;
+    out property <color> ink: dark ? #fafafa : #18181b;
+    out property <color> quiet: dark ? #b4b4bc : #52525b;
+    /// The part of a slider that is not filled. Also visible over pictures.
+    out property <color> track: dark ? #fafafa57 : #18181b38;
+    out property <color> hover: ink.with-alpha(14%);
+    out property <color> press: ink.with-alpha(24%);
+    out property <color> shade: #09090bdb;
+
+    out property <duration> fade: motion ? 150ms : 0ms;
+
+    out property <length> small: 13px;
+    out property <length> body: 15px;
+    out property <length> large: 17px;
+    out property <length> title: 40px;
+}

@@ -98,6 +98,11 @@ impl Images {
         self.frames = Some(decoder.into_frames());
     }
 
+    /// Whether more than one image may follow.
+    pub fn is_moving(&self) -> bool {
+        self.frames.is_some()
+    }
+
     /// The next image and how many seconds it stays. Nothing follows after the last one.
     pub fn next_image(&mut self) -> Result<Option<(Image, f64)>, String> {
         if let Some(image) = self.still.take() {

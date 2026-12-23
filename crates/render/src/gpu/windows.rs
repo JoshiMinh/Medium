@@ -25,6 +25,9 @@ pub fn open(choice: &GpuChoice) -> Result<(wgpu::Instance, wgpu::Adapter), Strin
     settings
         .flags
         .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
+    // Only development builds would add debug information to shaders. Then the ones we ship would
+    // fit just one kind of build, and the other would compile its own at every start.
+    settings.flags.remove(wgpu::InstanceFlags::DEBUG);
     shaders::install(&mut settings);
     let instance = wgpu::Instance::new(settings);
     let adapter = open_one(&instance, choice).ok_or("no usable DX12 GPU was found")?;

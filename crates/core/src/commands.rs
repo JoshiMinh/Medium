@@ -9,19 +9,30 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Open(PathBuf),
+    /// Lets the user choose a file to open.
+    ChooseFile,
     /// Pauses, continues, or plays again from the start after the end.
     PlayOrPause,
     /// Jumps by a number of seconds, backwards if negative.
     Skip(f64),
     /// Jumps to a time in seconds.
     GoTo(f64),
+    /// Sets the volume, from 0 to 1.
+    SetVolume(f64),
+    /// Makes it louder, or quieter if negative.
+    ChangeVolume(f64),
+    /// Turns sound off or on.
+    Mute,
+    /// Fills the screen, or returns to the window.
+    FullScreen,
+    LeaveFullScreen,
     Quit,
 }
 
 impl Command {
     /// Whether holding its shortcut runs it again and again.
     pub fn repeats(&self) -> bool {
-        matches!(self, Self::Skip(_))
+        matches!(self, Self::Skip(_) | Self::ChangeVolume(_))
     }
 }
 
@@ -31,8 +42,8 @@ pub enum Make {
     Plain(fn() -> Command),
     /// Needs a file.
     WithPath(fn(PathBuf) -> Command),
-    /// Needs a time in seconds.
-    WithTime(fn(f64) -> Command),
+    /// Needs a number, for example a time in seconds.
+    WithNumber(fn(f64) -> Command),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,7 +53,12 @@ pub enum Key {
     Space,
     Left,
     Right,
+    Up,
+    Down,
     Home,
+    Escape,
+    /// F1 and so on.
+    Function(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,75 +68,137 @@ pub struct Shortcut {
     pub key: Key,
 }
 
-const fn plain(key: Key) -> Option<Shortcut> {
-    Some(Shortcut {
+impl Shortcut {
+    /// How to write it for the user.
+    fn text(&self, primary_key: &str) -> String {
+        let key = match self.key {
+            Key::Letter(letter) => letter.to_uppercase().to_string(),
+            Key::Function(number) => format!("F{number}"),
+            key => format!("{key:?}"),
+        };
+        match self.primary {
+            true => format!("{primary_key}+{key}"),
+            false => key,
+        }
+    }
+}
+
+const fn plain(key: Key) -> Shortcut {
+    Shortcut {
         primary: false,
         key,
-    })
+    }
+}
+
+const fn primary(letter: char) -> Shortcut {
+    Shortcut {
+        primary: true,
+        key: Key::Letter(letter),
+    }
 }
 
 pub struct Entry {
     pub name: &'static str,
-    pub shortcut: Option<Shortcut>,
+    /// The first one is shown to the user.
+    pub shortcuts: &'static [Shortcut],
     pub make: Make,
 }
 
 pub const COMMANDS: &[Entry] = &[
     Entry {
         name: "Open",
-        shortcut: None,
+        shortcuts: &[],
         make: Make::WithPath(Command::Open),
     },
     Entry {
+        name: "Open file",
+        shortcuts: &[primary('o')],
+        make: Make::Plain(|| Command::ChooseFile),
+    },
+    Entry {
         name: "Play or pause",
-        shortcut: plain(Key::Space),
+        shortcuts: &[plain(Key::Space)],
         make: Make::Plain(|| Command::PlayOrPause),
     },
     Entry {
         name: "Back",
-        shortcut: plain(Key::Left),
+        shortcuts: &[plain(Key::Left)],
         make: Make::Plain(|| Command::Skip(-5.0)),
     },
     Entry {
         name: "Forward",
-        shortcut: plain(Key::Right),
+        shortcuts: &[plain(Key::Right)],
         make: Make::Plain(|| Command::Skip(5.0)),
     },
     Entry {
         name: "Go to start",
-        shortcut: plain(Key::Home),
+        shortcuts: &[plain(Key::Home)],
         make: Make::Plain(|| Command::GoTo(0.0)),
     },
     Entry {
         name: "Go to",
-        shortcut: None,
-        make: Make::WithTime(Command::GoTo),
+        shortcuts: &[],
+        make: Make::WithNumber(Command::GoTo),
+    },
+    Entry {
+        name: "Volume",
+        shortcuts: &[],
+        make: Make::WithNumber(Command::SetVolume),
+    },
+    Entry {
+        name: "Louder",
+        shortcuts: &[plain(Key::Up)],
+        make: Make::Plain(|| Command::ChangeVolume(0.05)),
+    },
+    Entry {
+        name: "Quieter",
+        shortcuts: &[plain(Key::Down)],
+        make: Make::Plain(|| Command::ChangeVolume(-0.05)),
+    },
+    Entry {
+        name: "Mute",
+        shortcuts: &[plain(Key::Letter('m'))],
+        make: Make::Plain(|| Command::Mute),
+    },
+    Entry {
+        name: "Full screen",
+        shortcuts: &[plain(Key::Letter('f')), plain(Key::Function(11))],
+        make: Make::Plain(|| Command::FullScreen),
+    },
+    Entry {
+        name: "Leave full screen",
+        shortcuts: &[plain(Key::Escape)],
+        make: Make::Plain(|| Command::LeaveFullScreen),
     },
     Entry {
         name: "Quit",
-        shortcut: Some(Shortcut {
-            primary: true,
-            key: Key::Letter('q'),
-        }),
+        shortcuts: &[primary('q')],
         make: Make::Plain(|| Command::Quit),
     },
 ];
 
 pub fn from_shortcut(pressed: Shortcut) -> Option<Command> {
-    COMMANDS
-        .iter()
-        .find_map(|entry| match (entry.shortcut, &entry.make) {
-            (Some(shortcut), Make::Plain(make)) if shortcut == pressed => Some(make()),
-            _ => None,
-        })
+    COMMANDS.iter().find_map(|entry| match &entry.make {
+        Make::Plain(make) if entry.shortcuts.contains(&pressed) => Some(make()),
+        _ => None,
+    })
 }
 
 /// An argument that is not an option is a file for the command that takes one.
 pub fn from_argument(argument: OsString) -> Option<Command> {
     COMMANDS.iter().find_map(|entry| match entry.make {
         Make::WithPath(make) => Some(make(PathBuf::from(&argument))),
-        Make::Plain(_) | Make::WithTime(_) => None,
+        Make::Plain(_) | Make::WithNumber(_) => None,
     })
+}
+
+/// The name of a command with its shortcut, such as "Open file (Ctrl+O)".
+pub fn hint(name: &str, primary_key: &str) -> String {
+    let entry = COMMANDS.iter().find(|entry| entry.name == name);
+    match entry.and_then(|entry| entry.shortcuts.first()) {
+        Some(shortcut) => format!("{name} ({})", shortcut.text(primary_key)),
+        None => name.into(),
+    }
 }
 
 /// Reads a command from its name, or from `name=value` if it needs something.
@@ -133,9 +211,9 @@ pub fn from_text(text: &str) -> Option<Command> {
     match (&entry.make, value) {
         (Make::Plain(make), None) => Some(make()),
         (Make::WithPath(make), Some(path)) => Some(make(path.into())),
-        (Make::WithTime(make), Some(time)) => {
-            let time = time.parse().ok();
-            time.filter(|t: &f64| t.is_finite()).map(make)
+        (Make::WithNumber(make), Some(number)) => {
+            let number = number.parse().ok();
+            number.filter(|n: &f64| n.is_finite()).map(make)
         }
         _ => None,
     }
@@ -150,22 +228,16 @@ mod tests {
         for (i, a) in COMMANDS.iter().enumerate() {
             for b in &COMMANDS[i + 1..] {
                 assert_ne!(a.name, b.name);
-                assert!(
-                    a.shortcut.is_none() || a.shortcut != b.shortcut,
-                    "{} and {} share a shortcut",
-                    a.name,
-                    b.name
-                );
+                let shared = a.shortcuts.iter().any(|s| b.shortcuts.contains(s));
+                assert!(!shared, "{} and {} share a shortcut", a.name, b.name);
             }
         }
     }
 
     #[test]
     fn every_shortcut_runs_its_command() {
-        for entry in COMMANDS {
-            let Some(shortcut) = entry.shortcut else {
-                continue;
-            };
+        let all = |entry: &'static Entry| entry.shortcuts.iter().map(move |s| (entry, *s));
+        for (entry, shortcut) in COMMANDS.iter().flat_map(all) {
             if let Key::Letter(letter) = shortcut.key {
                 assert!(!letter.is_uppercase(), "{}", entry.name);
             }
@@ -193,6 +265,14 @@ mod tests {
         for bad in ["", "Dance", "Go to", "Go to=", "Go to=NaN", "Quit=1"] {
             assert_eq!(from_text(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn hints_show_the_first_shortcut() {
+        assert_eq!(hint("Open file", "Ctrl"), "Open file (Ctrl+O)");
+        assert_eq!(hint("Full screen", "Ctrl"), "Full screen (F)");
+        assert_eq!(hint("Louder", "Ctrl"), "Louder (Up)");
+        assert_eq!(hint("Volume", "Ctrl"), "Volume");
     }
 
     #[test]

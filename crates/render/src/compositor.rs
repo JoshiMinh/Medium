@@ -6,6 +6,7 @@ use medium_images::Image;
 use medium_media::{Chroma, Frame, Layout, Pixels, Plane};
 use wgpu::{TextureAspect, TextureFormat};
 
+use crate::Layer;
 use crate::color;
 use crate::gpu::{Gpu, import};
 
@@ -22,6 +23,8 @@ pub struct Compositor {
     queue: wgpu::Queue,
     video: wgpu::RenderPipeline,
     image: wgpu::RenderPipeline,
+    /// Draws an image over what is there.
+    layer: wgpu::RenderPipeline,
     /// Draws an image into a smaller version of itself.
     reduce: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -108,7 +111,7 @@ impl Compositor {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = |entry, target: TextureFormat| {
+        let pipeline = |entry, target: TextureFormat, blend| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(&pipeline_layout),
@@ -125,15 +128,21 @@ impl Compositor {
                     module: &module,
                     entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    targets: &[Some(target.into())],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target,
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
                 }),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let video = pipeline("video", target);
-        let image = pipeline("image", target);
-        let reduce = pipeline("image", IMAGE_FORMAT);
+        let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        let video = pipeline("video", target, None);
+        let image = pipeline("image", target, None);
+        let layer = pipeline("image", target, over);
+        let reduce = pipeline("image", IMAGE_FORMAT, None);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -146,6 +155,7 @@ impl Compositor {
             device,
             video,
             image,
+            layer,
             reduce,
             layout,
             sampler,
@@ -286,6 +296,12 @@ impl Compositor {
         }
     }
 
+    /// Makes a layer drawable.
+    pub fn prepare_layer(&self, layer: &Layer) -> wgpu::BindGroup {
+        let view = layer.create_view(&Default::default());
+        self.bind(&self.no_params, &[view])
+    }
+
     /// Missing textures repeat the last one, and the shader ignores them.
     fn bind(&self, params: &wgpu::Buffer, views: &[wgpu::TextureView]) -> wgpu::BindGroup {
         let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
@@ -365,13 +381,14 @@ impl Compositor {
         Ok(())
     }
 
-    /// Fills the target: the picture as large as fits, and black around it.
+    /// Fills the target: the picture as large as fits, black around it, and the layer over both.
     pub fn draw(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         size: (u32, u32),
         picture: Option<&Picture>,
+        layer: Option<&wgpu::BindGroup>,
     ) {
         let mut pass = begin(encoder, target);
         if let Some(picture) = picture {
@@ -379,6 +396,12 @@ impl Compositor {
             pass.set_viewport(x, y, width, height, 0.0, 1.0);
             pass.set_pipeline(&picture.pipeline);
             pass.set_bind_group(0, &picture.bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        if let Some(layer) = layer {
+            pass.set_viewport(0.0, 0.0, size.0 as f32, size.1 as f32, 0.0, 1.0);
+            pass.set_pipeline(&self.layer);
+            pass.set_bind_group(0, layer, &[]);
             pass.draw(0..3, 0..1);
         }
     }

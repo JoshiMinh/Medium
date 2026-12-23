@@ -3,7 +3,7 @@
 //! Runs the real program. The window stays off the desktop, and the program reports an error if
 //! it ever gets focus.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::{Condvar, Mutex};
 
@@ -23,9 +23,18 @@ static FREE: Mutex<u32> = Mutex::new(4);
 static ONE_ENDED: Condvar = Condvar::new();
 
 fn run(arguments: &[&str]) -> Output {
+    run_in(arguments, None)
+}
+
+/// Lets the program look for libraries only in this folder, if one is given.
+fn run_in(arguments: &[&str], libraries: Option<&Path>) -> Output {
     let free = FREE.lock().unwrap();
     *ONE_ENDED.wait_while(free, |free| *free == 0).unwrap() -= 1;
-    let output = Command::new(PROGRAM)
+    let mut program = Command::new(PROGRAM);
+    if let Some(folder) = libraries {
+        program.env("PATH", folder);
+    }
+    let output = program
         // A later --exit-after replaces this one.
         .args(["--background", "--exit-after", "30"])
         .args(arguments)
@@ -118,9 +127,87 @@ fn a_picture_replaces_a_video_and_the_other_way_round() {
     assert_eq!(number(&text, "picture"), 3.96);
 }
 
+/// The value a program printed after a name.
+fn value<'a>(text: &'a str, name: &str) -> &'a str {
+    let line = text.lines().find_map(|line| line.strip_prefix(name));
+    line.and_then(|rest| rest.strip_prefix(": ")).expect(name)
+}
+
 #[test]
 fn a_missing_file_does_not_stop_the_app() {
-    assert_clean(&run(&["no such file.mkv", "--exit-after", "1"]));
+    let output = run(&["no such file.mkv", "--stats", "--exit-after", "1"]);
+    assert_eq!(value(&assert_clean(&output), "page"), "Problem");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(errors.trim(), "the file does not exist");
+}
+
+/// Elsewhere the system doesn't start a program whose libraries are missing.
+#[test]
+fn without_ffmpeg_pictures_still_open() {
+    if !PROGRAM.ends_with(".exe") {
+        return;
+    }
+    let nowhere = repository("assets");
+    let open = |recipe: &Recipe| {
+        let file = recipe.file().unwrap();
+        let options = [file.to_str().unwrap(), "--stats", "--exit-after", "1"];
+        run_in(&options, Some(&nowhere))
+    };
+    let output = open(&test_media::H264);
+    assert_eq!(value(&assert_clean(&output), "page"), "Problem");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(errors.contains(".dll can't be loaded"), "{errors}");
+    let output = open(&test_media::STILLS[0]);
+    assert_eq!(value(&assert_clean(&output), "page"), "Picture");
+}
+
+#[test]
+fn every_kind_of_file_has_its_page() {
+    let output = run(&["--stats", "--exit-after", "1"]);
+    let text = assert_clean(&output);
+    assert_eq!(value(&text, "page"), "Start");
+    assert!(number(&text, "interface") > 0.0);
+    for (recipe, page) in [
+        (&test_media::H264, "Video"),
+        (&test_media::FLAC, "Sound"),
+        (&test_media::STILLS[0], "Picture"),
+    ] {
+        let text = play_with(recipe, &["--exit-after", "1.5"]);
+        assert_eq!(value(&text, "page"), page);
+        assert!(number(&text, "interface") > 0.0);
+    }
+}
+
+#[test]
+fn the_volume_stays_within_its_limits() {
+    let at = |commands: &[&str]| {
+        let timed = commands.iter().flat_map(|c| ["--at", "0.5", c]);
+        let all = ["--stats", "--exit-after", "1"].into_iter().chain(timed);
+        let text = assert_clean(&run(&all.collect::<Vec<_>>()));
+        value(&text, "volume").to_string()
+    };
+    assert_eq!(at(&[]), "1");
+    assert_eq!(at(&["Louder"]), "1");
+    assert_eq!(at(&["Quieter", "Quieter"]), "0.9");
+    assert_eq!(at(&["Volume=0.02", "Quieter"]), "0");
+    assert_eq!(at(&["Volume=0.4", "Mute"]), "0.4, muted");
+    assert_eq!(at(&["Volume=0.4", "Mute", "Louder"]), "0.45");
+}
+
+/// The background window itself doesn't change, because it would cover the screen.
+#[test]
+fn full_screen_goes_on_and_off() {
+    for (commands, expected) in [
+        (&["Full screen"][..], "true"),
+        (&["Full screen", "Full screen"], "false"),
+        (&["Full screen", "Leave full screen"], "false"),
+        (&["Leave full screen"], "false"),
+    ] {
+        let timed = commands.iter().flat_map(|c| ["--at", "0.5", c]);
+        let all = ["--stats", "--exit-after", "1"].into_iter().chain(timed);
+        let text = assert_clean(&run(&all.collect::<Vec<_>>()));
+        assert_eq!(value(&text, "full screen"), expected);
+    }
 }
 
 #[test]

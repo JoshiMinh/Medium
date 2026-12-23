@@ -10,7 +10,8 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let folder = std::env::var("FFMPEG_DIR")
         .expect("set FFMPEG_DIR to the folder of an LGPL shared FFmpeg build");
-    let libraries = ["avcodec", "avformat", "avutil", "swresample", "swscale"];
+    // Each needs some of those before it.
+    let libraries = ["avutil", "swresample", "swscale", "avcodec", "avformat"];
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         make_import_libraries(&folder, &libraries);
     } else {
@@ -92,4 +93,5 @@ fn make_import_libraries(folder: &str, libraries: &[&str]) {
     }
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:dlls={}", dlls.join(","));
+    println!("cargo:rustc-env=FFMPEG_DLLS={}", dlls.join(","));
 }

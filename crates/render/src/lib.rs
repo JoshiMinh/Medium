@@ -10,3 +10,6 @@ mod screen;
 pub use compositor::{Compositor, Content, Picture};
 pub use gpu::{Gpu, GpuChoice, compiled_shaders};
 pub use screen::Screen;
+/// Something that lies over the picture and covers the whole window, such as the interface. Its
+/// colours are already multiplied by their opacity.
+pub use wgpu::Texture as Layer;

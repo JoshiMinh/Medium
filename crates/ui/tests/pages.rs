@@ -1,0 +1,243 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! Draws the interface without a window and uses it like a person would.
+
+mod common;
+
+use std::time::Duration;
+
+use common::{Drawing, SIZE, VIDEO, views};
+use medium_core::Look;
+use medium_core::commands::{self, Command};
+use medium_render::compiled_shaders;
+use medium_ui::{Action, Page, Pointer, Step, View};
+
+const LOOK: Look = Look {
+    dark: true,
+    accents: None,
+    // Otherwise the tests would have to wait.
+    motion: false,
+};
+
+fn open(view: &View) -> Drawing {
+    let drawing = Drawing::open(SIZE, 1.0);
+    drawing.interface.show(view, &LOOK);
+    drawing
+}
+
+fn click(drawing: &Drawing, x: f64, y: f64) -> Vec<Action> {
+    for pointer in [Pointer::Moved, Pointer::Pressed, Pointer::Released] {
+        drawing.interface.point(pointer(x, y));
+    }
+    drawing.interface.take_actions()
+}
+
+/// The middle of the row of buttons.
+const ROW: f64 = SIZE.1 as f64 - 44.0;
+/// The middle of the seek bar, and its left edge.
+const BAR: f64 = SIZE.1 as f64 - 90.0;
+const LEFT: f64 = 32.0;
+const BAR_WIDTH: f64 = SIZE.0 as f64 - 2.0 * LEFT;
+
+#[test]
+fn buttons_run_their_commands() {
+    let drawing = open(&VIDEO);
+    let right = SIZE.0 as f64 - LEFT - 22.0;
+    for (x, command) in [
+        (LEFT + 24.0, Command::PlayOrPause),
+        (right, Command::FullScreen),
+        (right - 48.0, Command::ChooseFile),
+    ] {
+        assert_eq!(click(&drawing, x, ROW), [Action::Run(command)]);
+    }
+}
+
+#[test]
+fn a_double_click_on_the_picture_fills_the_screen() {
+    let drawing = open(&VIDEO);
+    assert_eq!(click(&drawing, 640.0, 300.0), []);
+    let second = click(&drawing, 640.0, 300.0);
+    assert_eq!(second, [Action::Run(Command::FullScreen)]);
+}
+
+#[test]
+fn the_seek_bar_follows_the_pointer() {
+    let drawing = open(&VIDEO);
+    let point = |pointer| drawing.interface.point(pointer);
+    let at = |part: f64| LEFT + BAR_WIDTH * part;
+    point(Pointer::Moved(at(0.25), BAR));
+    point(Pointer::Pressed(at(0.25), BAR));
+    point(Pointer::Moved(at(0.5), BAR));
+    // Leaving the window sideways must not lose the seek bar.
+    point(Pointer::Moved(at(2.0), BAR - 200.0));
+    point(Pointer::Released(at(2.0), BAR - 200.0));
+    let found = drawing.interface.take_actions();
+    let expected = [
+        (Step::Start, 0.25),
+        (Step::Move, 0.5),
+        (Step::Move, 1.0),
+        (Step::End, 1.0),
+    ];
+    assert_eq!(found.len(), expected.len(), "{found:?}");
+    for (action, (step, part)) in found.iter().zip(expected) {
+        let Action::Seek(found_step, found_part) = action else {
+            panic!("{action:?}");
+        };
+        assert_eq!(*found_step, step);
+        assert!((found_part - part).abs() < 0.002, "{action:?}");
+    }
+}
+
+#[test]
+fn the_volume_slider_sets_the_volume() {
+    let drawing = open(&VIDEO);
+    // Its middle: 88 wide, with 16 and two buttons of 44 and gaps of 4 to its right.
+    let x = SIZE.0 as f64 - LEFT - 2.0 * 48.0 - 16.0 - 44.0;
+    let actions = click(&drawing, x, ROW);
+    let Some(Action::Run(Command::SetVolume(volume))) = actions.first() else {
+        panic!("{actions:?}");
+    };
+    assert!((volume - 0.5).abs() < 0.02, "{volume}");
+}
+
+#[test]
+fn the_keyboard_reaches_every_button() {
+    let drawing = open(&VIDEO);
+    let mut found = Vec::new();
+    for _ in 0..4 {
+        drawing.interface.move_focus(false);
+        drawing.interface.press_focused();
+        found.extend(drawing.interface.take_actions());
+    }
+    let expected = [
+        Command::PlayOrPause,
+        Command::Mute,
+        Command::ChooseFile,
+        Command::FullScreen,
+    ];
+    assert_eq!(found, expected.map(Action::Run));
+    drawing.interface.move_focus(true);
+    drawing.interface.press_focused();
+    let back = drawing.interface.take_actions();
+    assert_eq!(back, [Action::Run(Command::ChooseFile)]);
+}
+
+/// The names are plain text in the .slint files.
+#[test]
+fn every_command_in_the_interface_exists() {
+    let mut count = 0;
+    for text in [
+        include_str!("../ui/main.slint"),
+        include_str!("../ui/parts.slint"),
+    ] {
+        for start in ["command: \"", "App.run(\""] {
+            for part in text.split(start).skip(1) {
+                let name = part.split('"').next().unwrap();
+                assert!(commands::from_text(name).is_some(), "{name}");
+                count += 1;
+            }
+        }
+    }
+    assert!(count >= 6, "found only {count}");
+}
+
+#[test]
+fn draws_only_when_something_changes() {
+    let mut drawing = open(&VIDEO);
+    assert!(drawing.draw());
+    assert!(!drawing.draw());
+    drawing.interface.show(&VIDEO, &LOOK);
+    assert!(!drawing.draw(), "nothing is new");
+    let later = View {
+        position: VIDEO.position + 60.0,
+        ..VIDEO
+    };
+    drawing.interface.show(&later, &LOOK);
+    assert!(drawing.draw());
+    let asleep = View {
+        awake: false,
+        ..later
+    };
+    drawing.interface.show(&asleep, &LOOK);
+    assert!(drawing.draw());
+    // Even an animation without duration needs one more drawing to end.
+    drawing.draw();
+    let even_later = View {
+        position: VIDEO.position + 120.0,
+        ..asleep
+    };
+    drawing.interface.show(&even_later, &LOOK);
+    assert!(!drawing.draw(), "the seek bar is hidden");
+    assert!(drawing.interface.is_invisible());
+}
+
+#[test]
+fn hidden_controls_leave_the_picture_untouched() {
+    let mut drawing = open(&View {
+        awake: false,
+        ..VIDEO
+    });
+    drawing.draw();
+    assert!(drawing.pixels().iter().all(|value| *value == 0));
+}
+
+#[test]
+fn controls_fade_if_things_may_move() {
+    let mut drawing = Drawing::open(SIZE, 1.0);
+    let look = Look::default();
+    drawing.interface.show(&VIDEO, &look);
+    drawing.draw();
+    let asleep = View {
+        awake: false,
+        ..VIDEO
+    };
+    drawing.interface.show(&asleep, &look);
+    assert!(!drawing.interface.is_invisible());
+    std::thread::sleep(Duration::from_millis(250));
+    drawing.draw();
+    assert!(drawing.interface.is_invisible());
+}
+
+/// Both looks, and a window at every size and scale people use.
+#[test]
+fn every_page_shows_something() {
+    let sizes = [(1280, 720, 1.0), (480, 300, 1.0), (2560, 1440, 2.0)];
+    for (width, height, scale) in sizes {
+        // Each thread can have only one interface.
+        let check = move || {
+            let mut drawing = Drawing::open((width, height), scale);
+            for (view, dark) in views().iter().flat_map(|v| [(v, true), (v, false)]) {
+                drawing.interface.show(view, &Look { dark, ..LOOK });
+                drawing.draw();
+                let pixels = drawing.pixels();
+                assert_eq!(pixels.len(), (width * height * 4) as usize);
+                let is_empty = pixels.chunks(4).all(|pixel| pixel == &pixels[..4]);
+                assert!(!is_empty, "{:?} at {width} by {height}", view.page);
+                // Pages without a picture hide what lies behind them.
+                let covers = matches!(view.page, Page::Start | Page::Sound | Page::Problem);
+                assert_eq!(pixels.chunks(4).all(|pixel| pixel[3] == 255), covers);
+            }
+        };
+        std::thread::spawn(check).join().unwrap();
+    }
+}
+
+/// A lost GPU takes the interface with it.
+#[test]
+fn the_interface_can_be_opened_again() {
+    for _ in 0..2 {
+        let draw = || open(&VIDEO).draw();
+        assert!(std::thread::spawn(draw).join().unwrap());
+    }
+}
+
+/// If this fails, run `cargo run -p medium-ui --example record-shaders`.
+#[test]
+fn every_shader_is_built_in() {
+    let mut drawing = open(&VIDEO);
+    for view in views() {
+        drawing.interface.show(&view, &LOOK);
+        drawing.draw();
+    }
+    assert_eq!(compiled_shaders(), 0);
+}

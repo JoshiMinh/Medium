@@ -8,7 +8,10 @@ publish.workspace = true
 links = "ffmpeg"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = ["Win32_Graphics_Direct3D12"] }
+windows = { workspace = true, features = [
+    "Win32_Graphics_Direct3D12",
+    "Win32_System_LibraryLoader",
+] }
 
 [build-dependencies]
 bindgen = "0.72"

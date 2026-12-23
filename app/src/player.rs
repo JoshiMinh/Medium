@@ -5,6 +5,7 @@
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+use medium_audio::Volume;
 use medium_media::{Frame, Input, Message, Output, Reader, Seek, VideoDecoder};
 use medium_platform::{Os, Platform};
 use medium_render::{Content, Gpu};
@@ -20,7 +21,7 @@ pub struct Settings {
     pub time: f64,
     /// Lets the video decoder use the renderer's own device, which is fastest.
     pub share_gpu: bool,
-    pub muted: bool,
+    pub volume: Arc<Volume>,
 }
 
 pub struct Player {
@@ -28,7 +29,9 @@ pub struct Player {
     stage: Arc<Stage>,
     /// How the stage calls this file.
     file: u64,
-    duration: Option<f64>,
+    pub duration: Option<f64>,
+    pub has_video: bool,
+    pub has_sound: bool,
     threads: Vec<JoinHandle<()>>,
     /// The video decoder in use, and what happened to those before it.
     decoder: Arc<Mutex<String>>,
@@ -58,6 +61,8 @@ impl Player {
             stage,
             file: seek.generation,
             duration,
+            has_video: video.is_some(),
+            has_sound: sound.is_some(),
             threads: Vec::new(),
             decoder: Arc::default(),
             _gpu: gpu.clone(),
@@ -80,7 +85,7 @@ impl Player {
         }
         if let Some(stream) = sound {
             let (reader, stage) = (player.reader.clone(), player.stage.clone());
-            let task = Sounding::new(stream, seek, reader, stage, settings.muted);
+            let task = Sounding::new(stream, seek, reader, stage, settings.volume);
             let task = task.map_err(|e| e.to_string())?;
             player.start("sound", move || task.run())?;
         }
