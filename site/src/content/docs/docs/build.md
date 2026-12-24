@@ -21,7 +21,23 @@ $env:FFMPEG_DIR = 'C:\ffmpeg'
 $env:PATH += ";$env:FFMPEG_DIR\bin"
 ```
 
-This lasts until you close the terminal.
+This lasts until you close the terminal, like every change to `PATH` on this page.
+
+## Styled subtitles (optional)
+
+ASS subtitles can have their own fonts, positions, movement and karaoke. To see them that way, the app needs **libass**, version 0.17 or later. Without it, they appear as simple text.
+
+Install it with [vcpkg](https://vcpkg.io):
+
+```powershell
+vcpkg install libass:x64-windows
+```
+
+Then add its folder to `PATH`. Replace the path with that of your vcpkg:
+
+```powershell
+$env:PATH += ';C:\vcpkg\installed\x64-windows\bin'
+```
 
 ## Build and run
 
@@ -52,3 +68,4 @@ cargo run --release -- 'C:\Videos\film.mkv'
 
 - **"set FFMPEG_DIR to the folder of an LGPL shared FFmpeg build"** means that the variable is missing in this terminal. Set it as shown above.
 - **Pictures open but videos do not:** Windows can't find the FFmpeg files. Check that the `bin` folder is in `PATH`. Of all pictures, only AVIF needs FFmpeg.
+- **ASS subtitles appear as simple text:** Windows can't find libass, or it is older than 0.17. See [Styled subtitles](#styled-subtitles-optional).
