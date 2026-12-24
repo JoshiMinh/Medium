@@ -10,6 +10,11 @@ struct Params {
     pixel: vec2f,
     // 1 if the second texture holds both colour components.
     together: f32,
+    // Which part of the picture to draw: what is at the top left of the viewport, and the ways from
+    // there to the top right and to the bottom left.
+    start: vec2f,
+    across: vec2f,
+    down: vec2f,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -25,8 +30,9 @@ struct Corner {
 
 // One triangle that covers the whole viewport.
 @vertex fn corners(@builtin(vertex_index) i: u32) -> Corner {
-    let at = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
-    return Corner(vec4f(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0), at);
+    let place = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    let at = params.start + params.across * place.x + params.down * place.y;
+    return Corner(vec4f(place.x * 2.0 - 1.0, 1.0 - place.y * 2.0, 0.0, 1.0), at);
 }
 
 @fragment fn video(corner: Corner) -> @location(0) vec4f {

@@ -168,6 +168,14 @@ impl Opened {
         }
     }
 
+    /// Width and height of a picture in pixels.
+    pub fn size(&self) -> Option<(u32, u32)> {
+        match self {
+            Self::Media(_) => None,
+            Self::Picture(viewer) => Some(viewer.size),
+        }
+    }
+
     /// In seconds, if it is known.
     pub fn duration(&self) -> Option<f64> {
         match self {

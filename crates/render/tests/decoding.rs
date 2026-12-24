@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use common::{Decoding, FORMAT, Player, compare, draw, draw_covered, gpus, values};
 use medium_images::Image;
 use medium_media::Pixels;
-use medium_render::{Compositor, Content, Screen, compiled_shaders};
+use medium_render::{Compositor, Content, Lens, Room, Screen, Shape, compiled_shaders};
 use test_media::Recipe;
 
 /// Compares frames on every GPU, and checks which decoder was used.
@@ -138,6 +138,75 @@ fn images_are_drawn_exactly() {
     }
 }
 
+fn bytes(drawn: &[f32]) -> Vec<u8> {
+    drawn.iter().map(|v| (v * 255.0).round() as u8).collect()
+}
+
+/// At full size, the window shows a part of the picture without changing any pixel.
+#[test]
+fn enlarged_and_turned_images_are_drawn_exactly() {
+    let window = (120, 80);
+    let colours = image(300, 200, |x, y| [x as u8, y as u8, (x ^ y) as u8, 255]);
+    let room = Room {
+        shape: Shape::image(300, 200),
+        window,
+    };
+    let mut full = Lens::default();
+    full.zoom_to(&room, 1.0, None);
+    full.move_by(&room, [50.0, -30.0]);
+    let mut turned = Lens::default();
+    turned.turn(1);
+    turned.zoom_to(&room, 1.0, None);
+    let mut double = Lens::default();
+    double.zoom_to(&room, 2.0, None);
+    double.move_by(&room, [1e9; 2]);
+    for gpu in gpus() {
+        let mut compositor = Compositor::new(&gpu, FORMAT);
+        let mut look = |lens: &Lens| {
+            let content = Content::Image(colours.clone());
+            let drawn = draw_covered(&gpu, &mut compositor, content, lens, None, window);
+            bytes(&drawn.unwrap())
+        };
+        // The middle of the picture is at 150, 100 and moved to the right and up.
+        let expected = image(120, 80, |x, y| {
+            let (x, y) = (x + 90 - 50, y + 60 + 30);
+            [x as u8, y as u8, (x ^ y) as u8, 255]
+        });
+        assert!(look(&full) == expected.pixels, "{}", gpu.name());
+        // Now 200 by 300, and its left edge is at the top.
+        let expected = image(120, 80, |x, y| {
+            let (x, y) = (y + 110, 199 - (x + 40));
+            [x as u8, y as u8, (x ^ y) as u8, 255]
+        });
+        assert!(look(&turned) == expected.pixels, "{}", gpu.name());
+        // The top left corner, where red counts the columns.
+        let red = look(&double);
+        let red = |x: usize| red[x * 4] as i32;
+        assert!((red(0), red(1)) == (0, 0) && (red(101) - 50).abs() <= 1);
+    }
+}
+
+/// Phones store upright videos lying on their side.
+#[test]
+fn upright_videos_are_turned() {
+    for gpu in gpus() {
+        for device in [gpu.decoder_device(), None] {
+            let mut player = Player::open(&test_media::UPRIGHT, Decoding::Hardware(device));
+            let frame = player.next().unwrap();
+            assert_eq!((frame.layout.width, frame.layout.height), (640, 360));
+            assert_eq!(frame.layout.orientation, 6);
+            let mut compositor = Compositor::new(&gpu, FORMAT);
+            let size = (400, 640);
+            let drawn = draw(&gpu, &mut compositor, Content::Video(frame), size).unwrap();
+            let at = |x: usize, y: usize| [0, 2].map(|c| drawn[(y * 400 + x) * 4 + c].round());
+            // Red was on the left and is at the top now. There is black at both sides.
+            assert_eq!(at(200, 10), [1.0, 0.0]);
+            assert_eq!(at(200, 630), [0.0, 1.0]);
+            assert_eq!((at(10, 320), at(390, 320)), ([0.0; 2], [0.0; 2]));
+        }
+    }
+}
+
 /// The layer covers the whole target, also where the picture leaves it black.
 #[test]
 fn a_layer_lies_over_the_picture() {
@@ -169,7 +238,9 @@ fn a_layer_lies_over_the_picture() {
             .write_texture(layer.as_image_copy(), &pixels, rows, size);
         let mut compositor = Compositor::new(&gpu, FORMAT);
         let white = Content::Image(image(10, 10, |_, _| [255; 4]));
-        let drawn = draw_covered(&gpu, &mut compositor, white, Some(&layer), (40, 10)).unwrap();
+        let lens = Lens::default();
+        let drawn = draw_covered(&gpu, &mut compositor, white, &lens, Some(&layer), (40, 10));
+        let drawn = drawn.unwrap();
         let red = |x: usize| [0, 1, 2].map(|c| (drawn[x * 4 + c] * 255.0).round());
         // The picture is from 15 to 25.
         assert_eq!(red(5), [128.0, 0.0, 0.0]);

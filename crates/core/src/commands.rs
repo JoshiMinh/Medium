@@ -37,6 +37,16 @@ pub enum Command {
     SizeSubtitles(f64),
     /// Adds to their size.
     GrowSubtitles(f64),
+    /// Enlarges a picture by a factor, or reduces it if that is below 1.
+    ZoomBy(f64),
+    /// Shows a picture at a scale. At 1, each of its pixels is one of the display.
+    ZoomTo(f64),
+    /// Shows all of a picture.
+    Fit,
+    /// Turns a picture by quarters clockwise.
+    Rotate(u8),
+    /// Looks further right and down in an enlarged picture, by parts of the window.
+    Look(f64, f64),
     /// Fills the screen, or returns to the window.
     FullScreen,
     LeaveFullScreen,
@@ -54,6 +64,8 @@ impl Command {
                 | Self::Next
                 | Self::ShiftSubtitles(_)
                 | Self::GrowSubtitles(_)
+                | Self::ZoomBy(_)
+                | Self::Look(..)
         )
     }
 }
@@ -89,6 +101,9 @@ pub enum Key {
 pub struct Shortcut {
     /// Ctrl on Windows and Linux, Command on macOS.
     pub primary: bool,
+    /// Counts only while a picture is larger than the window. Then it goes before the same key
+    /// without this.
+    pub zoomed: bool,
     pub key: Key,
 }
 
@@ -112,13 +127,30 @@ impl Shortcut {
 const fn plain(key: Key) -> Shortcut {
     Shortcut {
         primary: false,
+        zoomed: false,
         key,
     }
 }
 
 const fn primary(key: Key) -> Shortcut {
-    Shortcut { primary: true, key }
+    Shortcut {
+        primary: true,
+        ..plain(key)
+    }
 }
+
+const fn zoomed(key: Key) -> Shortcut {
+    Shortcut {
+        zoomed: true,
+        ..plain(key)
+    }
+}
+
+/// How much one step enlarges.
+pub const ZOOM_STEP: f64 = 1.25;
+
+/// How far one step looks, as a part of the window.
+const LOOK_STEP: f64 = 0.1;
 
 pub struct Entry {
     pub name: &'static str,
@@ -229,6 +261,66 @@ pub const COMMANDS: &[Entry] = &[
         make: Make::Plain(|| Command::GrowSubtitles(-0.1)),
     },
     Entry {
+        name: "Zoom in",
+        shortcuts: &[
+            plain(Key::Letter('+')),
+            plain(Key::Letter('=')),
+            primary(Key::Letter('+')),
+            primary(Key::Letter('=')),
+        ],
+        make: Make::Plain(|| Command::ZoomBy(ZOOM_STEP)),
+    },
+    Entry {
+        name: "Zoom out",
+        shortcuts: &[plain(Key::Letter('-')), primary(Key::Letter('-'))],
+        make: Make::Plain(|| Command::ZoomBy(1.0 / ZOOM_STEP)),
+    },
+    Entry {
+        name: "Zoom",
+        shortcuts: &[],
+        make: Make::WithNumber(Command::ZoomTo),
+    },
+    Entry {
+        name: "Full size",
+        shortcuts: &[plain(Key::Letter('1')), primary(Key::Letter('1'))],
+        make: Make::Plain(|| Command::ZoomTo(1.0)),
+    },
+    Entry {
+        name: "Fit to window",
+        shortcuts: &[plain(Key::Letter('0')), primary(Key::Letter('0'))],
+        make: Make::Plain(|| Command::Fit),
+    },
+    Entry {
+        name: "Rotate",
+        shortcuts: &[plain(Key::Letter('r')), primary(Key::Letter('r'))],
+        make: Make::Plain(|| Command::Rotate(1)),
+    },
+    Entry {
+        name: "Rotate left",
+        shortcuts: &[plain(Key::Letter('l'))],
+        make: Make::Plain(|| Command::Rotate(3)),
+    },
+    Entry {
+        name: "Look left",
+        shortcuts: &[zoomed(Key::Left)],
+        make: Make::Plain(|| Command::Look(-LOOK_STEP, 0.0)),
+    },
+    Entry {
+        name: "Look right",
+        shortcuts: &[zoomed(Key::Right)],
+        make: Make::Plain(|| Command::Look(LOOK_STEP, 0.0)),
+    },
+    Entry {
+        name: "Look up",
+        shortcuts: &[zoomed(Key::Up)],
+        make: Make::Plain(|| Command::Look(0.0, -LOOK_STEP)),
+    },
+    Entry {
+        name: "Look down",
+        shortcuts: &[zoomed(Key::Down)],
+        make: Make::Plain(|| Command::Look(0.0, LOOK_STEP)),
+    },
+    Entry {
         name: "Full screen",
         shortcuts: &[plain(Key::Letter('f')), plain(Key::Function(11))],
         make: Make::Plain(|| Command::FullScreen),
@@ -246,10 +338,17 @@ pub const COMMANDS: &[Entry] = &[
 ];
 
 pub fn from_shortcut(pressed: Shortcut) -> Option<Command> {
-    COMMANDS.iter().find_map(|entry| match &entry.make {
-        Make::Plain(make) if entry.shortcuts.contains(&pressed) => Some(make()),
-        _ => None,
-    })
+    let find = |pressed| {
+        COMMANDS.iter().find_map(|entry| match &entry.make {
+            Make::Plain(make) if entry.shortcuts.contains(&pressed) => Some(make()),
+            _ => None,
+        })
+    };
+    let always = Shortcut {
+        zoomed: false,
+        ..pressed
+    };
+    find(pressed).or_else(|| find(always))
 }
 
 /// An argument that is not an option is a file for the command that takes one.
@@ -317,11 +416,16 @@ mod tests {
             };
             assert_eq!(from_shortcut(shortcut), Some(make()));
         }
-        let unused = Shortcut {
-            primary: false,
-            key: Key::Letter('q'),
-        };
-        assert_eq!(from_shortcut(unused), None);
+        assert_eq!(from_shortcut(plain(Key::Letter('q'))), None);
+    }
+
+    #[test]
+    fn arrow_keys_look_around_in_an_enlarged_picture() {
+        assert_eq!(from_shortcut(plain(Key::Left)), Some(Command::Skip(-5.0)));
+        let look = Some(Command::Look(-LOOK_STEP, 0.0));
+        assert_eq!(from_shortcut(zoomed(Key::Left)), look);
+        // Every other key does what it always does.
+        assert_eq!(from_shortcut(zoomed(Key::PageDown)), Some(Command::Next));
     }
 
     #[test]

@@ -98,6 +98,6 @@ JPEG, PNG, WebP and GIF, still and moving, through the `image` crate. Photos are
 
 ## Not done yet
 
-- Rotated videos play unrotated. HDR video is shown without tone mapping (Phase 4).
+- Rotated videos play unrotated (solved in Phase 2). HDR video is shown without tone mapping (Phase 4).
 - FFmpeg 9.1: winget had no shared LGPL build on 2026-12-23.
 - macOS and Linux: `core`, `images` and `platform` pass a type check for both, and `audio` for macOS. The other crates were not built there, because the FFmpeg and ALSA files for those systems are missing here. Nothing was run on them.

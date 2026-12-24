@@ -9,6 +9,7 @@ use wgpu::{TextureAspect, TextureFormat};
 use crate::Layer;
 use crate::color;
 use crate::gpu::{Gpu, import};
+use crate::lens::{Cut, Lens, Orientation, Room, Shape};
 
 /// What can be shown.
 pub enum Content {
@@ -33,8 +34,8 @@ pub struct Compositor {
     uploads: Vec<wgpu::Texture>,
     /// The same for images.
     uploaded_image: Option<wgpu::Texture>,
-    /// Images need no parameters.
-    no_params: wgpu::Buffer,
+    /// The parameters of an image that fills the target.
+    whole: wgpu::Buffer,
 }
 
 /// A picture ready to draw.
@@ -42,17 +43,12 @@ pub struct Picture {
     bind: wgpu::BindGroup,
     pipeline: wgpu::RenderPipeline,
     shape: Shape,
+    orientation: Orientation,
+    params: Params,
+    buffer: wgpu::Buffer,
     /// Kept while the GPU may still read it.
     frame: Option<Frame>,
     queue: wgpu::Queue,
-}
-
-/// The size of a picture, and how it may be shown.
-struct Shape {
-    width: f64,
-    height: f64,
-    /// Small images are not enlarged, because that only makes them blurry.
-    can_grow: bool,
 }
 
 impl Drop for Picture {
@@ -72,7 +68,24 @@ struct Params {
     used: [f32; 2],
     pixel: [f32; 2],
     together: f32,
-    unused: [f32; 3],
+    unused: f32,
+    start: [f32; 2],
+    across: [f32; 2],
+    down: [f32; 2],
+}
+
+impl Params {
+    /// Everything of an image.
+    const WHOLE: Self = Self {
+        rows: [[0.0; 4]; 3],
+        used: [1.0; 2],
+        pixel: [0.0; 2],
+        together: 0.0,
+        unused: 0.0,
+        start: [0.0; 2],
+        across: [1.0, 0.0],
+        down: [0.0, 1.0],
+    };
 }
 
 impl Compositor {
@@ -80,7 +93,7 @@ impl Compositor {
         let device = gpu.device.clone();
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty,
             count: None,
         };
@@ -149,9 +162,12 @@ impl Compositor {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
+        let whole = params_buffer(&device);
+        gpu.queue
+            .write_buffer(&whole, 0, bytemuck::bytes_of(&Params::WHOLE));
         Self {
             queue: gpu.queue.clone(),
-            no_params: params_buffer(&device),
+            whole,
             device,
             video,
             image,
@@ -218,19 +234,29 @@ impl Compositor {
             ],
             pixel: [1.0 / size[0], 1.0 / size[1]],
             together: (layout.chroma == Chroma::Together) as u32 as f32,
-            unused: [0.0; 3],
+            ..Params::WHOLE
         };
         let buffer = params_buffer(&self.device);
-        self.queue
-            .write_buffer(&buffer, 0, bytemuck::bytes_of(&params));
+        let orientation = Orientation::from_exif(layout.orientation);
+        let (width, height) = (
+            layout.width as f64 * layout.pixel_shape,
+            layout.height as f64,
+        );
+        let (width, height) = match orientation.swaps_sides() {
+            true => (height, width),
+            false => (width, height),
+        };
         Ok(Picture {
             bind: self.bind(&buffer, &views),
             pipeline: self.video.clone(),
             shape: Shape {
-                width: layout.width as f64 * layout.pixel_shape,
-                height: layout.height as f64,
+                width,
+                height,
                 can_grow: true,
             },
+            orientation,
+            params,
+            buffer,
             frame: is_shared.then_some(frame),
             queue: self.queue.clone(),
         })
@@ -277,20 +303,20 @@ impl Compositor {
         for smaller in 1..texture.mip_level_count() {
             let mut pass = begin(&mut encoder, &level(smaller));
             pass.set_pipeline(&self.reduce);
-            pass.set_bind_group(0, &self.bind(&self.no_params, &[level(smaller - 1)]), &[]);
+            pass.set_bind_group(0, &self.bind(&self.whole, &[level(smaller - 1)]), &[]);
             pass.draw(0..3, 0..1);
         }
         self.queue.submit([encoder.finish()]);
         let view = texture.create_view(&Default::default());
         self.uploaded_image = Some(texture);
+        let buffer = params_buffer(&self.device);
         Picture {
-            bind: self.bind(&self.no_params, &[view]),
+            bind: self.bind(&buffer, &[view]),
             pipeline: self.image.clone(),
-            shape: Shape {
-                width: image.width as f64,
-                height: image.height as f64,
-                can_grow: false,
-            },
+            shape: Shape::image(image.width, image.height),
+            orientation: Orientation::NONE,
+            params: Params::WHOLE,
+            buffer,
             frame: None,
             queue: self.queue.clone(),
         }
@@ -299,7 +325,7 @@ impl Compositor {
     /// Makes a layer drawable.
     pub fn prepare_layer(&self, layer: &Layer) -> wgpu::BindGroup {
         let view = layer.create_view(&Default::default());
-        self.bind(&self.no_params, &[view])
+        self.bind(&self.whole, &[view])
     }
 
     /// Missing textures repeat the last one, and the shader ignores them.
@@ -381,18 +407,37 @@ impl Compositor {
         Ok(())
     }
 
-    /// Fills the target: the picture as large as fits, black around it, and the layer over both.
+    /// Fills the target: the picture as the lens shows it, black around it, and the layer over both.
+    /// The queue must get the encoder before the next call.
     pub fn draw(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         size: (u32, u32),
-        picture: Option<&Picture>,
+        picture: Option<(&Picture, &Lens)>,
         layer: Option<&wgpu::BindGroup>,
     ) {
         let mut pass = begin(encoder, target);
-        if let Some(picture) = picture {
-            let [x, y, width, height] = fit(&picture.shape, size);
+        if let Some((picture, lens)) = picture {
+            let room = Room {
+                shape: picture.shape,
+                window: size,
+            };
+            let Cut {
+                target,
+                start,
+                across,
+                down,
+            } = lens.cut(&room, picture.orientation);
+            let params = Params {
+                start,
+                across,
+                down,
+                ..picture.params
+            };
+            self.queue
+                .write_buffer(&picture.buffer, 0, bytemuck::bytes_of(&params));
+            let [x, y, width, height] = target;
             pass.set_viewport(x, y, width, height, 0.0, 1.0);
             pass.set_pipeline(&picture.pipeline);
             pass.set_bind_group(0, &picture.bind, &[]);
@@ -445,46 +490,5 @@ fn plane_formats(layout: &Layout) -> [TextureFormat; 3] {
     match layout.chroma {
         Chroma::Together => [one, two, two],
         _ => [one; 3],
-    }
-}
-
-/// The largest area with the picture's proportions, centred: left, top, width and height.
-fn fit(shape: &Shape, (width, height): (u32, u32)) -> [f32; 4] {
-    let (width, height) = (width as f64, height as f64);
-    let scale = (width / shape.width).min(height / shape.height);
-    let scale = if shape.can_grow {
-        scale
-    } else {
-        scale.min(1.0)
-    };
-    let side = |length: f64, most: f64| (length * scale).round().clamp(1.0, most);
-    let (w, h) = (side(shape.width, width), side(shape.height, height));
-    [(width - w) / 2.0, (height - h) / 2.0, w, h].map(|v| v.floor() as f32)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pictures_keep_their_shape() {
-        let shape = |width, height, can_grow| Shape {
-            width,
-            height,
-            can_grow,
-        };
-        let video = shape(1920.0, 1080.0, true);
-        assert_eq!(fit(&video, (1280, 720)), [0.0, 0.0, 1280.0, 720.0]);
-        assert_eq!(fit(&video, (1000, 720)), [0.0, 78.0, 1000.0, 563.0]);
-        assert_eq!(fit(&video, (1920, 600)), [426.0, 0.0, 1067.0, 600.0]);
-        assert_eq!(fit(&video, (3840, 2160)), [0.0, 0.0, 3840.0, 2160.0]);
-        // DVD video stores wide pictures in narrow pixels.
-        let dvd = shape(720.0 * 64.0 / 45.0, 576.0, true);
-        assert_eq!(fit(&dvd, (1024, 576)), [0.0, 0.0, 1024.0, 576.0]);
-        // A one pixel window must not panic.
-        assert_eq!(fit(&video, (1, 1)), [0.0, 0.0, 1.0, 1.0]);
-        let icon = shape(100.0, 50.0, false);
-        assert_eq!(fit(&icon, (200, 200)), [50.0, 75.0, 100.0, 50.0]);
-        assert_eq!(fit(&icon, (50, 200)), [0.0, 87.0, 50.0, 25.0]);
     }
 }

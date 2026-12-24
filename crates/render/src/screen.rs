@@ -10,6 +10,7 @@ use wgpu::CurrentSurfaceTexture;
 use crate::Layer;
 use crate::compositor::{Compositor, Content, Picture};
 use crate::gpu::Gpu;
+use crate::lens::Lens;
 
 pub struct Screen {
     gpu: Arc<Gpu>,
@@ -17,6 +18,7 @@ pub struct Screen {
     config: wgpu::SurfaceConfiguration,
     compositor: Compositor,
     picture: Option<Picture>,
+    lens: Lens,
     layer: Option<wgpu::BindGroup>,
 }
 
@@ -47,6 +49,7 @@ impl Screen {
             surface,
             config,
             picture: None,
+            lens: Lens::default(),
             layer: None,
         })
     }
@@ -66,6 +69,11 @@ impl Screen {
             None => None,
         };
         Ok(())
+    }
+
+    /// Sets how the picture is looked at.
+    pub fn look(&mut self, lens: Lens) {
+        self.lens = lens;
     }
 
     /// Sets what lies over the picture, or nothing.
@@ -92,7 +100,8 @@ impl Screen {
         let view = target.texture.create_view(&Default::default());
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let size = (self.config.width, self.config.height);
-        let (picture, layer) = (self.picture.as_ref(), self.layer.as_ref());
+        let picture = self.picture.as_ref().map(|picture| (picture, &self.lens));
+        let layer = self.layer.as_ref();
         self.compositor
             .draw(&mut encoder, &view, size, picture, layer);
         self.gpu.queue.submit([encoder.finish()]);

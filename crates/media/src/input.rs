@@ -77,7 +77,15 @@ impl Stream {
     pub fn shape(&self) -> Option<f64> {
         let parameters = unsafe { &*self.parameters };
         let (width, height) = (parameters.width, parameters.height);
-        (width > 0 && height > 0).then(|| width as f64 * self.pixel_shape / height as f64)
+        let shape = width as f64 * self.pixel_shape / height as f64;
+        // From 5 on, width and height change places.
+        let is_upright = self.orientation() < 5;
+        (width > 0 && height > 0).then(|| if is_upright { shape } else { 1.0 / shape })
+    }
+
+    /// How the camera was held, as the Exif standard numbers it.
+    pub(crate) fn orientation(&self) -> u8 {
+        orientation(unsafe { &*self.parameters })
     }
 }
 

@@ -76,8 +76,23 @@ pub struct View<'a> {
     pub subtitle_size: f64,
     /// The width of the video divided by its height.
     pub shape: f64,
+    /// How a picture is looked at.
+    pub zoom: Option<Zoom>,
     /// What a command just did. Empty if there is nothing to say.
     pub note: &'a str,
+}
+
+/// How a picture is looked at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zoom {
+    /// Width and height of the picture as it is turned, in its own pixels.
+    pub size: (u32, u32),
+    /// Window pixels for each pixel of the picture.
+    pub scale: f64,
+    /// All of it is visible.
+    pub fits: bool,
+    /// The place of the scale on the slider, from 0 to 1.
+    pub part: f64,
 }
 
 /// What the user asked for.
@@ -86,6 +101,10 @@ pub enum Action {
     Run(Command),
     /// The seek bar was taken, moved or let go, at this part of the duration.
     Seek(Step, f64),
+    /// The zoom slider was moved to this place.
+    Zoom(f64),
+    /// The picture was moved right and down, in the same units as the pointer.
+    Move(f64, f64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -160,6 +179,17 @@ impl Interface {
                 actions.borrow_mut().push(Action::Seek(step, part.into()));
             }
         });
+        main.on_zoom({
+            let actions = actions.clone();
+            move |part| actions.borrow_mut().push(Action::Zoom(part.into()))
+        });
+        main.on_move_picture({
+            let actions = actions.clone();
+            move |x, y| {
+                let action = Action::Move(x.into(), y.into());
+                actions.borrow_mut().push(action);
+            }
+        });
         let interface = Self {
             canvas,
             main,
@@ -222,6 +252,14 @@ impl Interface {
         main.set_subtitles(view.subtitles_name.into());
         main.set_subtitle_size(view.subtitle_size as f32);
         main.set_shape(view.shape as f32);
+        if let Some(zoom) = view.zoom {
+            let (width, height) = zoom.size;
+            main.set_size(format!("{width} × {height}").into());
+            let percent = format!("{:.0}%", zoom.scale * 100.0);
+            main.set_scale(percent.into());
+            main.set_fits(zoom.fits);
+            main.set_zoom_part(zoom.part as f32);
+        }
         main.set_note(view.note.into());
         self.show_subtitles(view.subtitles);
         let duration = view.duration.filter(|duration| *duration > 0.0);

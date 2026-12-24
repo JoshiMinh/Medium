@@ -138,6 +138,14 @@ pub const TRACKS: [Recipe; 2] = [
          -metadata:s:a:0 language=eng -metadata:s:a:1 language=ger",
     ),
 ];
+/// As phones store a video that was filmed upright: wide pictures, and a note to turn them. The
+/// left half is red and the right half blue.
+pub const UPRIGHT: Recipe = recipe(
+    "upright.mp4",
+    "-noautorotate -display_rotation:v:0 -90 -f lavfi \
+     -i color=red:s=640x360:r=25:d=2,drawbox=x=320:w=320:h=360:t=fill:color=blue \
+     -c:v libx264 -pix_fmt yuv420p",
+);
 /// Sound without video.
 pub const FLAC: Recipe = recipe(
     "tone-44khz-3s.flac",
@@ -181,6 +189,11 @@ pub const STILLS: [Recipe; 7] = [
 pub const ICON: Recipe = recipe(
     "icon.ico",
     "-f lavfi -i color=red:s=48x48:r=1:d=1 -frames:v 1 -c:v png -pix_fmt rgba",
+);
+/// Larger than the window of a test.
+pub const WIDE_PICTURE: Recipe = recipe(
+    "wide.png",
+    "-f lavfi -i testsrc2=s=3840x2160:r=1:d=1 -frames:v 1",
 );
 /// The picture of `STILLS` again.
 pub const AVIF: Recipe = recipe(

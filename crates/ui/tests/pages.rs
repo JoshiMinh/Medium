@@ -6,11 +6,11 @@ mod common;
 
 use std::time::Duration;
 
-use common::{BOX, Drawing, SIZE, VIDEO, WORDS, views};
+use common::{BOX, Drawing, PICTURE, SIZE, VIDEO, WORDS, views};
 use medium_core::Look;
-use medium_core::commands::{self, Command};
+use medium_core::commands::{self, Command, ZOOM_STEP};
 use medium_render::compiled_shaders;
-use medium_ui::{Action, Page, Pointer, Step, View};
+use medium_ui::{Action, Page, Pointer, Step, View, Zoom};
 
 const LOOK: Look = Look {
     dark: true,
@@ -206,6 +206,66 @@ fn sound_tracks_and_subtitles_have_buttons() {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
     }
+}
+
+#[test]
+fn a_picture_can_be_zoomed_moved_and_turned() {
+    let enlarged = View {
+        zoom: Some(Zoom {
+            scale: 1.25,
+            fits: false,
+            part: 0.5,
+            ..PICTURE.zoom.unwrap()
+        }),
+        ..PICTURE
+    };
+    let drawing = open(&enlarged);
+    let mut found = Vec::new();
+    // Past the buttons of the folder.
+    for _ in 0..8 {
+        drawing.interface.move_focus(false);
+        drawing.interface.press_focused();
+        found.extend(drawing.interface.take_actions());
+    }
+    let expected = [
+        Command::Previous,
+        Command::Next,
+        Command::ZoomBy(1.0 / ZOOM_STEP),
+        Command::ZoomBy(ZOOM_STEP),
+        Command::Fit,
+        Command::Rotate(1),
+        Command::ChooseFile,
+        Command::FullScreen,
+    ];
+    assert_eq!(found, expected.map(Action::Run));
+
+    // Pulled in two steps. The pointer alone does nothing.
+    let point = |pointer| drawing.interface.point(pointer);
+    point(Pointer::Moved(600.0, 300.0));
+    point(Pointer::Moved(640.0, 300.0));
+    assert_eq!(drawing.interface.take_actions(), []);
+    point(Pointer::Pressed(640.0, 300.0));
+    point(Pointer::Moved(650.0, 295.0));
+    point(Pointer::Moved(700.0, 295.0));
+    point(Pointer::Released(700.0, 295.0));
+    let found = drawing.interface.take_actions();
+    assert_eq!(found, [Action::Move(10.0, -5.0), Action::Move(50.0, 0.0)]);
+
+    // The whole picture is visible, so it can't get smaller.
+    drawing.interface.show(&PICTURE, &LOOK);
+    let mut found = Vec::new();
+    for x in (SIZE.0 / 2..SIZE.0).step_by(20) {
+        found.extend(click(&drawing, x.into(), ROW));
+    }
+    let has = |action: &Action| found.contains(action);
+    assert!(has(&Action::Run(Command::ZoomTo(1.0))));
+    assert!(!has(&Action::Run(Command::ZoomBy(1.0 / ZOOM_STEP))));
+    let places = found.iter().filter_map(|action| match action {
+        Action::Zoom(part) => Some(*part),
+        _ => None,
+    });
+    let places: Vec<f64> = places.collect();
+    assert!(places.len() > 6 && places.is_sorted(), "{places:?}");
 }
 
 /// The first and last row where the picture is at least this red, green and blue.

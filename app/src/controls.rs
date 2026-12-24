@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use medium_core::{Look, PRODUCT_NAME};
 use medium_platform::{Os, Platform};
 use medium_render::Gpu;
-use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, View};
+use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, View, Zoom};
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
@@ -66,6 +66,8 @@ pub struct State {
     pub subtitle_size: f64,
     /// The width of the video divided by its height.
     pub shape: Option<f64>,
+    /// How a picture is looked at.
+    pub zoom: Option<Zoom>,
     /// What a command just did, and until when to show it.
     pub note: Option<(String, Instant)>,
 }
@@ -412,6 +414,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             subtitles: &subtitles,
             subtitle_size: state.subtitle_size,
             shape: state.shape.unwrap_or(16.0 / 9.0),
+            zoom: state.zoom,
             note: note.map_or("", |(text, _)| text),
         };
         self.interface.show(&view, &self.look);

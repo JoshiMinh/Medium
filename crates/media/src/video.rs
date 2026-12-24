@@ -106,8 +106,8 @@ impl VideoDecoder {
                         continue;
                     }
                     let seconds = time.unwrap_or(0) as f64 * self.stream.time_unit;
-                    let shape = self.stream.pixel_shape;
-                    match Frame::new(raw, seconds - self.stream.start, shape) {
+                    let (shape, orientation) = (self.stream.pixel_shape, self.stream.orientation());
+                    match Frame::new(raw, seconds - self.stream.start, shape, orientation) {
                         Ok(frame) => {
                             self.repeating = false;
                             self.errors = 0;

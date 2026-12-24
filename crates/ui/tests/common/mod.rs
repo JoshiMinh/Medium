@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock};
 
 use medium_render::{Gpu, GpuChoice, Layer};
 use medium_subtitles::{Content, Image, Place, Side, Span, Style, Text};
-use medium_ui::{Interface, Page, View};
+use medium_ui::{Interface, Page, View, Zoom};
 
 pub const SIZE: (u32, u32) = (1280, 720);
 
@@ -34,7 +34,23 @@ pub const VIDEO: View = View {
     subtitles: &[],
     subtitle_size: 1.0,
     shape: 16.0 / 9.0,
+    zoom: None,
     note: "",
+};
+
+pub const PICTURE: View = View {
+    page: Page::Picture,
+    can_play: false,
+    has_sound: false,
+    duration: None,
+    place: Some((7, 48)),
+    zoom: Some(Zoom {
+        size: (6000, 4000),
+        scale: 0.2,
+        fits: true,
+        part: 0.0,
+    }),
+    ..VIDEO
 };
 
 fn words(parts: &[(&str, Style)], down: Side) -> Arc<Content> {
@@ -116,13 +132,15 @@ pub fn views() -> Vec<View<'static>> {
             place: Some((1, 7)),
             ..VIDEO
         },
+        PICTURE,
         View {
-            page: Page::Picture,
-            can_play: false,
-            has_sound: false,
-            duration: None,
-            place: Some((7, 48)),
-            ..VIDEO
+            zoom: Some(Zoom {
+                size: (6000, 4000),
+                scale: 1.25,
+                fits: false,
+                part: 0.4,
+            }),
+            ..PICTURE
         },
         View {
             place: Some((2, 3)),

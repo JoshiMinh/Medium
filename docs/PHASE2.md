@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls, folder browsing, all core picture formats, subtitles and sound tracks work, but styled ASS subtitles only in part. Zoom and filmstrip for pictures, playlists and settings have not been started.
+Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks and zoom for pictures work, but styled ASS subtitles only in part. The filmstrip for pictures, playlists and settings have not been started.
 
 ## Basic controls
 
@@ -8,7 +8,7 @@ The design follows the approved mock-ups. Four things differ for now:
 
 - **The title bar is the one of the system.** The mock-ups draw our own. In full screen the file name appears at the top.
 - **An "Open file" button is among the controls,** because the command palette does not exist yet.
-- **Buttons for missing functions are left out:** speed, shuffle, repeat, zoom and more.
+- **Buttons for missing functions are left out:** speed, shuffle, repeat, picture details and more.
 - **Dragging the seek bar shows exact pictures,** one after the other as fast as they can be decoded. In long 4K videos that is slow; keyframes first would be faster.
 
 ### How it works
@@ -116,6 +116,22 @@ Limits:
 - **There is a short silence at each change,** while the new track is prepared and the device takes its first samples.
 - **In a file without video, a change to a track that is already over ends playback.**
 
+## Zoom, moving and turning
+
+Pictures can be enlarged up to 32 times, moved and turned by quarters.
+
+- **Ways to do it:** buttons, a slider, keys, dragging, and the mouse wheel, which keeps the point under the pointer in place. The arrow keys look around while a part of the picture is outside the window, and go through the folder otherwise.
+- **100% is exact:** each pixel of the picture is one of the display, whatever the scale of Windows. Steps stop at 100% on the way.
+- **Every file starts whole and unturned.** A picture can't be made smaller than that.
+- **All geometry is in one place,** `crates/render/src/lens.rs`. The renderer and the interface both ask it. Zooming only changes which part of the texture is drawn, so nothing is decoded or copied again.
+- **Videos that phones filmed upright now play upright.** The same code turns them while drawing.
+
+Limits:
+
+- **Turning is only a view.** It is not saved to the file.
+- **Videos can't be zoomed or turned by hand.** The renderer could do it, but there are no commands for it.
+- **There are no touch gestures.**
+
 ## Measurements
 
 From `tools/bench` with `--minutes 1` on 2026-12-23, on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti). The window was 1280x720 and off-screen. The computer was 29% busy on average, with moments at 100%. Times are the fastest and slowest of 5 warm starts, and the slowest counts. "Before" is Phase 1, without an interface and under a similar load.
@@ -180,6 +196,20 @@ Measured later the same day with three photos of 24 megapixels. Times run from t
 - **On a busy computer it is slower.** While a release build ran, one change took 183 ms, with 208 ms between two pictures.
 - **Not measured:** many tracks with high data rates, such as TrueHD, and when the sound really leaves the loudspeaker.
 
+### Zoom
+
+A photo of 24 megapixels, with mouse messages to a hidden window. Release build on 2026-12-24.
+
+| | NVIDIA | Intel |
+|---|---|---|
+| Slowest step of zooming or dragging, until it is drawn | 8.0 ms | 6.0 ms |
+| Dropped, 9 s of 4K60 10-bit HEVC | 0 of 537 | 0 of 536 |
+
+- **Starting and memory did not change.** This version and the one before, in turns, middle of 6 runs on NVIDIA and Intel: start screen 616 and 584 ms against 639 and 634 ms, photo 620 and 894 ms against 661 and 1,204 ms, video 648 and 703 ms against 675 and 658 ms. Private memory differs by at most 7 MB. The ranges overlap widely.
+- **All these starts are over target, in both versions.** The computer was slower than on the day of the benchmark. The benchmark was not repeated.
+- **The program grew by 0.26 MB,** from 25.98 to 26.24 MB.
+- **Not measured:** how smooth zooming looks on a real display.
+
 ### Controls and Intel
 
 With the controls visible for 40 s of 4K60 with sound, nothing was dropped either (0 of 2,398 on each GPU), and no picture came more than 4.1 ms late.
@@ -199,6 +229,8 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - `crates/subtitles` reads 36,000 randomly damaged files in its tests without a crash. `crates/media/tests/subtitles.rs` reads text and drawings from MKV, MP4 and TS files, `sup` and `idx`.
 - Mouse messages sent to the hidden window on 2026-12-23 worked for mute, volume, pause, a double click, the wheel and dragging the seek bar. That was a trial by hand, not an automatic test.
 - **Not tested:** the real full screen, the file dialog, dropping a file, and how the volume sounds. They need a visible window or sound. On macOS and Linux nothing was run.
+- `crates/render/src/lens.rs` tests the geometry alone, and all 8 orientations of the Exif standard against the image library. `crates/render/tests/decoding.rs` compares enlarged and turned pictures pixel by pixel on both GPUs, and plays a video that was filmed upright.
+- The wheel and dragging were tried on 2026-12-24 with mouse messages to the hidden window, on both GPUs. The picture ended where the calculation puts it, within 0.001 of its size. That was a trial by hand too.
 - `crates/media/tests/tracks.rs` tells sound tracks apart by their tones, also when changes and jumps come at the same moment.
 
 ## Lessons

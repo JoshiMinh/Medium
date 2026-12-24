@@ -25,14 +25,14 @@ use std::time::{Duration, Instant};
 
 use medium_audio::Volume;
 use medium_core::PRODUCT_NAME;
-use medium_core::commands::{self, Command, Shortcut};
+use medium_core::commands::{self, Command, Shortcut, ZOOM_STEP};
 use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
 use medium_platform::{Os, Place, Platform, choose_file};
-use medium_render::{Gpu, compiled_shaders};
-use medium_ui::{Action, Page, Step};
+use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
+use medium_ui::{Action, Page, Step, Zoom};
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -96,6 +96,8 @@ struct Current {
     time: f64,
     /// Files with subtitles that the user opened for it.
     subtitles: Vec<PathBuf>,
+    /// How the user looks at it, if it is a picture.
+    lens: Lens,
 }
 
 /// What the window shows. Stays while the next file opens.
@@ -130,6 +132,7 @@ impl Current {
             asked: Instant::now(),
             time: 0.0,
             subtitles: Vec::new(),
+            lens: Lens::default(),
         }
     }
 }
@@ -158,6 +161,8 @@ struct App {
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
     dragging: Option<Dragging>,
+    /// Where the pointer is in the window.
+    pointer: Option<PhysicalPosition<f64>>,
     /// Someone holds a file over the window.
     dropping: bool,
     /// The file dialog is open.
@@ -214,10 +219,59 @@ impl App {
             Command::ShiftSubtitles(seconds) => self.shift_subtitles(seconds),
             Command::SizeSubtitles(size) => self.size_subtitles(size),
             Command::GrowSubtitles(change) => self.size_subtitles(self.subtitles.size + change),
+            Command::ZoomBy(factor) => self.look(|lens, room| lens.zoom_by(room, factor, None)),
+            Command::ZoomTo(scale) => self.look(|lens, room| lens.zoom_to(room, scale, None)),
+            Command::Fit => self.look(|lens, room| lens.zoom_to(room, 0.0, None)),
+            Command::Rotate(quarters) => self.look(|lens, _| lens.turn(quarters)),
+            Command::Look(x, y) => self.look(|lens, room| {
+                let (width, height) = room.window;
+                lens.move_by(room, [-x * width as f64, -y * height as f64]);
+            }),
             Command::FullScreen => self.fill_screen(!self.full_screen),
             Command::LeaveFullScreen => self.fill_screen(false),
             Command::Quit => events.exit(),
         }
+    }
+
+    /// The open picture and the window, if there are both.
+    fn room(&self) -> Option<Room> {
+        let (width, height) = self.file.as_ref()?.size()?;
+        let window = self.window.as_ref()?.inner_size();
+        // A minimised window has no size.
+        (window.width > 0 && window.height > 0).then(|| Room {
+            shape: Shape::image(width, height),
+            window: window.into(),
+        })
+    }
+
+    /// Changes how the user looks at the open picture.
+    fn look(&mut self, change: impl FnOnce(&mut Lens, &Room)) {
+        let (Some(room), Some(current)) = (self.room(), &mut self.current) else {
+            return;
+        };
+        let before = current.lens;
+        change(&mut current.lens, &room);
+        if current.lens != before {
+            self.stage.look(current.lens);
+        }
+    }
+
+    fn zoom(&self) -> Option<Zoom> {
+        let (room, lens) = (self.room()?, self.current.as_ref()?.lens);
+        let [width, height] = lens.size(&room);
+        Some(Zoom {
+            size: (width as u32, height as u32),
+            scale: lens.scale(&room),
+            fits: lens.fits(&room),
+            part: lens.part(&room),
+        })
+    }
+
+    /// Whether a part of the open picture is outside the window.
+    fn is_zoomed(&self) -> bool {
+        let lens = self.current.as_ref().map(|current| current.lens);
+        let both = lens.zip(self.room());
+        both.is_some_and(|(lens, room)| lens.can_move(&room))
     }
 
     fn open_new(&mut self, path: PathBuf) {
@@ -543,6 +597,7 @@ impl App {
             subtitles: self.subtitles.track(),
             subtitle_size: self.subtitles.size,
             shape: shown.shape,
+            zoom: self.zoom(),
             note: self.note.clone(),
         }
     }
@@ -634,6 +689,16 @@ impl App {
         let place = place.map_or("-".into(), |(number, count)| format!("{number} of {count}"));
         let track = self.subtitles.track();
         let text = track.map_or(String::new(), |track| track.describe(self.stage.position()));
+        let zoom = self.zoom().map_or("-".into(), |zoom| {
+            let (width, height) = zoom.size;
+            let fits = if zoom.fits { ", fits" } else { "" };
+            format!("{:.1} % of {width} x {height}{fits}", zoom.scale * 100.0)
+        });
+        let lens = self.current.as_ref().map(|current| current.lens);
+        let middle = lens.zip(self.room()).map_or("-".into(), |(lens, room)| {
+            let [x, y] = lens.middle(&room);
+            format!("{x:.3}, {y:.3}")
+        });
         for (name, value) in [
             ("gpu", gpu),
             ("decoder", decoder),
@@ -648,6 +713,9 @@ impl App {
             ("without sound", ms(stats.without_sound)),
             ("slowest sound change", ms(stats.slowest_sound_change)),
             ("slowest seek", ms(stats.slowest_seek)),
+            ("slowest look", ms(stats.slowest_look)),
+            ("zoom", zoom),
+            ("middle", middle),
             ("picture", format!("{:.3} s", stats.picture.unwrap_or(-1.0))),
             ("position", format!("{:.3} s", self.stage.position())),
             ("interface", between(start, self.interface_drawn)),
@@ -685,7 +753,13 @@ impl App {
     fn press_key(&mut self, events: &ActiveEventLoop, event: &KeyEvent) {
         let primary = Os::primary_key(self.keys);
         let key = keys::translate(&event.logical_key);
-        let command = key.and_then(|key| commands::from_shortcut(Shortcut { primary, key }));
+        let zoomed = self.is_zoomed();
+        let shortcut = key.map(|key| Shortcut {
+            primary,
+            zoomed,
+            key,
+        });
+        let command = shortcut.and_then(commands::from_shortcut);
         match (command, &event.logical_key) {
             (Some(command), _) if command.repeats() || !event.repeat => self.run(events, command),
             (None, Key::Named(NamedKey::Tab)) => self.controls.move_focus(self.keys.shift_key()),
@@ -741,6 +815,11 @@ impl ApplicationHandler<Event> for App {
                 };
                 self.file = Some(file);
                 self.set_title(None);
+                // After a lost GPU, the picture looks as before.
+                let lens = current.map(|current| current.lens);
+                if let Some(lens) = lens.filter(|lens| *lens != Lens::default()) {
+                    self.stage.look(lens);
+                }
             }
             Event::Opened(_, Err(problem)) => {
                 self.stage.clear();
@@ -804,6 +883,11 @@ impl ApplicationHandler<Event> for App {
             Event::Interface(controls::Report::Act(action)) => match action {
                 Action::Run(command) => self.run(events, command),
                 Action::Seek(step, part) => self.drag(step, part),
+                Action::Zoom(part) => self.look(|lens, room| lens.zoom_to_part(room, part)),
+                Action::Move(x, y) => {
+                    let scale = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
+                    self.look(|lens, room| lens.move_by(room, [x * scale, y * scale]));
+                }
             },
             Event::Chosen(path) => {
                 self.choosing = false;
@@ -851,9 +935,13 @@ impl ApplicationHandler<Event> for App {
                 self.press_key(events, &event);
             }
             WindowEvent::CursorMoved { position, .. } => {
+                self.pointer = Some(position);
                 self.controls.move_pointer(position);
             }
-            WindowEvent::CursorLeft { .. } => self.controls.leave(),
+            WindowEvent::CursorLeft { .. } => {
+                self.pointer = None;
+                self.controls.leave();
+            }
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -861,12 +949,18 @@ impl ApplicationHandler<Event> for App {
             } => {
                 self.controls.press(state == ElementState::Pressed);
             }
-            WindowEvent::MouseWheel { delta, .. } if self.shown.has_sound => {
+            WindowEvent::MouseWheel { delta, .. } => {
                 let steps = match delta {
                     MouseScrollDelta::LineDelta(_, y) => f64::from(y),
                     MouseScrollDelta::PixelDelta(to) => to.y / WHEEL_PIXELS,
                 };
-                self.run(events, Command::ChangeVolume(steps * WHEEL_STEP));
+                if self.shown.has_sound {
+                    self.run(events, Command::ChangeVolume(steps * WHEEL_STEP));
+                } else if self.shown.page == Some(Page::Picture) {
+                    self.controls.wake();
+                    let at = self.pointer.map(|at| [at.x, at.y]);
+                    self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
+                }
             }
             WindowEvent::Focused(true) if self.options.place == Place::Background => {
                 self.problem = Some("the background window took focus".into());
@@ -936,6 +1030,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,
+        pointer: None,
         dropping: false,
         choosing: false,
         level: 1.0,

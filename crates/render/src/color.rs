@@ -62,6 +62,7 @@ mod tests {
         width: 1920,
         height: 1080,
         pixel_shape: 1.0,
+        orientation: 1,
         depth: 8,
         bytes: 1,
         shift: 0,

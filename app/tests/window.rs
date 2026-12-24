@@ -681,3 +681,75 @@ fn the_choice_of_a_sound_track_counts_for_the_next_file() {
     let text = browse(&test_media::SEEKING[0].file().unwrap(), &["Sound track"]);
     assert_eq!(value(&text, "note"), "This file has only one sound track");
 }
+
+#[test]
+fn a_picture_can_be_enlarged_and_turned() {
+    let photo = test_media::WIDE_PICTURE.file().unwrap();
+    // The size of the window depends on the scale of the display.
+    let fitted = number(&browse(&photo, &[]), "zoom");
+    let (lying, upright) = ("3840 x 2160", "2160 x 3840");
+    let cases = [
+        (&["Zoom in"][..], fitted * 1.25, lying, false),
+        (&["Zoom in", "Zoom out"], fitted, lying, true),
+        (&["Full size"], 100.0, lying, false),
+        (&["Zoom=2", "Rotate"], 200.0, upright, false),
+        (
+            &["Full size", "Look right", "Fit to window"],
+            fitted,
+            lying,
+            true,
+        ),
+        (&["Rotate", "Rotate left"], fitted, lying, true),
+        (&["Rotate left"], fitted * 9.0 / 16.0, upright, true),
+    ];
+    std::thread::scope(|threads| {
+        for (commands, percent, size, fits) in cases {
+            let photo = &photo;
+            threads.spawn(move || {
+                let text = browse(photo, commands);
+                assert!(
+                    (number(&text, "zoom") - percent).abs() < 0.15,
+                    "{commands:?}"
+                );
+                let zoom = value(&text, "zoom");
+                assert!(zoom.contains(size) && zoom.ends_with("fits") == fits);
+                // The picture itself is not opened or decoded again.
+                assert_eq!(number(&text, "shown"), 1.0);
+                assert!(number(&text, "slowest look") > 0.0);
+            });
+        }
+    });
+}
+
+#[test]
+fn the_keys_look_around_in_an_enlarged_picture() {
+    let photo = test_media::WIDE_PICTURE.file().unwrap();
+    let text = browse(
+        &photo,
+        &["Full size", "Look right", "Look down", "Look down"],
+    );
+    let middle = value(&text, "middle")
+        .split(", ")
+        .map(|v| v.parse::<f64>().unwrap());
+    let middle: Vec<f64> = middle.collect();
+    // The window has the shape of the picture, so its tenth is as much of it both ways.
+    let (right, down) = (middle[0] - 0.5, middle[1] - 0.5);
+    assert!(
+        right > 0.01 && (down - 2.0 * right).abs() < 0.005,
+        "{middle:?}"
+    );
+}
+
+#[test]
+fn every_picture_is_first_shown_whole() {
+    let recipes = [&test_media::WIDE_PICTURE, &test_media::STILLS[0]];
+    let folder = test_media::folder("zoom", &[("1.png", recipes[0]), ("2.png", recipes[1])]);
+    let folder = folder.unwrap();
+    let text = browse(&folder.join("1.png"), &["Zoom=3", "Next"]);
+    assert_eq!(value(&text, "zoom"), "100.0 % of 300 x 200, fits");
+    let text = browse(&folder.join("1.png"), &["Zoom=3", "Next", "Previous"]);
+    assert!(value(&text, "zoom").ends_with("3840 x 2160, fits"));
+    // A video has its own size, and these commands do nothing to it.
+    let text = browse(&test_media::UPRIGHT.file().unwrap(), &["Zoom=3", "Rotate"]);
+    assert_eq!(value(&text, "zoom"), "-");
+}

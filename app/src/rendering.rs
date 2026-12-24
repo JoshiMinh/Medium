@@ -97,6 +97,7 @@ fn run(
                 resize,
                 clear,
                 cover,
+                lens,
                 frame,
                 generation,
             } => {
@@ -106,11 +107,17 @@ fn run(
                 if let Some(cover) = cover {
                     screen.cover(cover.as_ref());
                 }
+                if let Some(lens) = lens {
+                    screen.look(lens);
+                }
                 let time = frame.as_ref().map(|f| f.time);
                 if clear || frame.is_some() {
                     screen.show(frame.map(|f| f.content))?;
                 }
                 screen.draw(|| window.pre_present_notify());
+                if lens.is_some() {
+                    stage.looked();
+                }
                 // A hidden window shows nothing, but its time goes on.
                 if let Some(time) = time {
                     stage.shown(generation, time);

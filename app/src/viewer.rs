@@ -14,8 +14,13 @@ use medium_render::Content;
 
 use crate::stage::{Frame, Stage};
 
-/// How the stage calls a file, and whether more than one image may follow.
-type Shown = (u64, bool);
+/// What is on the stage.
+struct Shown {
+    /// How the stage calls it.
+    file: u64,
+    is_moving: bool,
+    size: (u32, u32),
+}
 
 /// A picture file whose first image is decoded, or will be soon. It is not on the stage yet, and
 /// may never be.
@@ -54,11 +59,16 @@ impl Prepared {
         // If the thread has failed, the next line says so.
         let _ = self.go.send(stage.clone());
         let shown = self.shown.recv();
-        let (file, is_moving) = shown.unwrap_or(Err("the decoder failed".into()))?;
+        let Shown {
+            file,
+            is_moving,
+            size,
+        } = shown.unwrap_or(Err("the decoder failed".into()))?;
         Ok(Viewer {
             stage,
             file,
             is_moving,
+            size,
             thread: Some(self.thread),
         })
     }
@@ -68,6 +78,8 @@ pub struct Viewer {
     stage: Arc<Stage>,
     file: u64,
     pub is_moving: bool,
+    /// Width and height in pixels.
+    pub size: (u32, u32),
     thread: Option<JoinHandle<()>>,
 }
 
@@ -141,7 +153,11 @@ fn show(
         }
     };
     let file = stage.open(0.0, true, false).generation;
-    let _ = report.send(Ok((file, images.is_moving())));
+    let _ = report.send(Ok(Shown {
+        file,
+        is_moving: images.is_moving(),
+        size: (first.0.width, first.0.height),
+    }));
     let mut next = Some(first);
     let mut time = 0.0;
     while let Some((image, duration)) = next {

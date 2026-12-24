@@ -32,6 +32,8 @@ pub struct Layout {
     pub height: u32,
     /// Width of a pixel divided by its height.
     pub pixel_shape: f64,
+    /// How the camera was held, as the Exif standard numbers it. 1 needs no turning.
+    pub orientation: u8,
     /// Bits per value.
     pub depth: u32,
     /// Bytes per stored value.
@@ -186,7 +188,12 @@ fn replacement(format: &ff::AVPixFmtDescriptor) -> ff::AVPixelFormat {
 }
 
 impl Frame {
-    pub(crate) fn new(mut raw: Raw, time: f64, pixel_shape: f64) -> Result<Self, Error> {
+    pub(crate) fn new(
+        mut raw: Raw,
+        time: f64,
+        pixel_shape: f64,
+        orientation: u8,
+    ) -> Result<Self, Error> {
         let unknown = Error {
             action: "read the pixel format",
             code: ff::MEDIUM_INVALID_DATA,
@@ -230,6 +237,7 @@ impl Frame {
             width: picture.width as u32,
             height: picture.height as u32,
             pixel_shape,
+            orientation,
             depth,
             bytes,
             shift,
@@ -245,7 +253,12 @@ impl Frame {
         if GpuTexture::from_frame(self.raw.get()).is_none() {
             return Ok(self);
         }
-        Self::new(self.raw.download()?, self.time, self.layout.pixel_shape)
+        let Layout {
+            pixel_shape,
+            orientation,
+            ..
+        } = self.layout;
+        Self::new(self.raw.download()?, self.time, pixel_shape, orientation)
     }
 
     /// How long the picture stays, in the stream's units.

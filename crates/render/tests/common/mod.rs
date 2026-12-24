@@ -5,7 +5,7 @@
 use std::sync::mpsc::channel;
 
 use medium_media::{Chroma, Frame, GpuDevice, Input, Output, Pixels, Plane, VideoDecoder};
-use medium_render::{Compositor, Content, Gpu, GpuChoice, Layer};
+use medium_render::{Compositor, Content, Gpu, GpuChoice, Layer, Lens};
 use test_media::Recipe;
 
 /// Precise enough to see a tenth of a step in 10-bit video.
@@ -93,13 +93,14 @@ pub fn draw(
     content: Content,
     size: (u32, u32),
 ) -> Result<Vec<f32>, String> {
-    draw_covered(gpu, compositor, content, None, size)
+    draw_covered(gpu, compositor, content, &Lens::default(), None, size)
 }
 
 pub fn draw_covered(
     gpu: &Gpu,
     compositor: &mut Compositor,
     content: Content,
+    lens: &Lens,
     layer: Option<&Layer>,
     (width, height): (u32, u32),
 ) -> Result<Vec<f32>, String> {
@@ -138,7 +139,7 @@ pub fn draw_covered(
         &mut encoder,
         &view,
         size_drawn,
-        Some(&picture),
+        Some((&picture, lens)),
         layer.as_ref(),
     );
     encoder.copy_texture_to_buffer(

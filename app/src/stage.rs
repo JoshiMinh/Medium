@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use medium_audio::Timeline;
 use medium_core::clock::Clock;
 use medium_media::Seek;
-use medium_render::{Content, Layer};
+use medium_render::{Content, Layer, Lens};
 
 /// Decoded pictures waiting for their time. Each 4K picture is 12 to 25 MB.
 const WAITING_FRAMES: usize = 3;
@@ -59,6 +59,10 @@ pub struct Stats {
     pub picture: Option<f64>,
     /// The longest time from a seek to its picture.
     pub slowest_seek: Duration,
+    /// The longest time from a change of the lens until it was drawn.
+    pub slowest_look: Duration,
+    /// When the lens changed that was not drawn yet.
+    look_asked: Option<Instant>,
     pub first_picture: Option<Instant>,
     /// The first picture of the current file.
     pub file_picture: Option<Instant>,
@@ -109,6 +113,10 @@ struct State {
     timeline: Option<Arc<Timeline>>,
     /// What lies over the picture from now on, if that changed.
     cover: Option<Option<Layer>>,
+    /// How the user looks at the picture of the open file.
+    lens: Lens,
+    /// The render thread doesn't know the lens yet.
+    lens_changed: bool,
     resize: Option<(u32, u32)>,
     redraw: bool,
     clear: bool,
@@ -123,6 +131,8 @@ pub enum Task {
         /// Remove the picture of the last file.
         clear: bool,
         cover: Option<Option<Layer>>,
+        /// How to look at the picture from now on, if that may have changed.
+        lens: Option<Lens>,
         frame: Option<Frame>,
         /// Which seek the frame belongs to.
         generation: u64,
@@ -159,6 +169,9 @@ impl Stage {
         state.file = seek.generation;
         state.clear = !has_video;
         state.stats.file_picture = None;
+        // The picture of the last file stays as it is until the first one of this file comes.
+        (state.lens, state.lens_changed) = (Lens::default(), false);
+        state.stats.look_asked = None;
         self.task.notify_one();
         self.room.notify_all();
         seek
@@ -210,6 +223,22 @@ impl Stage {
     pub fn is_seeking(&self) -> bool {
         let state = self.state();
         state.video == Part::Preparing || state.sound == Part::Preparing
+    }
+
+    /// Changes how the user looks at the picture.
+    pub fn look(&self, lens: Lens) {
+        let mut state = self.state();
+        (state.lens, state.lens_changed) = (lens, true);
+        state.stats.look_asked.get_or_insert_with(Instant::now);
+        self.task.notify_one();
+    }
+
+    /// The last lens was drawn.
+    pub fn looked(&self) {
+        let stats = &mut self.state().stats;
+        if let Some(asked) = stats.look_asked.take() {
+            stats.slowest_look = stats.slowest_look.max(asked.elapsed());
+        }
     }
 
     /// Lays something over the picture, or nothing.
@@ -421,7 +450,8 @@ impl Stage {
             let resize = state.resize.take();
             let redraw = std::mem::take(&mut state.redraw);
             let clear = std::mem::take(&mut state.clear);
-            let mut has_task = frame.is_some() || resize.is_some() || redraw || clear;
+            let looks = std::mem::take(&mut state.lens_changed) || frame.is_some();
+            let mut has_task = looks || resize.is_some() || redraw || clear;
             has_task |= state.cover.is_some() && !state.is_picture_soon();
             if has_task {
                 let generation = state.seek.generation;
@@ -429,6 +459,7 @@ impl Stage {
                     resize,
                     clear,
                     cover: state.cover.take(),
+                    lens: looks.then_some(state.lens),
                     frame,
                     generation,
                 };
