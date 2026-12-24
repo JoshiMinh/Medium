@@ -1,0 +1,61 @@
+---
+// Light or dark. Until someone presses it, the site follows the system. The key in localStorage is
+// the one that Starlight reads before the page is drawn.
+---
+
+<button type="button" class="theme" aria-label="Switch between light and dark" title="Light or dark">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z"></path></svg>
+</button>
+
+<style>
+  button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -11px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button:hover {
+    background: var(--raised);
+  }
+  svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    transition: rotate 0.2s;
+  }
+  path {
+    fill: currentColor;
+  }
+  :global([data-theme='light']) svg {
+    rotate: 180deg;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    svg {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  const key = 'starlight-theme';
+  const root = document.documentElement;
+  for (const button of document.querySelectorAll('.theme')) {
+    button.addEventListener('click', () => {
+      root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+      localStorage.setItem(key, root.dataset.theme);
+    });
+  }
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', ({ matches }) => {
+    if (!localStorage.getItem(key)) root.dataset.theme = matches ? 'light' : 'dark';
+  });
+</script>

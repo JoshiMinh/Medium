@@ -139,18 +139,18 @@ cargo run --release -p hw-decode -- verify FILE
 
 ## Website
 
-The website in `site/` uses Astro with Starlight and needs Node.js 22.23.4 or later. It reads the format and shortcut lists from `crates/core`, so they never need copying. The name and address are in `site/src/site.mjs`.
+The website in `site/` uses Astro with Starlight and needs Node.js 22.23.4 or later and pnpm. It reads the format and shortcut lists from `crates/core`, so they never need copying. The name and address are in `site/src/site.mjs`.
 
 ```powershell
-npm --prefix site ci
-npm --prefix site run dev
+pnpm install
+pnpm dev
 ```
 
 Before each commit that changes it:
 
 ```powershell
-npm --prefix site run check
-npm --prefix site run build
+pnpm check
+pnpm build
 ```
 
 GitHub checks the same. Nothing is published until GitHub Pages is turned on in the settings of the repository and someone starts the `Site` workflow by hand on `main`.

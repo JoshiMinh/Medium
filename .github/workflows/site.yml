@@ -8,6 +8,9 @@ on:
     branches: [main]
     paths: &paths
       - site/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
       - assets/logo.svg
       - crates/core/src/commands.rs
       - crates/core/src/formats.rs
@@ -23,21 +26,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: site
     env:
       ASTRO_TELEMETRY_DISABLED: 1
+      # The site is served under the name of the repository.
+      SITE_BASE: /${{ github.event.repository.name }}
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: site/package-lock.json
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v5
         with:

@@ -53,18 +53,14 @@ import Lighthouse from './Lighthouse.astro';
 
 <style>
   .demo {
-    --accent: #60cdff;
+    --accent: #ffb394;
     position: relative;
     overflow: hidden;
     aspect-ratio: 16 / 9;
-    border-radius: 14px;
     background: #000;
     color: #fafafa;
     font-size: 15px;
     user-select: none;
-  }
-  .demo:fullscreen {
-    border-radius: 0;
   }
   .view {
     position: absolute;
@@ -135,7 +131,7 @@ import Lighthouse from './Lighthouse.astro';
   .time {
     padding-inline: 10px;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
+    min-width: 6.5em;
   }
   .time i {
     color: #c4c4cb;
@@ -256,6 +252,7 @@ import Lighthouse from './Lighthouse.astro';
       display: none;
     }
     .time {
+      min-width: 0;
       padding-inline: 6px;
     }
   }
@@ -408,7 +405,9 @@ import Lighthouse from './Lighthouse.astro';
     if (file === demo.dataset.file) return;
     demo.dataset.file = file;
     [zoom, turns, x, y] = [1, 0, 0, 0];
-    note(file === 'film' ? 'The last ferry' : 'Lighthouse');
+    const title = file === 'film' ? 'The last ferry' : 'Lighthouse';
+    get('title').textContent = title;
+    note(title);
     showEnds();
     showPicture();
     resume();

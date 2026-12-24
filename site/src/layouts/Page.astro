@@ -1,0 +1,50 @@
+---
+import '@fontsource-variable/schibsted-grotesk';
+import ThemeProvider from '@astrojs/starlight/components/ThemeProvider.astro';
+import Brand from '../components/Brand.astro';
+import NavLinks from '../components/NavLinks.astro';
+import ThemeToggle from '../components/ThemeToggle.astro';
+import { name, repo, summary } from '../site.mjs';
+import '../styles/tokens.css';
+import '../styles/pages.css';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+const { title, description = summary } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <ThemeProvider />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <Brand />
+      <nav aria-label="Main"><NavLinks /></nav>
+      <ThemeToggle />
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="band foot">
+      <p>{name} is a working name. Made with Rust, FFmpeg, wgpu and <a href="https://slint.dev">Slint</a>.</p>
+      <nav aria-label="More">
+        <a href={`${base}docs/questions/`}>Questions</a>
+        <a href={`${base}docs/limits/`}>Known limits</a>
+        <a href={repo}>GitHub</a>
+        <a href={`${repo}/issues`}>Report a problem</a>
+      </nav>
+    </footer>
+  </body>
+</html>

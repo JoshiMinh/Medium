@@ -3,26 +3,51 @@ import { copyFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
-import { base, name, origin, repo, summary } from './src/site.mjs';
+import { name, origin, repo, summary } from './src/site.mjs';
 
 const path = (/** @type {string} */ relative) => fileURLToPath(new URL(relative, import.meta.url));
 
 // The logo is edited in one place only.
 copyFileSync(path('../assets/logo.svg'), path('./public/favicon.svg'));
 
+/**
+ * Sends /docs to /docs/, as GitHub Pages does. Astro shows an error page for it instead.
+ * @param {{ middlewares: any }} server
+ */
+function addSlash({ middlewares }) {
+  const handle = (/** @type {any} */ request, /** @type {any} */ response, /** @type {any} */ next) => {
+    const [pathname, query] = request.url.split('?');
+    const isPage = request.headers.accept?.includes('text/html') && /^\/[^@_].*[^/]$/.test(pathname);
+    if (!isPage || /\.\w+$/.test(pathname)) return next();
+    response.writeHead(302, { Location: `${pathname}/${query ? `?${query}` : ''}` }).end();
+  };
+  // Before everything else, or Astro answers first.
+  return () => middlewares.stack.unshift({ route: '', handle });
+}
+
 export default defineConfig({
   site: origin,
-  base,
+  // GitHub Pages serves a project under the name of its repository. The Site workflow sets this.
+  base: process.env.SITE_BASE ?? '/',
   trailingSlash: 'always',
+  devToolbar: { enabled: false },
   integrations: [
     starlight({
       title: name,
       description: summary,
-      logo: { src: '../assets/logo.svg', alt: '' },
       favicon: '/favicon.svg',
-      social: [{ icon: 'github', label: 'GitHub', href: repo }],
+      disable404Route: true,
       editLink: { baseUrl: `${repo}/edit/main/site/` },
-      customCss: ['@fontsource-variable/instrument-sans', './src/styles/docs.css'],
+      customCss: [
+        '@fontsource-variable/schibsted-grotesk',
+        './src/styles/tokens.css',
+        './src/styles/docs.css',
+      ],
+      components: {
+        SiteTitle: './src/components/Brand.astro',
+        SocialIcons: './src/components/NavLinks.astro',
+        ThemeSelect: './src/components/ThemeToggle.astro',
+      },
       sidebar: [
         { label: 'Start', items: [{ slug: 'docs' }, { slug: 'docs/build' }] },
         {
@@ -41,6 +66,9 @@ export default defineConfig({
       ],
     }),
   ],
-  // The pages read the logo and the registries of the app, which are outside this folder.
-  vite: { server: { fs: { allow: ['..'] } } },
+  vite: {
+    // The pages read the logo and the registries of the app, which are outside this folder.
+    server: { fs: { allow: ['..'] } },
+    plugins: [{ name: 'add-slash', configureServer: addSlash }],
+  },
 });

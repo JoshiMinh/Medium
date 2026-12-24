@@ -1,0 +1,96 @@
+---
+import Page from '../layouts/Page.astro';
+import { name, release, repo } from '../site.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+
+// From sections 8 and 10 of docs/PLAN.md.
+const systems = [
+  { system: 'Windows', state: 'Runs today, built from source', needs: 'Windows 10 22H2 or later', planned: 'Installer, portable zip and winget' },
+  { system: 'macOS', state: 'Not tested yet', needs: 'macOS 13 or later', planned: 'One disk image for Apple silicon and Intel' },
+  { system: 'Linux', state: 'Not tested yet', needs: 'Current Ubuntu LTS or Fedora', planned: 'Flatpak and AppImage' },
+];
+---
+
+<Page title={`Downloads | ${name}`} description={`Get ${name} for Windows, macOS and Linux.`}>
+  <section class="band">
+    <h1>Downloads</h1>
+    {
+      release ? (
+        <p class="lead">Version {release.version}, released on {release.date}.</p>
+      ) : (
+        <>
+          <p class="lead">There is nothing to download yet. On Windows, you can build the app from its source code today.</p>
+          <p class="actions">
+            <a class="button main" href={`${base}docs/build/`}>Build it on Windows</a>
+            <a class="button" href={`${repo}/releases`}>Releases on GitHub</a>
+          </p>
+        </>
+      )
+    }
+
+    <ul class="rows">
+      {
+        systems.map(({ system, state, needs, planned }) => {
+          const files = release?.files[system] ?? [];
+          return (
+            <li>
+              <h2>{system}</h2>
+              <dl>
+                <div><dt>Now</dt><dd>{files.length ? `Version ${release?.version}` : state}</dd></div>
+                <div><dt>Will need</dt><dd>{needs}</dd></div>
+                {files.length === 0 && <div><dt>Planned as</dt><dd>{planned}</dd></div>}
+              </dl>
+              {files.length > 0 && (
+                <p class="actions">{files.map(({ label, url }) => <a class="button" href={url}>{label}</a>)}</p>
+              )}
+            </li>
+          );
+        })
+      }
+    </ul>
+    <p class="note">There is no date for a release. To hear about the first one, choose Watch, Custom, Releases on <a href={repo}>GitHub</a>.</p>
+  </section>
+</Page>
+
+<style>
+  .band {
+    padding-top: clamp(28px, 5vw, 72px);
+  }
+  .lead {
+    margin-block: 22px;
+  }
+  .rows li {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 16px clamp(24px, 4vw, 64px);
+  }
+  .rows h2 {
+    font-size: clamp(28px, 3vw, 40px);
+  }
+  dl {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+  }
+  dt {
+    color: var(--quiet);
+  }
+  dd {
+    margin: 0;
+  }
+  .note {
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    color: var(--quiet);
+  }
+  @media (max-width: 700px) {
+    .rows li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

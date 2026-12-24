@@ -1,12 +1,10 @@
 ---
-import '@fontsource-variable/instrument-sans';
 import Demo from '../components/Demo.astro';
-import Lighthouse from '../components/Lighthouse.astro';
+import Page from '../layouts/Page.astro';
 import { formats, type Kind } from '../registry';
-import { name, repo, summary } from '../site.mjs';
+import { name, repo } from '../site.mjs';
 
-const base = import.meta.env.BASE_URL;
-const docs = `${base}docs/`;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const list = (kind: Kind) => formats.filter((f) => f.kind === kind).flatMap((f) => f.core);
 
 const kinds = [
@@ -55,384 +53,193 @@ const missing = [
 ];
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{`${name}: one app for video, music and pictures`}</title>
-    <meta name="description" content={summary} />
-    <meta property="og:title" content={name} />
-    <meta property="og:description" content={summary} />
-    <meta name="theme-color" content="#18181b" />
-    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-    <header class="band">
-      <a class="brand" href={base}><img src={`${base}favicon.svg`} alt="" width="32" height="32" />{name}</a>
-      <nav aria-label="Main">
-        <a href={docs}>Docs</a>
-        <a href={`${docs}formats/`}>Formats</a>
-        <a href={repo}>GitHub</a>
-      </nav>
-    </header>
+<Page title={`${name}: one app for video, music and pictures`}>
+  <section class="band hero">
+    <h1>One small app for video, music and pictures</h1>
+    <div class="intro">
+      <p class="lead">No account, ads, subscription or telemetry. Still in development: it runs on Windows, and there is no installer yet.</p>
+      <p class="actions">
+        <a class="button main" href={`${base}downloads/`}>Get the app</a>
+        <a class="button" href={`${base}docs/`}>Read the docs</a>
+      </p>
+    </div>
 
-    <main id="main">
-      <section class="band hero">
-        <div class="intro">
-          <h1>One small app for video, music and pictures</h1>
+    <div class="window">
+      <p class="title" aria-hidden="true">
+        <img src={`${base}favicon.svg`} alt="" width="16" height="16" />
+        <span id="demo-title">The last ferry</span>
+        <svg viewBox="0 0 100 12"><path d="M4 6h10M46 1h10v10H46ZM87 1l10 10M97 1 87 11"></path></svg>
+      </p>
+      <Demo />
+    </div>
+    <p class="caption">
+      A sketch of the interface that runs in your browser, without sound. It is not the app itself. <span class="keys">Click it, then try <kbd>Space</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>S</kbd>, or <kbd>Page Down</kbd> for the next file.</span>
+    </p>
+  </section>
+
+  <section class="band kinds">
+    <h2>Whatever is in the folder</h2>
+    <p class="lead">Files are recognised by what is in them, so one with the wrong name still opens. Nothing needs a codec pack.</p>
+    <div class="rows">
+      {
+        kinds.map((kind) => (
           <div>
-            <p>No account, ads, subscription or telemetry. Still in development: it runs on Windows, and there is no installer yet.</p>
-            <p class="actions">
-              <a class="button" href={docs}>Get started</a>
-              <a href={`${docs}limits/`}>What is missing</a>
-            </p>
+            <h3>{kind.title}</h3>
+            <p>{kind.text} <a href={`${base}docs/${kind.link[1]}`}>{kind.link[0]}</a></p>
+            <p class="formats">{kind.formats.join(', ')}</p>
           </div>
-        </div>
+        ))
+      }
+    </div>
+  </section>
 
-        <div class="panels">
-          <Demo />
-          <div class="panel" aria-hidden="true"><Lighthouse id="panel-lighthouse" /></div>
-          <div class="panel last" aria-hidden="true"></div>
-        </div>
-        <p class="caption">
-          This is a sketch of the interface that runs in your browser, without sound. It is not the app itself. <span class="keys">Click it, then try <kbd>Space</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>S</kbd>, or <kbd>Page Down</kbd> for the next file.</span>
-        </p>
-      </section>
+  <section class="band speed">
+    <div>
+      <h2>Fast, and measured</h2>
+      <p>Each measure has a limit, the line on its bar. Memory when idle is 3 MB over it. The rest stay under.</p>
+      <p class="small">
+        Slowest of the benchmark runs on 23 December 2026, on a laptop with an i7-11800H and an RTX 3050 Ti, after an earlier start. Starts took longer when the computer was busy. On its Intel graphics, idle memory was 178 MB. <a href={`${repo}/blob/main/docs/PHASE2.md#measurements`}>All measurements</a>
+      </p>
+    </div>
+    <ul>
+      {
+        measured.map(({ what, value, limit, unit }) => (
+          <li class:list={{ over: value > limit }}>
+            <span>{what}</span>
+            <strong>{`${value}${unit}`}</strong>
+            <div class="bar"><i style={`width: ${(value / limit) * 80}%`} /></div>
+            <small>{`Limit ${limit}${unit}`}</small>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
 
-      <section class="band">
-        <h2>Whatever is in the folder</h2>
-        <p class="lead">Files are recognised by what is in them, so one with the wrong name still opens. Nothing needs a codec pack.</p>
-        <div class="kinds">
-          {
-            kinds.map((kind) => (
-              <div>
-                <h3>{kind.title}</h3>
-                <p>{kind.text}</p>
-                <p class="formats">{kind.formats.join(', ')}</p>
-                <a href={docs + kind.link[1]}>{kind.link[0]}</a>
-              </div>
-            ))
-          }
-        </div>
-      </section>
+  <section class="band state">
+    <h2>Where it stands</h2>
+    <div>
+      <h3>Works today, on Windows</h3>
+      <ul>{works.map((item) => <li>{item}</li>)}</ul>
+    </div>
+    <div>
+      <h3>Not there yet</h3>
+      <ul>{missing.map((item) => <li>{item}</li>)}</ul>
+    </div>
+  </section>
+</Page>
 
-      <section class="band sea">
-        <div class="measured">
-          <div>
-            <h2>Fast, and measured</h2>
-            <p>
-              Each measure has a limit, the line on its bar. Memory when idle is 3 MB over it. The rest stay under.
-            </p>
-            <p class="small">
-              Slowest of the benchmark runs on 23 December 2026, on a laptop with an i7-11800H and an RTX 3050 Ti, after an earlier start. Starts took longer when the computer was busy. On its Intel graphics, idle memory was 178 MB. <a href={`${repo}/blob/main/docs/PHASE2.md#measurements`}>All measurements</a>
-            </p>
-          </div>
-          <ul>
-            {
-              measured.map(({ what, value, limit, unit }) => (
-                <li class:list={{ over: value > limit }}>
-                  <span>{what}</span>
-                  <strong>{`${value}${unit}`}</strong>
-                  <div class="bar"><i style={`width: ${(value / limit) * 80}%`} /></div>
-                  <small>{`Limit ${limit}${unit}`}</small>
-                </li>
-              ))
-            }
-          </ul>
-        </div>
-      </section>
-
-      <section class="band state">
-        <h2>Where it stands</h2>
-        <div>
-          <h3>Works today, on Windows</h3>
-          <ul>{works.map((item) => <li>{item}</li>)}</ul>
-        </div>
-        <div>
-          <h3>Not there yet</h3>
-          <ul>{missing.map((item) => <li>{item}</li>)}</ul>
-        </div>
-      </section>
-    </main>
-
-    <footer class="band">
-      <p>{name} is a working name. Made with Rust, FFmpeg, wgpu and <a href="https://slint.dev">Slint</a>.</p>
-      <nav aria-label="More">
-        <a href={docs}>Docs</a>
-        <a href={`${docs}questions/`}>Questions</a>
-        <a href={`${repo}/issues`}>Report a problem</a>
-      </nav>
-    </footer>
-  </body>
-</html>
-
-<style is:global>
-  :root {
-    color-scheme: dark;
-    --back: #18181b;
-    --panel: #27272a;
-    --line: #3f3f46;
-    --ink: #fafafa;
-    --quiet: #b4b4bc;
-    --accent: #60cdff;
-  }
-  *,
-  ::before,
-  ::after {
-    box-sizing: border-box;
-    min-width: 0;
-  }
-  body {
-    margin: 0;
-    background: var(--back);
-    color: var(--ink);
-    font: 17px/1.6 'Instrument Sans Variable', system-ui, sans-serif;
-    overflow-x: clip;
-  }
-  .band {
-    padding-block: clamp(48px, 7vw, 96px);
-    padding-inline: max(20px, 5vw, (100vw - 1240px) / 2);
-  }
-  a {
-    color: inherit;
-    text-underline-offset: 0.2em;
-    text-decoration-thickness: 1px;
-  }
-  a:hover {
-    color: var(--accent);
-  }
-  a:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-    border-radius: 4px;
-  }
-  h1,
-  h2,
-  h3,
-  p,
-  ul {
-    margin: 0;
-  }
-  h1,
-  h2 {
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.08;
-    text-wrap: balance;
+<style>
+  .hero {
+    padding-block: clamp(24px, 3vw, 44px) 0;
   }
   h1 {
-    font-size: clamp(34px, 4.6vw, 56px);
-  }
-  h2 {
-    font-size: clamp(28px, 3.2vw, 40px);
-  }
-  h3 {
-    font-size: 21px;
-    font-weight: 600;
-    line-height: 1.3;
-  }
-  kbd {
-    display: inline-block;
-    padding: 0 0.5em;
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    background: var(--panel);
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.92em;
-    white-space: nowrap;
-  }
-
-  .skip {
-    position: absolute;
-    left: 16px;
-    top: -60px;
-    z-index: 1;
-    padding: 8px 14px;
-    border-radius: 8px;
-    background: var(--ink);
-    color: var(--back);
-  }
-  .skip:focus {
-    top: 12px;
-    color: var(--back);
-  }
-
-  header.band,
-  footer.band {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 32px;
-    padding-block: 18px;
-  }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 24px;
-  }
-  nav a,
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    text-decoration: none;
-  }
-  .brand {
-    gap: 10px;
-    font-size: 19px;
-    font-weight: 600;
-  }
-
-  .hero {
-    padding-block: clamp(20px, 3vw, 44px) clamp(40px, 6vw, 80px);
+    max-width: 20ch;
+    font-size: clamp(40px, 5.2vw, 66px);
   }
   .intro {
-    display: grid;
-    grid-template-columns: 1.15fr 1fr;
-    gap: 20px 56px;
-    align-items: end;
-    margin-bottom: clamp(24px, 3vw, 40px);
-  }
-  .intro p {
-    max-width: 52ch;
-    color: var(--quiet);
-  }
-  .intro .actions {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 24px;
-    margin-top: 18px;
-    color: var(--ink);
-  }
-  .button {
-    display: inline-flex;
-    align-items: center;
-    min-height: 48px;
-    padding-inline: 22px;
-    border-radius: 10px;
-    background: var(--ink);
-    color: var(--back);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .button:hover {
-    background: var(--accent);
-    color: var(--back);
+    align-items: end;
+    justify-content: space-between;
+    gap: 24px 48px;
+    margin-block: 20px clamp(24px, 2.6vw, 34px);
   }
 
-  /* The panels of the logo: each one is lower and narrower than the one before. */
-  .panels {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 11% 6%;
-    gap: 16px;
-    align-items: center;
-  }
-  .panel {
+  .window {
     overflow: hidden;
-    height: 78%;
-    border-radius: 14px;
-    background: #a1a1aa;
+    border-radius: 12px;
+    background: #1f1f1f;
+    box-shadow: 0 0 0 1px var(--line);
   }
-  .panel.last {
-    height: 58%;
-    background: var(--line);
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding-inline: 12px 16px;
+    color: #f6f6f6;
+    font-size: 13px;
   }
-  .panel svg {
-    width: 100%;
-    height: 100%;
+  .title svg {
+    width: 100px;
+    margin-inline-start: auto;
+    fill: none;
+    stroke: currentColor;
   }
   .caption {
-    margin-top: 18px;
-    max-width: 78ch;
+    max-width: 80ch;
+    margin-top: 16px;
     color: var(--quiet);
     font-size: 15px;
-    line-height: 1.8;
   }
-
   @media (hover: none) {
     .keys {
       display: none;
     }
   }
 
-  .lead {
-    max-width: 62ch;
-    margin-top: 14px;
-    color: var(--quiet);
+  .kinds .lead {
+    margin-top: 18px;
   }
-  main > .band:nth-child(2) {
-    padding-top: 0;
-  }
-  .kinds {
+  .rows > div {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px clamp(28px, 4vw, 64px);
-    margin-top: 40px;
+    grid-template-columns: 1fr 1.7fr 1.3fr;
+    gap: 12px clamp(24px, 4vw, 64px);
   }
-  .kinds > div {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  .rows h3 {
+    font-size: clamp(24px, 2.4vw, 32px);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
   }
-  .kinds p {
+  .formats {
     color: var(--quiet);
-  }
-  .kinds .formats {
-    color: var(--ink);
     font-size: 15px;
-  }
-  .kinds a {
-    margin-top: auto;
-    align-self: start;
   }
 
-  .sea {
-    background: #174b5b;
-  }
-  .measured {
+  .speed {
     display: grid;
-    grid-template-columns: 1fr 1.25fr;
-    gap: 36px clamp(32px, 6vw, 96px);
+    grid-template-columns: 1fr 1.2fr;
+    gap: 40px clamp(32px, 6vw, 96px);
+    background: var(--dusk);
+    color: #fff;
   }
-  .measured p {
-    margin-top: 16px;
-    color: #dcebea;
+  .speed p {
+    margin-top: 18px;
+    color: #f3dfe6;
   }
-  .measured .small {
+  .speed .small {
     font-size: 15px;
   }
-  .measured ul {
+  .speed ul {
     display: grid;
     gap: 22px;
     padding: 0;
     list-style: none;
   }
-  .measured li {
+  .speed li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 100px;
     gap: 6px 20px;
     align-items: baseline;
     line-height: 1.35;
   }
-  .measured strong {
-    font-size: 23px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+  .speed :is(strong, small) {
     text-align: end;
     white-space: nowrap;
+  }
+  .speed strong {
+    font-size: 24px;
+    font-weight: 700;
+  }
+  .speed small {
+    color: #f3dfe6;
+    font-size: 14px;
   }
   .bar {
     position: relative;
     align-self: center;
-    height: 10px;
-    border-radius: 5px;
-    background: #0f3541;
+    height: 8px;
+    background: #2c1328;
   }
   .bar::after {
     content: '';
@@ -444,60 +251,36 @@ const missing = [
   .bar i {
     display: block;
     height: 100%;
-    border-radius: 5px;
-    background: #ffe3bd;
+    background: #f3dfe6;
   }
   .over .bar i {
-    background: #ff9a76;
+    background: var(--glow);
   }
   .over strong {
-    color: #ffb498;
-  }
-  .measured small {
-    color: #dcebea;
-    font-size: 14px;
-    text-align: end;
+    color: var(--glow);
   }
 
   .state {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 28px clamp(28px, 4vw, 64px);
+    gap: 32px clamp(24px, 4vw, 64px);
   }
   .state ul {
-    margin-top: 12px;
+    margin-top: 14px;
     padding: 0;
-    color: var(--quiet);
     list-style: none;
   }
   .state li {
-    padding-block: 9px;
+    padding-block: 11px;
     border-top: 1px solid var(--line);
-  }
-
-  footer.band {
-    border-top: 1px solid var(--line);
-    padding-block: 26px;
     color: var(--quiet);
-    font-size: 15px;
   }
 
-  @media (max-width: 900px) {
-    .intro,
-    .measured {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .kinds,
+  @media (max-width: 860px) {
+    .rows > div,
+    .speed,
     .state {
       grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  @media (max-width: 640px) {
-    .panels {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .panel {
-      display: none;
     }
   }
 </style>

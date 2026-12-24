@@ -1,0 +1,28 @@
+---
+import { repo } from '../site.mjs';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const here = Astro.url.pathname;
+const links = [
+  ['Docs', `${base}docs/`],
+  ['Downloads', `${base}downloads/`],
+  ['GitHub', repo],
+];
+---
+
+{links.map(([label, href]) => <a href={href} aria-current={here.startsWith(href) ? 'true' : undefined}>{label}</a>)}
+
+<style>
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--quiet);
+    font-size: 16px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  a:hover,
+  a[aria-current] {
+    color: var(--ink);
+  }
+</style>

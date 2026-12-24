@@ -3,10 +3,11 @@
 export const name = 'Medium';
 export const summary =
   'One small, fast app for video, music and pictures. No account, ads, subscription or telemetry.';
-
 export const repo = 'https://github.com/JoshiMinh/Medium';
-
-// GitHub Pages serves a project under the name of its repository. With a domain of its own, change
-// `origin` to that and `base` to '/'.
 export const origin = 'https://joshiminh.github.io';
-export const base = '/Medium';
+
+/**
+ * The newest release, or null while there is none. Fill it in and the downloads page offers the files.
+ * @type {null | { version: string, date: string, files: Record<string, { label: string, url: string }[]> }}
+ */
+export const release = null;

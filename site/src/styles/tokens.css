@@ -1,0 +1,21 @@
+/* Colours and type of the whole site. The interface is black, white and grey; the film in the demo
+   supplies the colour, and `--dusk` and `--glow` are taken from it. */
+:root {
+  color-scheme: dark;
+  --back: #101010;
+  --raised: #1c1c1c;
+  --line: #303030;
+  --ink: #f6f6f6;
+  --quiet: #ababab;
+  --dusk: #46223f;
+  --glow: #ffb394;
+  --font: 'Schibsted Grotesk Variable', system-ui, sans-serif;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --back: #ffffff;
+  --raised: #f3f3f3;
+  --line: #dedede;
+  --ink: #131313;
+  --quiet: #595959;
+}
