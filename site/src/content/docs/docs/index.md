@@ -1,0 +1,28 @@
+---
+title: Get started
+description: What the app does, what you need, and how to open your first file.
+---
+
+One small app that opens videos, music and pictures. There is no account, no advertising, no subscription and no telemetry.
+
+:::caution[Still in development]
+There is no installer yet, so you have to [build the app yourself](./build/). It has only been run on Windows. See [Known limits](./limits/) for what is missing.
+:::
+
+## Open your first file
+
+1. [Build the app](./build/) and start it.
+2. Drop a file anywhere on the window, or press <kbd>Ctrl+O</kbd> to choose one.
+3. Move the mouse to show the controls. They fade out again after a moment.
+
+## The five keys to know
+
+| Key | What it does |
+|---|---|
+| <kbd>Space</kbd> | Play or pause |
+| <kbd>Left</kbd> and <kbd>Right</kbd> | Skip five seconds, or change the picture |
+| <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Previous or next file in the folder |
+| <kbd>F</kbd> | Full screen |
+| <kbd>M</kbd> | Mute |
+
+[All shortcuts](./shortcuts/) lists the rest.

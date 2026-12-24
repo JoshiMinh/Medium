@@ -1,0 +1,102 @@
+---
+// The film of the demo: a ferry that leaves a harbour at dusk. `--time`, from 0 to 1, moves the
+// ferry and lets night fall.
+---
+
+<svg class="ferry" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="ferry-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3568"></stop>
+      <stop offset=".55" stop-color="#b8597a"></stop>
+      <stop offset="1" stop-color="#ffae6b"></stop>
+    </linearGradient>
+    <linearGradient id="ferry-sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9786a"></stop>
+      <stop offset=".35" stop-color="#7c4a78"></stop>
+      <stop offset="1" stop-color="#262650"></stop>
+    </linearGradient>
+    <linearGradient id="ferry-hull" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a98a9c"></stop>
+      <stop offset="1" stop-color="#fff0d8"></stop>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="540" fill="url(#ferry-sky)"></rect>
+  <circle cx="1190" cy="478" r="74" fill="#ffe2ab"></circle>
+  <g fill="#ffc48f" opacity=".55">
+    <path d="M180 210q90-26 190-8 60-30 150-4 70 4 96 20-220 14-436-8Z"></path>
+    <path d="M860 142q120-24 230-4 90-18 170 8-190 18-400-4Z"></path>
+    <path d="M1240 300q80-18 170-4 60-8 110 8-140 12-280-4Z"></path>
+  </g>
+  <path fill="#a45679" d="M0 452q130-74 270-40 120-86 280-20 130-18 240 48 170-36 330 20 200-64 480-6v86H0Z"
+  ></path>
+  <path fill="#5f3c68" d="M0 420q120-46 230 4 110-20 190 40 90 0 150 76H0Z"></path>
+  <path fill="#7d4a72" d="M230 424q110-20 190 40 90 0 150 76H430q-40-80-200-116Z"></path>
+
+  <rect y="538" width="1600" height="362" fill="url(#ferry-sea)"></rect>
+  <g fill="#ffd9a0">
+    <path d="M1096 548h188l-22 9h-148Z" opacity=".95"></path>
+    <path d="M1120 572h156l-30 9h-104Z" opacity=".8"></path>
+    <path d="M1080 602h196l-46 11h-120Z" opacity=".62"></path>
+    <path d="M1130 642h160l-50 12h-80Z" opacity=".48"></path>
+    <path d="M1070 692h190l-56 14h-94Z" opacity=".34"></path>
+    <path d="M1120 756h170l-60 16h-70Z" opacity=".22"></path>
+  </g>
+  <g fill="#1d1d45" opacity=".34">
+    <path d="M40 620h260l-60 9H90ZM420 700h330l-80 12H500ZM760 610h210l-50 8H800ZM1300 700h260l-60 11h-150Z"></path>
+    <path d="M140 770h340l-90 14H210ZM820 800h330l-80 14H890Z"></path>
+  </g>
+
+  <rect class="night" width="1600" height="900" fill="#0d1238"></rect>
+
+  <g class="town" fill="#ffd591">
+    <path d="M60 486h9v11h-9ZM96 470h9v11h-9ZM128 492h9v11h-9ZM170 476h9v11h-9ZM204 498h9v11h-9ZM250 482h9v11h-9ZM286 503h9v11h-9ZM330 494h9v11h-9ZM372 510h9v11h-9ZM410 502h9v11h-9ZM452 517h9v11h-9Z"
+    ></path>
+  </g>
+
+  <g class="boat">
+    <path fill="#191a3f" opacity=".45" d="M-236 8H206l-40 22H-120l40 16h170l-50 14H-90l-70-26Z"></path>
+    <path fill="#8c3040" d="M-92-140l10-66h54l-8 66Z"></path>
+    <path fill="#d8574f" d="M-62-140l8-66h26l-8 66Z"></path>
+    <path fill="#fff0d8" d="M-86-180l2-13h54l-2 13Z"></path>
+    <path fill="none" stroke="#463158" stroke-width="5" d="M112-174v-56M96-214h32"></path>
+    <path fill="url(#ferry-hull)" d="M58-138l8-40h74l16 40Z"></path>
+    <path fill="url(#ferry-hull)" d="M-164-98v-42H172l10 42Z"></path>
+    <path fill="url(#ferry-hull)" d="M-206-50v-48H196l12 48Z"></path>
+    <path fill="#5b4565" d="M-206-100H198v5H-206ZM-164-142H174v5H-164Z"></path>
+    <path
+      class="windows"
+      fill="#ffdf9a"
+      d="M76-168h18v18H76ZM102-168h18v18h-18ZM-146-128h26v18h-26ZM-108-128h26v18h-26ZM-70-128h26v18h-26ZM-32-128h26v18H-32ZM6-128h26v18H6ZM44-128h26v18H44ZM82-128h26v18H82ZM120-128h26v18h-26ZM-188-84h34v20h-34ZM-140-84h34v20h-34ZM-92-84h34v20h-34ZM-44-84h34v20h-34ZM4-84h34v20H4ZM52-84h34v20H52ZM100-84h34v20h-34ZM148-84h34v20h-34Z"
+    ></path>
+    <path fill="#2b2b57" d="M-240-54H252q-18 44-58 66H-206q-26-26-34-66Z"></path>
+    <path fill="#454377" d="M40-54H252q-18 44-58 66H90q-10-40-50-66Z"></path>
+    <path fill="#d8574f" d="M-218-2H214q-8 8-20 14H-206q-7-6-12-14Z"></path>
+    <path fill="#ffe2c4" opacity=".7" d="M196 14q50-4 86 6-60 8-120 2ZM-206 14q-90-4-170 8 90 10 190 0Z"></path>
+  </g>
+
+  <g fill="#12122e">
+    <path d="M0 792H430v26H0Z"></path>
+    <path d="M44 818h26v82H44ZM196 818h26v82h-26ZM348 818h26v82h-26ZM398 756h16v36h-16ZM258 756h16v36h-16ZM118 756h16v36h-16Z"></path>
+    <path d="M0 760H414v6H0ZM326 590h8v204h-8ZM312 580h36l-6 14h-24Z"></path>
+  </g>
+  <path fill="#5a4a72" d="M0 792H430v5H0Z"></path>
+  <path class="town" fill="#ffd591" d="M318 594h24l-4 12h-16Z"></path>
+</svg>
+
+<style>
+  .ferry {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .night {
+    opacity: calc(var(--time, 0.3) * 0.62);
+  }
+  .town {
+    opacity: calc(0.35 + var(--time, 0.3) * 0.65);
+  }
+  .boat {
+    transform: translate(calc((540 + var(--time, 0.3) * 620) * 1px), 640px) scale(1.12);
+  }
+</style>

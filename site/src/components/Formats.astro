@@ -1,0 +1,34 @@
+---
+import { formats, type Kind } from '../registry';
+
+interface Props {
+  kind: Kind;
+}
+const { kind } = Astro.props;
+const all = formats.filter((format) => format.kind === kind);
+const core = all.filter((format) => format.core.length > 0);
+const extended = all.filter((format) => format.extended.length > 0);
+---
+
+<table>
+  <thead><tr><th>Format</th><th>File endings</th></tr></thead>
+  <tbody>
+    {
+      core.map((format) => (
+        <tr>
+          <td>{format.name}</td>
+          <td>{format.core.map((ending, i) => <>{i > 0 && ' '}<code>{ending}</code></>)}</td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>
+
+<p>
+  {
+    kind === 'Picture'
+      ? 'Recognised, but not shown yet: '
+      : 'These use the same code but are tested less often: '
+  }
+  {extended.map((format, i) => <>{i > 0 && ', '}{format.name} ({format.extended.join(', ')})</>)}.
+</p>

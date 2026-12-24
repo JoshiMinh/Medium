@@ -1,0 +1,62 @@
+---
+// The picture of the demo: a lighthouse in the morning. It can appear more than once on a page, so
+// each copy needs names of its own for its gradients.
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+---
+
+<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id={`${id}-sky`} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5fa3b8"></stop>
+      <stop offset="1" stop-color="#ffe3bd"></stop>
+    </linearGradient>
+    <linearGradient id={`${id}-sea`} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fc0be"></stop>
+      <stop offset="1" stop-color="#1f5a6c"></stop>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="600" fill={`url(#${id}-sky)`}></rect>
+  <g fill="#fff4e0" opacity=".75">
+    <path d="M90 250q70-46 150-22 60-54 150-14 90-10 120 36Z"></path>
+    <path d="M1060 170q60-36 130-16 60-40 130-6 80-4 104 22Z"></path>
+    <path d="M1200 400q50-24 110-10 70-26 140 10Z"></path>
+  </g>
+  <path fill="#8fb3b5" d="M0 548q160-52 330-20 170-30 380 56H0Z"></path>
+  <rect y="582" width="1600" height="318" fill={`url(#${id}-sea)`}></rect>
+  <g fill="#e6f1e6" opacity=".6">
+    <path d="M60 640h220l-50 8H110ZM340 700h260l-60 10H400ZM120 780h300l-70 12H190ZM560 630h150l-40 7h-80ZM1360 680h200l-50 9h-110Z"></path>
+  </g>
+
+  <path fill="#2f4a4c" d="M560 900q30-100 130-126 30-90 130-100 60-56 170-50 130-6 190 60 110 20 160 96 110 30 160 120Z"></path>
+  <path fill="#6f8f62" d="M820 674q60-56 170-50 130-6 190 60 60 12 100 40-120-20-200 0-140-40-260-50Z"></path>
+  <path fill="#486b60" d="M820 674q120 10 260 50-60 60-20 176H890q-60-140-70-226Z"></path>
+  <path fill="#e6f1e6" opacity=".85" d="M548 896q40-26 92-18 60-22 110 4 60-18 100 14v4H548ZM1360 884q60-20 120 4 50-10 80 12h-210Z"></path>
+
+  <path fill="#b9a893" d="M1086 640v-66l54-30 54 30v66Z"></path>
+  <path fill="#8a4a3c" d="M1076 580l64-42 64 42v10h-128Z"></path>
+  <path fill="#35525a" d="M1126 596h28v44h-28Z"></path>
+
+  <path fill="#fdf6e6" d="M934 646l22-378h88l22 378Z"></path>
+  <path fill="#d5533f" d="M952 336h96l4 74H948ZM943 484h114l5 80H938Z"></path>
+  <path fill="#20404a" opacity=".3" d="M934 646l22-378h26l-12 378Z"></path>
+  <path fill="#24404a" d="M940 268v-14h120v14ZM960 200h80v54h-80Z"></path>
+  <path fill="#ffe9a3" d="M970 206h26v44h-26ZM1004 206h26v44h-26Z"></path>
+  <path fill="#d5533f" d="M948 202q8-46 52-54 44 8 52 54Z"></path>
+  <path fill="#24404a" d="M997 120h6v32h-6ZM990 440h20v26h-20ZM986 604h28v42h-28Z"></path>
+
+  <g fill="none" stroke="#24404a" stroke-width="5" stroke-linecap="round">
+    <path d="M620 250q18-20 34 0 16-20 34 0M730 316q13-15 25 0 12-15 25 0M540 340q10-12 20 0 10-12 20 0"></path>
+  </g>
+</svg>
+
+<style>
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>

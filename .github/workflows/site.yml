@@ -1,0 +1,60 @@
+# Checks the website on every change to it. It is published only when someone starts this workflow by
+# hand, on the Actions tab or with `gh workflow run site.yml`. That also needs GitHub Pages to be
+# turned on, under Settings > Pages > Source: GitHub Actions.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - site/**
+      - assets/logo.svg
+      - crates/core/src/commands.rs
+      - crates/core/src/formats.rs
+      - .github/workflows/site.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

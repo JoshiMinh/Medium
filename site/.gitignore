@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.astro/
+# Copied from assets/logo.svg by astro.config.mjs
+public/favicon.svg

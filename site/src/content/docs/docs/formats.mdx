@@ -1,0 +1,26 @@
+---
+title: Formats
+description: The video, sound, picture and subtitle files that the app opens.
+---
+
+import Formats from '../../../components/Formats.astro';
+
+These lists come straight from the source code of the app. It recognises files by their content, so the ending of the name matters little.
+
+## Video
+
+<Formats kind="Video" />
+
+## Music and sound
+
+<Formats kind="Audio" />
+
+## Pictures
+
+<Formats kind="Picture" />
+
+## Subtitles
+
+`srt`, `ass`, `ssa`, `vtt`, `smi`, `ttml`, `dfxp`, `sbv`, `sup`, and `idx` together with `sub`.
+
+Text and drawn subtitles inside a video work too. [Known limits](../limits/#subtitles) has the exceptions.

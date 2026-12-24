@@ -1,0 +1,502 @@
+---
+// A sketch of the app's interface that works in the page: a folder with one film and one picture.
+// It follows the layout and the shortcuts of the real one, in crates/ui and crates/core.
+import Ferry from './Ferry.astro';
+import Lighthouse from './Lighthouse.astro';
+---
+
+<div class="demo" id="demo" data-file="film" tabindex="0" role="group" aria-label="Demo of the player">
+  <div class="view" id="demo-film"><Ferry /></div>
+  <div class="view" id="demo-picture"><div class="lens"><Lighthouse id="demo-lighthouse" /></div></div>
+
+  <p class="words" id="demo-words"></p>
+  <p class="note" id="demo-note" role="status"></p>
+
+  <div class="controls">
+    <input class="seek film" id="demo-seek" type="range" min="0" max="40" step="0.1" value="12" aria-label="Position" />
+    <div class="row">
+      <button type="button" id="demo-previous" aria-label="Previous file" title="Previous (Page Up)">
+        <svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7Z"></path></svg>
+      </button>
+      <button type="button" class="film play" id="demo-play" aria-label="Play" title="Play or pause (Space)">
+        <svg viewBox="0 0 24 24" class="is-paused"><path class="solid" d="M7 4.5v15l13-7.5Z"></path></svg>
+        <svg viewBox="0 0 24 24" class="is-playing"><path class="solid" d="M6 4h4v16H6ZM14 4h4v16h-4Z"></path></svg>
+      </button>
+      <button type="button" id="demo-next" aria-label="Next file" title="Next (Page Down)">
+        <svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7L5 19Z"></path></svg>
+      </button>
+      <span class="film time"><span id="demo-time">0:12</span> <i>of 0:40</i></span>
+      <span class="picture time wide">2 of 2 <i>3840 × 2160</i></span>
+
+      <span class="gap"></span>
+
+      <button type="button" class="picture" id="demo-out" aria-label="Zoom out" title="Zoom out (-)">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14"></path></svg>
+      </button>
+      <input class="picture wide" id="demo-zoom" type="range" min="0" max="5" step="0.01" value="0" aria-label="Zoom" />
+      <button type="button" class="picture" id="demo-in" aria-label="Zoom in" title="Zoom in (+)">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"></path></svg>
+      </button>
+      <output class="picture time percent wide" id="demo-percent"></output>
+      <button type="button" class="picture" id="demo-rotate" aria-label="Rotate" title="Rotate (R)">
+        <svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"></path></svg>
+      </button>
+      <button type="button" class="film" id="demo-subtitles" aria-label="Subtitles" title="Subtitles (S)">
+        <svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 15h3M13 15h4"></path></svg>
+      </button>
+      <button type="button" id="demo-full" aria-label="Full screen" title="Full screen (F)">
+        <svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"></path></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .demo {
+    --accent: #60cdff;
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 14px;
+    background: #000;
+    color: #fafafa;
+    font-size: 15px;
+    user-select: none;
+  }
+  .demo:fullscreen {
+    border-radius: 0;
+  }
+  .view {
+    position: absolute;
+    inset: 0;
+  }
+  .lens {
+    width: 100%;
+    height: 100%;
+  }
+  .demo[data-file='film'] :is(#demo-picture, .picture),
+  .demo[data-file='picture'] :is(#demo-film, .film, .words) {
+    display: none;
+  }
+  #demo-picture {
+    touch-action: pan-y;
+  }
+  #demo-picture.zoomed {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .words {
+    position: absolute;
+    inset: auto 0 118px;
+    margin: 0;
+    padding-inline: 16px;
+    text-align: center;
+    font-size: clamp(18px, 2.6vw, 30px);
+    line-height: 1.3;
+    text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 3px #000, 0 0 2px #000;
+    pointer-events: none;
+  }
+  .note {
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    margin: 0;
+    padding: 5px 11px;
+    border: 1px solid #3f3f46;
+    border-radius: 6px;
+    background: #27272a;
+    font-size: 13px;
+    transition: opacity 0.15s;
+  }
+  .note:not(.shown) {
+    opacity: 0;
+  }
+
+  .controls {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 56px 24px 14px;
+    background: linear-gradient(#09090b00, #09090bdb);
+    pointer-events: none;
+  }
+  .controls > * {
+    pointer-events: auto;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 52px;
+  }
+  .gap {
+    flex: 1;
+  }
+  .time {
+    padding-inline: 10px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .time i {
+    color: #c4c4cb;
+    font-style: normal;
+  }
+  .percent {
+    min-width: 5.2em;
+    text-align: end;
+  }
+
+  button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #fafafa24;
+  }
+  button:active {
+    background: #fafafa3d;
+  }
+  button svg {
+    width: 21px;
+    height: 21px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  button .solid {
+    fill: currentColor;
+  }
+  .play {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: #fafafa;
+    color: #18181b;
+  }
+  .play:is(:hover, :active) {
+    background: #fff;
+  }
+  .demo:not(.playing) .is-playing,
+  .demo.playing .is-paused {
+    display: none;
+  }
+  .demo :focus-visible,
+  .demo:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  input {
+    --fill: #fafafa;
+    width: 120px;
+    height: 24px;
+    margin: 0;
+    background: none;
+    cursor: pointer;
+    appearance: none;
+  }
+  .seek {
+    --fill: var(--accent);
+    display: block;
+    width: 100%;
+  }
+  input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--fill) var(--part, 0%), #fafafa57 var(--part, 0%));
+  }
+  input::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--fill) var(--part, 0%), #fafafa57 var(--part, 0%));
+  }
+  input::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: #fafafa;
+    appearance: none;
+  }
+  input::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 50%;
+    background: #fafafa;
+  }
+
+  @media (max-width: 640px) {
+    .demo {
+      aspect-ratio: 4 / 3;
+    }
+    .controls {
+      padding: 40px 10px 6px;
+    }
+    .words {
+      bottom: 96px;
+    }
+    .note {
+      top: 12px;
+      left: 12px;
+    }
+    .wide,
+    .time i {
+      display: none;
+    }
+    .time {
+      padding-inline: 6px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .note {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  const LENGTH = 40;
+  const STEP = 1.25;
+  const LARGEST = 32;
+  const PICTURE_WIDTH = 3840;
+
+  // Start, end, and the words in each language.
+  const languages = ['English', 'Español'];
+  const cues: [number, number, string[]][] = [
+    [2, 6, ['[wind]', '[viento]']],
+    [9, 14, ['We leave when the tide does,', 'Zarpamos cuando lo diga la marea,']],
+    [14, 18, ['not before.', 'ni un minuto antes.']],
+    [23, 28, ['Last boat tonight. Mind the step.', 'El último de hoy. Cuidado con el escalón.']],
+    [32, 37, ['There go the harbour lights.', 'Ahí quedan las luces del puerto.']],
+  ];
+
+  const get = <T extends HTMLElement>(name: string) => document.getElementById(`demo-${name}`) as T;
+  const demo = document.getElementById('demo') as HTMLElement;
+  const picture = get('picture');
+  const lens = picture.querySelector<HTMLElement>('.lens')!;
+  const seek = get<HTMLInputElement>('seek');
+  const zoomer = get<HTMLInputElement>('zoom');
+  const play = get('play');
+
+  let time = 12;
+  let playing = false;
+  let visible = true;
+  let language: number | null = 0;
+  let frame = 0;
+  let before = 0;
+  let noteTimer = 0;
+
+  // The part of the picture in the window. At a zoom of 1 all of it is visible.
+  let zoom = 1;
+  let turns = 0;
+  let x = 0;
+  let y = 0;
+
+  const fill = (input: HTMLInputElement) => {
+    const part = Number(input.value) / Number(input.max);
+    input.style.setProperty('--part', `${part * 100}%`);
+  };
+
+  function showFilm() {
+    demo.style.setProperty('--time', String(time / LENGTH));
+    seek.value = String(time);
+    seek.setAttribute('aria-valuetext', `${Math.floor(time)} of ${LENGTH} seconds`);
+    fill(seek);
+    get('time').textContent = `0:${String(Math.floor(time)).padStart(2, '0')}`;
+    const cue = cues.find(([start, end]) => time >= start && time < end);
+    get('words').textContent = cue && language !== null ? cue[2][language] : '';
+  }
+
+  function tick(now: number) {
+    time = Math.min(LENGTH, time + (now - before) / 1000);
+    before = now;
+    if (time === LENGTH) setPlaying(false);
+    showFilm();
+    schedule();
+  }
+
+  // Nothing runs while the film is paused or can't be seen.
+  function schedule() {
+    cancelAnimationFrame(frame);
+    if (playing && visible && demo.dataset.file === 'film') frame = requestAnimationFrame(tick);
+  }
+
+  function resume() {
+    before = performance.now();
+    schedule();
+  }
+
+  function setPlaying(value: boolean) {
+    playing = value;
+    demo.classList.toggle('playing', playing);
+    play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    if (playing && time === LENGTH) goTo(0);
+    resume();
+  }
+
+  function goTo(seconds: number) {
+    time = Math.max(0, Math.min(LENGTH, seconds));
+    showFilm();
+  }
+
+  function note(text: string) {
+    const label = get('note');
+    label.textContent = text;
+    label.classList.add('shown');
+    clearTimeout(noteTimer);
+    noteTimer = window.setTimeout(() => label.classList.remove('shown'), 1600);
+  }
+
+  function nextSubtitles() {
+    const next = language === null ? 0 : language + 1;
+    language = next < languages.length ? next : null;
+    note(`Subtitles: ${language === null ? 'none' : languages[language]}`);
+    showFilm();
+  }
+
+  function showPicture() {
+    const { clientWidth: width, clientHeight: height } = demo;
+    const upright = turns % 2 === 0;
+    const fit = upright ? 1 : Math.min(width / height, height / width);
+    const scale = fit * zoom;
+    const [w, h] = upright ? [width, height] : [height, width];
+    const reach = (size: number, room: number) => Math.max(0, (size * scale - room) / 2);
+    x = Math.max(-reach(w, width), Math.min(reach(w, width), x));
+    y = Math.max(-reach(h, height), Math.min(reach(h, height), y));
+    lens.style.transform = `translate(${x}px, ${y}px) rotate(${turns * 90}deg) scale(${scale})`;
+    picture.classList.toggle('zoomed', zoom > 1);
+    zoomer.value = String(Math.log2(zoom));
+    fill(zoomer);
+    const percent = (width * devicePixelRatio * scale * 100) / PICTURE_WIDTH;
+    get('percent').textContent = `${Math.round(percent)}%`;
+  }
+
+  function zoomTo(value: number) {
+    const next = Math.max(1, Math.min(LARGEST, value));
+    x *= next / zoom;
+    y *= next / zoom;
+    zoom = next;
+    showPicture();
+  }
+
+  function rotate(quarters: number) {
+    turns += quarters;
+    [x, y] = quarters > 0 ? [-y, x] : [y, -x];
+    showPicture();
+  }
+
+  function look(right: number, down: number) {
+    x -= right * demo.clientWidth * 0.1;
+    y -= down * demo.clientHeight * 0.1;
+    showPicture();
+  }
+
+  // The folder ends on both sides.
+  function open(file: 'film' | 'picture') {
+    if (file === demo.dataset.file) return;
+    demo.dataset.file = file;
+    [zoom, turns, x, y] = [1, 0, 0, 0];
+    note(file === 'film' ? 'The last ferry' : 'Lighthouse');
+    showEnds();
+    showPicture();
+    resume();
+  }
+
+  function showEnds() {
+    const film = demo.dataset.file === 'film';
+    for (const [name, end] of [['previous', film], ['next', !film]] as const) {
+      get(name).setAttribute('aria-disabled', String(end));
+      get(name).style.opacity = end ? '0.4' : '';
+    }
+  }
+
+  function fullScreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else demo.requestFullscreen?.().catch(() => note('Full screen is not available here'));
+  }
+
+  const everywhere: Record<string, () => void> = {
+    PageUp: () => open('film'),
+    PageDown: () => open('picture'),
+    f: fullScreen,
+  };
+  const inFilm: Record<string, () => void> = {
+    ' ': () => setPlaying(!playing),
+    ArrowLeft: () => goTo(time - 5),
+    ArrowRight: () => goTo(time + 5),
+    Home: () => goTo(0),
+    s: nextSubtitles,
+  };
+  const inPicture: Record<string, () => void> = {
+    '+': () => zoomTo(zoom * STEP),
+    '=': () => zoomTo(zoom * STEP),
+    '-': () => zoomTo(zoom / STEP),
+    '0': () => zoomTo(1),
+    r: () => rotate(1),
+    l: () => rotate(-1),
+    ArrowLeft: () => (zoom > 1 ? look(-1, 0) : open('film')),
+    ArrowRight: () => (zoom > 1 ? look(1, 0) : open('picture')),
+    ArrowUp: () => look(0, -1),
+    ArrowDown: () => look(0, 1),
+  };
+
+  demo.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as HTMLElement;
+    // Buttons and sliders keep the keys that already work on them.
+    if (target instanceof HTMLButtonElement && event.key === ' ') return;
+    if (target instanceof HTMLInputElement && /^(Arrow|Home|Page)/.test(event.key)) return;
+    const film = demo.dataset.file === 'film';
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    // Up and Down scroll the page unless they move an enlarged picture.
+    if (!film && zoom === 1 && (key === 'ArrowUp' || key === 'ArrowDown')) return;
+    const run = everywhere[key] ?? (film ? inFilm : inPicture)[key];
+    if (!run) return;
+    event.preventDefault();
+    run();
+  });
+
+  play.addEventListener('click', () => setPlaying(!playing));
+  get('film').addEventListener('click', () => setPlaying(!playing));
+  get('previous').addEventListener('click', () => open('film'));
+  get('next').addEventListener('click', () => open('picture'));
+  get('subtitles').addEventListener('click', nextSubtitles);
+  get('full').addEventListener('click', fullScreen);
+  get('in').addEventListener('click', () => zoomTo(zoom * STEP));
+  get('out').addEventListener('click', () => zoomTo(zoom / STEP));
+  get('rotate').addEventListener('click', () => rotate(1));
+  seek.addEventListener('input', () => goTo(Number(seek.value)));
+  zoomer.addEventListener('input', () => zoomTo(2 ** Number(zoomer.value)));
+
+  picture.addEventListener('pointerdown', (event) => {
+    if (zoom > 1) picture.setPointerCapture(event.pointerId);
+  });
+  picture.addEventListener('pointermove', (event) => {
+    if (!picture.hasPointerCapture(event.pointerId)) return;
+    x += event.movementX;
+    y += event.movementY;
+    showPicture();
+  });
+
+  new ResizeObserver(showPicture).observe(demo);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    resume();
+  }).observe(demo);
+
+  showEnds();
+  showFilm();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(true);
+</script>

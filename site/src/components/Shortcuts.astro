@@ -1,0 +1,23 @@
+---
+import { shortcuts } from '../registry';
+
+interface Props {
+  zoomed?: boolean;
+}
+const { zoomed = false } = Astro.props;
+const shown = shortcuts.filter((shortcut) => shortcut.zoomed === zoomed);
+---
+
+<table>
+  <thead><tr><th>Action</th><th>Keys</th></tr></thead>
+  <tbody>
+    {
+      shown.map(({ name, keys }) => (
+        <tr>
+          <td>{name}</td>
+          <td>{keys.map((key, i) => <>{i > 0 && ' or '}<kbd>{key}</kbd></>)}</td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

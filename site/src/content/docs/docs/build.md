@@ -1,0 +1,54 @@
+---
+title: Build the app
+description: Build and run the app from its source code on Windows.
+---
+
+Until there is an installer, you build the app from its source code. These steps are for Windows, the only system it has been run on.
+
+## What you need
+
+- **Rust**, the stable version for MSVC, from [rustup.rs](https://rustup.rs)
+- **Visual Studio Build Tools** with the Windows SDK
+- **LLVM**, because the build needs its `libclang`
+- **FFmpeg**, version 9.1 or later, as a *shared LGPL* build that includes the headers
+
+## Point to FFmpeg
+
+Set `FFMPEG_DIR` to the folder of FFmpeg, and add its `bin` folder to `PATH`. Replace the path with yours:
+
+```powershell
+$env:FFMPEG_DIR = 'C:\ffmpeg'
+$env:PATH += ";$env:FFMPEG_DIR\bin"
+```
+
+This lasts until you close the terminal.
+
+## Build and run
+
+In the folder of the source code:
+
+```powershell
+cargo run --release
+```
+
+The first build takes a while. To open a file right away, name it at the end:
+
+```powershell
+cargo run --release -- 'C:\Videos\film.mkv'
+```
+
+## Options
+
+| Option | What it does |
+|---|---|
+| `--mute` | Starts without sound |
+| `--gpu NAME` | Uses the graphics card with this in its name, for example `--gpu Intel` |
+| `--stats` | Prints measurements when the app closes |
+| `--exit-at-end` | Closes the app when the file ends |
+| `--exit-after SECONDS` | Closes the app after this time |
+| `--background` | Keeps the window off the screen, without sound. Meant for tests |
+
+## If it does not work
+
+- **"set FFMPEG_DIR to the folder of an LGPL shared FFmpeg build"** means that the variable is missing in this terminal. Set it as shown above.
+- **Pictures open but videos do not:** Windows can't find the FFmpeg files. Check that the `bin` folder is in `PATH`. Of all pictures, only AVIF needs FFmpeg.
