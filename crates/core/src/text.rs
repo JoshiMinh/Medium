@@ -1,6 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-//! Turns the bytes of a text file into text. Many old subtitles don't say how they are encoded.
+//! Turns the bytes of a text file into text. Many old subtitles and playlists don't say how they are
+//! encoded.
 
 use std::borrow::Cow;
 
@@ -22,8 +23,33 @@ pub fn decode(bytes: &[u8]) -> Cow<'_, str> {
     detector.guess(None, Utf8Detection::Allow).decode(bytes).0
 }
 
+/// Reads a letter written as `&name;` or `&#number;`, as in HTML and XML. Also returns its length.
+pub fn entity(text: &str) -> Option<(char, usize)> {
+    let end = text.bytes().take(12).position(|b| b == b';')?;
+    let name = text[..end].strip_prefix('&')?;
+    let letter = match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        "lrm" => '\u{200E}',
+        "rlm" => '\u{200F}',
+        _ => {
+            let number = name.strip_prefix('#')?;
+            let number = match number.strip_prefix(['x', 'X']) {
+                Some(number) => u32::from_str_radix(number, 16),
+                None => number.parse(),
+            };
+            char::from_u32(number.ok()?)?
+        }
+    };
+    Some((letter, end + 1))
+}
+
 /// Finds text with two bytes for each letter that has no mark at its start. Digits, spaces and line
-/// ends are everywhere in subtitles, and half of their bytes are zero.
+/// ends are everywhere in such files, and half of their bytes are zero.
 fn wide(bytes: &[u8]) -> Option<&'static Encoding> {
     let head = &bytes[..bytes.len().min(4096)];
     let zeros = |side: usize| {

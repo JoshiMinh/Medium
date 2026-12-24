@@ -2,6 +2,8 @@
 
 //! Styles inside a text: tags such as `<i>`, which most formats borrowed from HTML, and colours.
 
+use medium_core::text;
+
 use crate::ass;
 use crate::{Span, Style, Text};
 
@@ -60,18 +62,24 @@ impl Writer {
 
 /// Reads a text with tags like HTML. Also understands the commands in curly brackets that SubRip
 /// files borrowed from SubStation.
-pub fn html(text: &str) -> Text {
+pub fn html(source: &str) -> Text {
     let mut writer = Writer::default();
     let mut place = Default::default();
     // The style around each open tag.
     let mut open: Vec<(String, Style)> = Vec::new();
-    let mut rest = text;
+    let mut rest = source;
     while let Some(at) = rest.find(['<', '&', '{']) {
         writer.push(&rest[..at]);
         rest = &rest[at..];
         let length = match rest.as_bytes()[0] {
             b'<' => tag(rest, &mut writer, &mut open),
-            b'&' => entity(rest, &mut writer),
+            b'&' => match text::entity(rest) {
+                Some((letter, length)) => {
+                    writer.push(letter.encode_utf8(&mut [0; 4]));
+                    length
+                }
+                None => 0,
+            },
             _ => ass::commands(rest, &mut writer.style, &mut place),
         };
         if length == 0 {
@@ -146,36 +154,6 @@ pub fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
         quote @ ('"' | '\'') => value[1..].split(quote).next(),
         _ => value.split([' ', '>', '\t', '\n']).next(),
     }
-}
-
-/// Reads a letter written as `&name;` or `&#number;` and returns its length, or 0.
-fn entity(text: &str, writer: &mut Writer) -> usize {
-    let Some(end) = text.bytes().take(12).position(|b| b == b';') else {
-        return 0;
-    };
-    let name = &text[1..end];
-    let letter = match name {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        "apos" => Some('\''),
-        "nbsp" => Some(' '),
-        "lrm" => Some('\u{200E}'),
-        "rlm" => Some('\u{200F}'),
-        _ => name.strip_prefix('#').and_then(|number| {
-            let number = match number.strip_prefix(['x', 'X']) {
-                Some(number) => u32::from_str_radix(number, 16),
-                None => number.parse(),
-            };
-            char::from_u32(number.ok()?)
-        }),
-    };
-    let Some(letter) = letter else {
-        return 0;
-    };
-    writer.push(letter.encode_utf8(&mut [0; 4]));
-    end + 1
 }
 
 /// Reads a colour, from its name or as in `#FFCC00`.

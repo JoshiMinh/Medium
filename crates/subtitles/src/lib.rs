@@ -8,11 +8,12 @@
 
 mod ass;
 mod cues;
-mod encoding;
 mod markup;
 mod sami;
 mod timed;
 mod ttml;
+
+use medium_core::text;
 
 pub use ass::Styles;
 pub use cues::{Cue, Cues};
@@ -108,7 +109,7 @@ fn head(text: &str) -> String {
 
 /// The whole text of a SubStation file, or nothing for any other file.
 pub fn script(bytes: &[u8]) -> Option<String> {
-    let text = encoding::decode(bytes);
+    let text = text::decode(bytes);
     let is_script = head(&text).contains("[script info]");
     is_script.then(|| text.into())
 }
@@ -116,7 +117,7 @@ pub fn script(bytes: &[u8]) -> Option<String> {
 /// Reads a subtitle file that consists of text. The content says which format it is, whatever the
 /// file is called.
 pub fn read(bytes: &[u8]) -> Result<Vec<Cue>, &'static str> {
-    let text = encoding::decode(bytes);
+    let text = text::decode(bytes);
     let head = head(&text);
     let mut cues = if head.contains("<sami") {
         sami::read(&text)

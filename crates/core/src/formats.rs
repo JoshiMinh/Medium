@@ -254,6 +254,13 @@ fn is_one_of(path: &Path, extensions: &[&str]) -> bool {
     extension.is_some_and(|e| extensions.iter().any(|other| other.eq_ignore_ascii_case(e)))
 }
 
+/// Lists of files to play one after the other.
+pub const PLAYLISTS: &[&str] = &["m3u", "m3u8", "pls", "xspf", "cue", "wpl", "asx", "zpl"];
+
+pub fn is_playlist(path: &Path) -> bool {
+    is_one_of(path, PLAYLISTS)
+}
+
 pub fn is_subtitles(path: &Path) -> bool {
     is_one_of(path, SUBTITLES)
 }
@@ -342,11 +349,26 @@ mod tests {
         let promised: BTreeSet<&str> = list.split([',', '/']).map(str::trim).collect();
         assert_eq!(SUBTITLES.iter().copied().collect::<BTreeSet<_>>(), promised);
         assert!(DRAWN_SUBTITLES.iter().all(|e| SUBTITLES.contains(e)));
-        assert!(
-            FORMATS
-                .iter()
-                .all(|f| f.extensions().all(|e| !SUBTITLES.contains(&e)))
+
+        let line = plan.lines().find_map(|l| l.strip_prefix("| Playlists | "));
+        let list = line
+            .unwrap()
+            .split(" so ")
+            .next()
+            .unwrap()
+            .replace(" and ", ", ");
+        let letters = |word: &str| word.replace(|c: char| !c.is_ascii_alphanumeric(), "");
+        let promised: BTreeSet<String> = list.split([',', ';']).map(letters).collect();
+        let ours = PLAYLISTS.iter().map(|e| e.to_string());
+        assert_eq!(
+            ours.chain([String::new()]).collect::<BTreeSet<_>>(),
+            promised
         );
+
+        let others: Vec<_> = SUBTITLES.iter().chain(PLAYLISTS).collect();
+        for extension in FORMATS.iter().flat_map(Format::extensions) {
+            assert!(!others.contains(&&extension), "{extension}");
+        }
     }
 
     #[test]

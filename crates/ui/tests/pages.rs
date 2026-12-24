@@ -6,9 +6,10 @@ mod common;
 
 use std::time::Duration;
 
-use common::{BOX, Drawing, PICTURE, SIZE, VIDEO, WORDS, views};
+use common::{BOX, Drawing, PICTURE, SIZE, VIDEO, WORDS, album, folder, views};
 use medium_core::Look;
 use medium_core::commands::{self, Command, ZOOM_STEP};
+use medium_core::queue::Queue;
 use medium_render::compiled_shaders;
 use medium_ui::{Action, Page, Pointer, Step, View, Zoom};
 
@@ -54,19 +55,20 @@ fn buttons_run_their_commands() {
 
 #[test]
 fn the_buttons_beside_play_go_through_the_folder() {
-    let place = |number| View {
-        place: Some((number, 3)),
+    let [first, second, last] = [1, 2, 3].map(|number| folder(number, 3));
+    let place = |queue| View {
+        queue: Some(queue),
         ..VIDEO
     };
     let (previous, next) = (LEFT + 22.0, LEFT + 122.0);
-    let drawing = open(&place(2));
+    let drawing = open(&place(&second));
     let action = [Action::Run(Command::Previous)];
     assert_eq!(click(&drawing, previous, ROW), action);
     assert_eq!(click(&drawing, next, ROW), [Action::Run(Command::Next)]);
     // Nothing comes before the first and after the last.
-    drawing.interface.show(&place(1), &LOOK);
+    drawing.interface.show(&place(&first), &LOOK);
     assert_eq!(click(&drawing, previous, ROW), []);
-    drawing.interface.show(&place(3), &LOOK);
+    drawing.interface.show(&place(&last), &LOOK);
     for _ in 0..3 {
         assert_eq!(click(&drawing, next, ROW), []);
     }
@@ -149,6 +151,7 @@ fn every_command_in_the_interface_exists() {
     for text in [
         include_str!("../ui/main.slint"),
         include_str!("../ui/parts.slint"),
+        // "Play entry" gets its number there, and the test of the list presses it.
     ] {
         for start in ["command: \"", "App.run(\""] {
             for part in text.split(start).skip(1) {
@@ -208,6 +211,67 @@ fn sound_tracks_and_subtitles_have_buttons() {
     }
 }
 
+fn playing(queue: &Queue) -> View<'_> {
+    View {
+        page: Page::Sound,
+        queue: Some(queue),
+        ..VIDEO
+    }
+}
+
+#[test]
+fn songs_can_be_chosen_from_the_list() {
+    let queue = album(1200);
+    let drawing = open(&playing(&queue));
+    let play = |number| Action::Run(Command::PlayEntry(number));
+    // Below the title, in rows of 52.
+    let (x, row) = (1000.0, |i: usize| 48.0 + 40.0 + 52.0 * i as f64 + 26.0);
+    assert_eq!(click(&drawing, x, row(0)), [play(1)]);
+    assert_eq!(click(&drawing, x, row(3)), [play(4)]);
+    let wheel = |x, y, steps| drawing.interface.point(Pointer::Wheel(x, y, steps));
+    // One step is nearly two rows.
+    wheel(x, row(3), -1.0);
+    assert_eq!(click(&drawing, x, row(3)), [play(6)]);
+    // Neither end hands the wheel on.
+    for steps in [100.0, 1.0, -10_000.0, -1.0] {
+        wheel(x, row(3), steps);
+    }
+    assert_eq!(drawing.interface.take_actions(), []);
+    let last_row = click(&drawing, x, 720.0 - 136.0 - 10.0);
+    assert_eq!(last_row, [play(1200)]);
+    // Beside the list, the app decides what the wheel does.
+    wheel(200.0, 300.0, -2.0);
+    assert_eq!(drawing.interface.take_actions(), [Action::Wheel(-2.0)]);
+
+    // Another song starts, and the list shows it wherever it was before.
+    for number in [600, 1, 1200, 1199] {
+        let mut queue = queue.clone();
+        queue.go_to(number);
+        drawing.interface.show(&playing(&queue), &LOOK);
+        let rows = (0..10).flat_map(|i| click(&drawing, x, row(i)));
+        assert!(rows.collect::<Vec<_>>().contains(&play(number)), "{number}");
+    }
+}
+
+#[test]
+fn music_can_be_shuffled_and_repeated() {
+    let mut queue = album(3);
+    let drawing = open(&playing(&queue));
+    let right = SIZE.0 as f64 - LEFT - 22.0;
+    for (number, command) in [(2.0, Command::Repeat), (3.0, Command::Shuffle)] {
+        let action = [Action::Run(command)];
+        assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
+    }
+    // The first song has one before it if the list repeats.
+    queue.go_to(1);
+    drawing.interface.show(&playing(&queue), &LOOK);
+    assert_eq!(click(&drawing, LEFT + 22.0, ROW), []);
+    queue.change_repeat();
+    drawing.interface.show(&playing(&queue), &LOOK);
+    let action = [Action::Run(Command::Previous)];
+    assert_eq!(click(&drawing, LEFT + 22.0, ROW), action);
+}
+
 #[test]
 fn a_picture_can_be_zoomed_moved_and_turned() {
     let enlarged = View {
@@ -217,7 +281,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
             part: 0.5,
             ..PICTURE.zoom.unwrap()
         }),
-        ..PICTURE
+        ..PICTURE.clone()
     };
     let drawing = open(&enlarged);
     let mut found = Vec::new();

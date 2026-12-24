@@ -1,0 +1,165 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! The way through a folder or playlist: what comes next, and when.
+
+use std::time::{Duration, Instant};
+
+use medium_core::playlist::{Entry, Playlist};
+use medium_core::queue::Repeat;
+
+use crate::opening::Opened;
+use crate::{App, name};
+
+/// How soon to look again whether a song has ended that is only a part of its file, at the least.
+const SONG_STEP: Duration = Duration::from_millis(5);
+
+/// Closer than this, in seconds, the next song in the same file follows without a gap.
+const NO_GAP: f64 = 0.01;
+
+impl App {
+    /// Starts with the first entry that can be opened.
+    pub fn open_playlist(&mut self, result: Result<Playlist, String>) {
+        let playlist = match result {
+            Ok(playlist) => playlist,
+            Err(problem) => return self.show_file_problem(&problem),
+        };
+        let left_out = playlist.left_out;
+        self.queue.show_playlist(playlist);
+        let Some(entry) = self.queue.current().cloned() else {
+            return;
+        };
+        let asked = self.current.as_ref().map(|current| current.asked);
+        self.open_new(entry);
+        if let Some((current, asked)) = self.current.as_mut().zip(asked) {
+            (current.asked, current.automatic) = (asked, true);
+        }
+        if left_out > 0 {
+            let end = if left_out == 1 { "" } else { "es" };
+            self.note(format!("Left out {left_out} internet address{end}"));
+        }
+    }
+
+    /// Opens the next or previous file of the folder or playlist.
+    pub fn browse(&mut self, forward: bool) {
+        if let Some(entry) = self.queue.step(forward).cloned() {
+            self.forward = forward;
+            self.play(entry);
+        }
+    }
+
+    /// Whether the file of an entry is the open one.
+    fn is_open(&self, entry: &Entry) -> bool {
+        let current = self.current.as_ref().filter(|_| self.has_time());
+        current.is_some_and(|current| current.path == entry.path)
+    }
+
+    /// The open file goes on as another entry.
+    fn rename(&mut self, entry: &Entry) {
+        self.shown.name = name(entry);
+        if let Some(current) = &mut self.current {
+            current.name.clone_from(&self.shown.name);
+        }
+        self.set_title(None);
+    }
+
+    /// Plays an entry from its start.
+    pub fn play(&mut self, entry: Entry) {
+        if self.is_open(&entry) {
+            // It is a part of the same file, or the same song again.
+            self.rename(&entry);
+            self.restart();
+        } else {
+            self.open_new(entry);
+        }
+    }
+
+    /// Plays the current entry again from its start.
+    pub fn restart(&mut self) {
+        self.seek(0.0);
+        self.stage.set_paused(false);
+    }
+
+    /// Goes on with the next entry because this one has ended or can't be opened. Returns whether
+    /// there is one.
+    pub fn go_on(&mut self) -> bool {
+        if !self.queue.goes_on() {
+            return false;
+        }
+        let end = self.queue.current().and_then(|entry| entry.end);
+        let Some(entry) = self.queue.step(true).cloned() else {
+            return false;
+        };
+        self.forward = true;
+        let follows = end.is_some_and(|end| (entry.start - end).abs() < NO_GAP);
+        if follows && self.is_open(&entry) && !self.stage.is_at_end() {
+            // The sound is already there. A seek would only interrupt it.
+            self.rename(&entry);
+        } else {
+            self.play(entry);
+        }
+        if let Some(current) = &mut self.current {
+            current.automatic = true;
+        }
+        true
+    }
+
+    /// The song or video has ended. Returns whether something plays now.
+    pub fn end_entry(&mut self) -> bool {
+        if self.file.is_none() || self.stage.is_paused() {
+            return false;
+        }
+        if self.queue.repeat() == Repeat::One && self.has_time() {
+            self.restart();
+            return true;
+        }
+        self.go_on()
+    }
+
+    /// Whether the current entry has ended and nothing follows.
+    pub fn is_at_end(&self) -> bool {
+        let end = self.queue.current().and_then(|entry| entry.end);
+        self.stage.is_at_end() || end.is_some_and(|end| self.stage.position() >= end)
+    }
+
+    /// Ends a song that is only a part of its file. Returns when to look again.
+    pub fn follow_songs(&mut self, now: Instant) -> Option<Instant> {
+        let end = self.queue.current()?.end?;
+        let is_quiet = self.file.is_none() || self.dragging.is_some() || self.stage.is_paused();
+        if is_quiet || self.stage.is_at_end() {
+            return None;
+        }
+        // After a seek, the position is already the new one.
+        let left = end - self.stage.position();
+        if left <= 0.0 {
+            if self.end_entry() {
+                return Some(now + SONG_STEP);
+            }
+            // Something else follows in the file, but it was shuffled to an earlier place.
+            self.stage.set_paused(true);
+            return None;
+        }
+        let left = Duration::try_from_secs_f64(left).ok()?;
+        now.checked_add(left.max(SONG_STEP))
+    }
+
+    /// Whether a video or music is open.
+    fn has_time(&self) -> bool {
+        matches!(self.file, Some(Opened::Media(_)))
+    }
+
+    /// Where in the file the current entry starts, in seconds.
+    pub fn start(&self) -> f64 {
+        self.queue.current().map_or(0.0, |entry| entry.start)
+    }
+
+    /// Seconds from the start of the current entry.
+    pub fn position(&self) -> f64 {
+        self.stage.position() - self.start()
+    }
+
+    /// How long the current entry is, in seconds.
+    pub fn duration(&self) -> Option<f64> {
+        let end = self.queue.current().and_then(|entry| entry.end);
+        Some(end.or(self.shown.duration)? - self.start())
+    }
+}

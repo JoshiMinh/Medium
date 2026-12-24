@@ -1,0 +1,130 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+import { Icon, Icons, Pressable } from "parts.slint";
+
+export struct Song {
+    name: string,
+    /// Such as "3:41". Empty if it isn't known.
+    length: string,
+}
+
+component Row inherits Pressable {
+    in property <int> number;
+    in property <length> number-width;
+    in property <Song> song;
+    in property <bool> is-current;
+
+    border-radius: 8px;
+    accessible-label: root.song.name;
+    accessible-item-selected: root.is-current;
+    // The one that plays also stands out while the pointer is elsewhere.
+    background: root.is-current && !root.has-hover ? Look.panel : self.usual-background;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            width: root.number-width;
+            if root.is-current: HorizontalLayout {
+                alignment: start;
+                Icon { width: 18px; shape: Icons.sound-track; colour: Look.accent; }
+            }
+            if !root.is-current: Text {
+                text: root.number;
+                color: Look.quiet;
+                font-size: Look.body;
+                accessible-role: none;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.song.name;
+            color: Look.ink;
+            font-size: Look.body;
+            font-weight: root.is-current ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if root.song.length != "": Text {
+            text: root.song.length;
+            color: Look.quiet;
+            font-size: Look.body;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// The songs that can be played, and which one is.
+export component Queue {
+    in property <string> title;
+    /// Such as "7 songs, 28 min".
+    in property <string> total;
+    in property <[Song]> songs;
+    in property <int> count;
+    /// Counted from 0.
+    in property <int> current;
+    /// How far the list is moved up. Negative, as Slint wants it.
+    in-out property <length> top <=> rows.content-y;
+    in property <length> row-height;
+
+    accessible-role: list;
+    accessible-label: root.title;
+
+    HorizontalLayout {
+        y: 0;
+        height: 40px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.title;
+            color: Look.ink;
+            font-size: Look.heading;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            text: root.total;
+            color: Look.quiet;
+            font-size: Look.body;
+            vertical-alignment: bottom;
+            // On the same line as the title.
+            height: 27px;
+        }
+    }
+
+    // At its ends the list ignores the wheel, which would then change the volume.
+    TouchArea {
+        y: 40px;
+        height: root.height - 40px;
+        scroll-event(event) => { accept }
+    }
+
+    rows := Flickable {
+        y: 40px;
+        height: root.height - 40px;
+        content-width: self.width;
+        content-height: root.count * root.row-height;
+
+        // Only the visible rows exist, so the length of the list doesn't matter.
+        property <int> first: clamp(floor(-self.content-y / root.row-height), 0, max(root.count - 1, 0));
+        property <int> visible-rows: ceil(self.height / root.row-height) + 1;
+        for i in min(rows.visible-rows, root.count - rows.first): Row {
+            property <int> index: rows.first + i;
+            y: self.index * root.row-height;
+            width: root.width;
+            height: root.row-height;
+            command: "Play entry=\{self.number}";
+            number: self.index + 1;
+            number-width: root.count < 100 ? 20px : root.count < 10000 ? 40px : 56px;
+            song: root.songs[self.index];
+            is-current: self.index == root.current;
+        }
+    }
+}

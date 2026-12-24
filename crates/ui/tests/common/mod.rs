@@ -5,6 +5,9 @@
 
 use std::sync::{Arc, LazyLock};
 
+use medium_core::folder::Folder;
+use medium_core::playlist::{Entry, Playlist};
+use medium_core::queue::Queue;
 use medium_render::{Gpu, GpuChoice, Layer};
 use medium_subtitles::{Content, Image, Place, Side, Span, Style, Text};
 use medium_ui::{Interface, Page, View, Zoom};
@@ -26,7 +29,7 @@ pub const VIDEO: View = View {
     volume: 0.72,
     muted: false,
     full_screen: false,
-    place: None,
+    queue: None,
     dropping: false,
     sound_track: "",
     has_subtitles: false,
@@ -38,12 +41,58 @@ pub const VIDEO: View = View {
     note: "",
 };
 
-pub const PICTURE: View = View {
+/// A folder without music, and which of its files is open, counted from 1.
+pub fn folder(number: usize, count: usize) -> Queue {
+    let mut queue = Queue::default();
+    queue.show_folder(Folder {
+        files: (1..=count).map(|i| format!("{i}.jpg").into()).collect(),
+        at: number - 1,
+        is_music: false,
+    });
+    queue
+}
+
+/// Songs, some with a length.
+pub fn album(count: usize) -> Queue {
+    let names = [
+        "Moorings",
+        "Slack Water",
+        "Paper Boats",
+        "Neap",
+        "The Long Pier",
+    ];
+    let entry = |i: usize| Entry {
+        title: names.get(i).map(|name| name.to_string()),
+        length: (count < 10).then_some(200.0 + 17.0 * i as f64),
+        ..Entry::file(format!("A much longer name of a song, number {i}.flac").into())
+    };
+    let mut queue = Queue::default();
+    queue.show_playlist(Playlist {
+        name: "Low Tide".into(),
+        entries: (0..count).map(entry).collect(),
+        left_out: 0,
+    });
+    queue.go_to(2);
+    queue
+}
+
+static PICTURES: LazyLock<Queue> = LazyLock::new(|| folder(7, 48));
+static VIDEOS: LazyLock<Queue> = LazyLock::new(|| folder(2, 3));
+static ALBUM: LazyLock<Queue> = LazyLock::new(|| album(7));
+static MANY_SONGS: LazyLock<Queue> = LazyLock::new(|| {
+    let mut queue = album(1200);
+    queue.toggle_shuffle();
+    queue.change_repeat();
+    queue.go_to(600);
+    queue
+});
+
+pub static PICTURE: LazyLock<View> = LazyLock::new(|| View {
     page: Page::Picture,
     can_play: false,
     has_sound: false,
     duration: None,
-    place: Some((7, 48)),
+    queue: Some(&PICTURES),
     zoom: Some(Zoom {
         size: (6000, 4000),
         scale: 0.2,
@@ -51,7 +100,7 @@ pub const PICTURE: View = View {
         part: 0.0,
     }),
     ..VIDEO
-};
+});
 
 fn words(parts: &[(&str, Style)], down: Side) -> Arc<Content> {
     let span = |(text, style): &(&str, Style)| Span {
@@ -129,10 +178,17 @@ pub fn views() -> Vec<View<'static>> {
         View {
             page: Page::Sound,
             name: "Slack Water",
-            place: Some((1, 7)),
+            queue: Some(&ALBUM),
             ..VIDEO
         },
-        PICTURE,
+        View {
+            page: Page::Sound,
+            name: "A much longer name of a song, number 599.flac",
+            sound_track: "German",
+            queue: Some(&MANY_SONGS),
+            ..VIDEO
+        },
+        PICTURE.clone(),
         View {
             zoom: Some(Zoom {
                 size: (6000, 4000),
@@ -140,10 +196,10 @@ pub fn views() -> Vec<View<'static>> {
                 fits: false,
                 part: 0.4,
             }),
-            ..PICTURE
+            ..PICTURE.clone()
         },
         View {
-            place: Some((2, 3)),
+            queue: Some(&VIDEOS),
             ..VIDEO
         },
         View {
@@ -157,7 +213,7 @@ pub fn views() -> Vec<View<'static>> {
             subtitles_name: "English",
             sound_track: "German",
             subtitles: &WORDS,
-            place: Some((2, 3)),
+            queue: Some(&VIDEOS),
             note: "Subtitles: English",
             ..VIDEO
         },

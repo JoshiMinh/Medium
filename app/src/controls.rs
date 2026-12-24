@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use medium_core::queue::Queue;
 use medium_core::{Look, PRODUCT_NAME};
 use medium_media::Size;
 use medium_platform::{Os, Platform};
@@ -43,18 +44,20 @@ pub struct State {
     pub name: String,
     /// Why there is no file, for the page that says so.
     pub problem: String,
+    /// Where in the file the song starts, in seconds. A file can hold several.
+    pub start: f64,
     pub duration: Option<f64>,
     pub can_play: bool,
     pub has_sound: bool,
     pub playing: bool,
-    /// Where someone holds the seek bar, in seconds.
+    /// Where someone holds the seek bar, in seconds from the start of the song.
     pub held: Option<f64>,
     /// From 0 to 1.
     pub level: f64,
     pub muted: bool,
     pub full_screen: bool,
-    /// Which file of its folder this is, counted from 1, and how many there are.
-    pub place: Option<(usize, usize)>,
+    /// The folder or playlist of the open file.
+    pub queue: Queue,
     /// Someone holds a file over the window.
     pub dropping: bool,
     /// The sound track in use, if there are others too.
@@ -88,6 +91,8 @@ enum Message {
     Move(PhysicalPosition<f64>),
     /// The left button was pressed or released.
     Press(bool),
+    /// The wheel was turned by this many steps.
+    Turn(f64),
     Leave,
     /// Moves the keyboard to the next button, or back.
     MoveFocus(bool),
@@ -201,6 +206,11 @@ impl Controls {
     /// The left button was pressed or released.
     pub fn press(&self, pressed: bool) {
         self.send(Message::Press(pressed));
+    }
+
+    /// The wheel was turned by this many steps.
+    pub fn turn_wheel(&self, steps: f64) {
+        self.send(Message::Turn(steps));
     }
 
     /// The pointer left the window.
@@ -317,6 +327,12 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
                 }
             }
             Message::Press(pressed) => self.press(pressed),
+            Message::Turn(steps) => {
+                self.used = Instant::now();
+                if let Some(at) = self.pointer {
+                    self.interface.point(Pointer::Wheel(at.x, at.y, steps));
+                }
+            }
             // While a button is held, movements outside still arrive.
             Message::Leave if self.pressed => {}
             Message::Leave => self.leave(),
@@ -434,12 +450,12 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             can_play: state.can_play,
             has_sound: state.has_sound,
             playing: state.playing,
-            position: state.held.unwrap_or(position),
+            position: state.held.unwrap_or(position - state.start),
             duration: state.duration,
             volume: state.level,
             muted: state.muted,
             full_screen: state.full_screen,
-            place: state.place,
+            queue: Some(&state.queue),
             dropping: state.dropping,
             sound_track: &state.sound_track,
             has_subtitles: state.has_subtitles,

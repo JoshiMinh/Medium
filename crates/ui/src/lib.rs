@@ -6,6 +6,7 @@
 //! The app describes what to show in a `View`. The interface draws it into a texture, which the
 //! render thread lays over the picture. What the user asked for waits in `take_actions`.
 
+mod songs;
 mod subtitles;
 mod window;
 
@@ -16,6 +17,7 @@ use std::time::Duration;
 
 use medium_core::Look;
 use medium_core::commands::{self, Command};
+use medium_core::queue::{Entries, Queue, Repeat};
 use medium_render::{Gpu, Layer};
 use medium_subtitles::Content;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -28,6 +30,7 @@ mod generated {
 
 pub use generated::Page;
 use generated::{App, Drag, Main};
+use songs::Songs;
 
 use window::Canvas;
 
@@ -36,6 +39,9 @@ const ACCENTS: [[u8; 3]; 2] = [[0x60, 0xCD, 0xFF], [0x00, 0x5F, 0xB8]];
 
 /// Time between two images of an animation.
 const ANIMATION_STEP: Duration = Duration::from_millis(16);
+
+/// How far one step of the mouse wheel moves a list. The interface counts its steps with it too.
+const WHEEL_STEP: f32 = 100.0;
 
 /// The height of the area at the bottom where the controls are.
 pub const CONTROLS_HEIGHT: f64 = 120.0;
@@ -69,8 +75,8 @@ pub struct View<'a> {
     pub volume: f64,
     pub muted: bool,
     pub full_screen: bool,
-    /// Which file of its folder this is, counted from 1, and how many there are.
-    pub place: Option<(usize, usize)>,
+    /// The folder or playlist of the open file.
+    pub queue: Option<&'a Queue>,
     /// Someone holds a file over the window.
     pub dropping: bool,
     /// The sound track in use. Empty if there are no others.
@@ -114,6 +120,8 @@ pub enum Action {
     Zoom(f64),
     /// The picture was moved right and down, in the same units as the pointer.
     Move(f64, f64),
+    /// The mouse wheel was turned where the interface has no use for it, by this many steps.
+    Wheel(f64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -130,6 +138,8 @@ pub enum Pointer {
     Moved(f64, f64),
     Pressed(f64, f64),
     Released(f64, f64),
+    /// The wheel was turned at a position, by this many steps. Positive is up.
+    Wheel(f64, f64, f64),
     Left,
 }
 
@@ -142,6 +152,8 @@ pub struct Interface {
     duration: Rc<Cell<f64>>,
     /// The visible subtitles.
     subtitles: RefCell<Vec<Arc<Content>>>,
+    /// The songs in the list, and which one plays.
+    songs: RefCell<(Entries, usize)>,
 }
 
 impl Interface {
@@ -199,12 +211,17 @@ impl Interface {
                 actions.borrow_mut().push(action);
             }
         });
+        main.on_wheel_turned({
+            let actions = actions.clone();
+            move |steps| actions.borrow_mut().push(Action::Wheel(steps.into()))
+        });
         let interface = Self {
             canvas,
             main,
             actions,
             duration,
             subtitles: RefCell::default(),
+            songs: RefCell::default(),
         };
         interface.resize(size, scale);
         interface.send(WindowEvent::WindowActiveChanged(true));
@@ -251,11 +268,7 @@ impl Interface {
         main.set_muted(view.muted);
         main.set_fills_screen(view.full_screen);
         main.set_dropping(view.dropping);
-        let (number, count) = view.place.unwrap_or((1, 1));
-        main.set_can_browse(count > 1);
-        main.set_has_previous(number > 1);
-        main.set_has_next(number < count);
-        main.set_place(format!("{number} of {count}").into());
+        self.show_queue(view);
         main.set_sound_track(view.sound_track.into());
         main.set_has_subtitles(view.has_subtitles);
         main.set_subtitles(view.subtitles_name.into());
@@ -285,6 +298,42 @@ impl Interface {
         }
     }
 
+    fn show_queue(&self, view: &View) {
+        let (main, nothing) = (&self.main, Queue::default());
+        let queue = view.queue.unwrap_or(&nothing);
+        let (number, count) = queue.place().unwrap_or((1, 1));
+        main.set_can_browse(count > 1);
+        main.set_has_previous(queue.neighbour(false).is_some());
+        main.set_has_next(queue.neighbour(true).is_some());
+        main.set_place(format!("{number} of {count}").into());
+        main.set_can_shuffle(queue.goes_on() && count > 1);
+        main.set_shuffled(queue.is_shuffled());
+        main.set_repeat(match queue.repeat() {
+            Repeat::Off => generated::Repeat::Off,
+            Repeat::All => generated::Repeat::All,
+            Repeat::One => generated::Repeat::One,
+        });
+        if view.page != Page::Sound {
+            return;
+        }
+        let mut shown = self.songs.borrow_mut();
+        let is_new = shown.0 != *queue.entries();
+        if is_new {
+            main.set_queue_total(songs::total(queue.entries()).into());
+            main.set_song_count(count as i32);
+            main.set_songs(ModelRc::new(Songs(queue.entries().clone())));
+        }
+        main.set_queue_title(match queue.name() {
+            "" => "Queue".into(),
+            name => name.into(),
+        });
+        main.set_current_song(number as i32 - 1);
+        if is_new || shown.1 != number {
+            main.invoke_show_song(number as i32 - 1);
+            *shown = (queue.entries().clone(), number);
+        }
+    }
+
     fn show_subtitles(&self, subtitles: &[Arc<Content>]) {
         let mut shown = self.subtitles.borrow_mut();
         let is_same = |(a, b): (&Arc<Content>, &Arc<Content>)| Arc::ptr_eq(a, b);
@@ -310,6 +359,11 @@ impl Interface {
             Pointer::Released(x, y) => WindowEvent::PointerReleased {
                 position: at(x, y),
                 button,
+            },
+            Pointer::Wheel(x, y, steps) => WindowEvent::PointerScrolled {
+                position: at(x, y),
+                delta_x: 0.0,
+                delta_y: steps as f32 * WHEEL_STEP,
             },
             Pointer::Left => WindowEvent::PointerExited,
         });

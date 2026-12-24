@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks and zoom for pictures work. The filmstrip for pictures, playlists and settings have not been started.
+Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures and playlists work. The filmstrip for pictures and settings have not been started.
 
 ## Basic controls
 
@@ -8,7 +8,7 @@ The design follows the approved mock-ups. Four things differ for now:
 
 - **The title bar is the one of the system.** The mock-ups draw our own. In full screen the file name appears at the top.
 - **An "Open file" button is among the controls,** because the command palette does not exist yet.
-- **Buttons for missing functions are left out:** speed, shuffle, repeat, picture details and more.
+- **Buttons for missing functions are left out:** speed, night mode, picture details and more.
 - **Dragging the seek bar shows exact pictures,** one after the other as fast as they can be decoded. In long 4K videos that is slow; keyframes first would be faster.
 
 ### How it works
@@ -26,7 +26,7 @@ Opening one file makes the rest of its folder reachable, with buttons, Page Up a
 
 - **Order:** by name, as a person would sort: capitals don't matter and 2 comes before 10. It does not follow how a File Explorer window is sorted.
 - **What belongs together:** pictures and videos, as cameras store them. Music stays apart, because albums often come with a cover. Hidden files that start with a dot are left out.
-- **Both ends stop.** Nothing starts again from the other side.
+- **Both ends stop.** Only music can start again from the other side, if one asks for that. See [Playlists](#playlists).
 - **Music goes on with the next song by itself.** Videos and pictures don't.
 - **The next and previous pictures are decoded in advance,** first the one in the direction of travel, one at a time (`app/src/preloads.rs`). Together they may take 200 MB. Videos are not prepared.
 - **The folder is read again with every file,** in the background, so new and deleted files are noticed.
@@ -133,6 +133,29 @@ Limits:
 - **There is a short silence at each change,** while the new track is prepared and the device takes its first samples.
 - **In a file without video, a change to a track that is already over ends playback.**
 
+## Playlists
+
+Medium opens m3u, m3u8, pls, xspf, cue, wpl, asx and zpl files like any other file: with the button, by dropping, or from the command line. The player then goes through the list instead of the folder.
+
+- **Music shows the list beside the title,** as in the mock-ups, for a folder with music too. A click plays a song, and the wheel moves the list. Beside the list, the wheel still changes the volume. Below 880 px of width there is no room for it.
+- **What goes on by itself:** everything in a playlist, videos included, and folders with music. Videos and pictures in a folder still stop.
+- **Shuffle and repeat** have buttons and the keys of Windows Media Player, Ctrl+H and Ctrl+T. Repeat goes from off to all, to only this one, and back. Both stay until the program closes. Shuffling plays everything once, and the previous button goes back the same way.
+- **A cue sheet divides one file into songs.** Each has its own title, time and seek bar. Songs that follow each other in the file play on without a jump, so there is no gap. If the sheet names a `wav` file that is gone, a file with the same name and another music extension takes its place.
+- **Missing or broken files are passed over** when they come next by themselves. Someone who asks for one sees what is wrong. If nothing opens, the last problem is shown, so a repeating list comes to an end.
+- **The content decides the format,** except for cue sheets. The readers (`crates/core/src/playlist.rs`) accept what other programs write wrongly: tags in any case, a lone `&`, paths written like addresses, and old encodings.
+- **One list for all.** `crates/core/src/queue.rs` holds the order for folders and playlists. The interface makes only the visible rows, so the length does not matter.
+
+Limits:
+
+- **Addresses on the internet are left out,** and a note says how many. Playing them belongs to the network part of the plan. An `m3u8` file that describes a video stream says so.
+- **Automatic playlists of Windows Media Player** contain rules instead of files, and Medium says that it can't use them.
+- **Playlists inside playlists are left out.** Otherwise a list that names itself would never end.
+- **There is a short pause between separate files,** because the next one is opened only after the last one has ended.
+- **A list can't be changed or saved.** Several files can't be opened at once either.
+- **The list shows lengths only if the playlist gives them,** and file names for folders. Cover art, titles from the files themselves and the waveform of the mock-up are missing.
+- **Videos and pictures don't show the list,** as in the mock-ups. The buttons and keys work.
+- **A playlist can name a file on another computer.** Windows then contacts that computer, as it does for every other program. Be careful with playlists from strangers.
+
 ## Zoom, moving and turning
 
 Pictures can be enlarged up to 32 times, moved and turned by quarters.
@@ -232,6 +255,23 @@ Measured later the same day with three photos of 24 megapixels. Times run from t
 - **On a busy computer it is slower.** While a release build ran, one change took 183 ms, with 208 ms between two pictures.
 - **Not measured:** many tracks with high data rates, such as TrueHD, and when the sound really leaves the loudspeaker.
 
+### Playlists
+
+Release build on 2026-12-24, on the reference laptop, off-screen.
+
+| Playlist, 3 runs on NVIDIA | 1 entry | 100 | 100,000 (8 MB) |
+|---|---|---|---|
+| Start until the window is visible | 373 to 717 ms | 310 to 574 ms | 320 to 519 ms |
+| Private memory | 181 to 182 MB | 195 to 205 MB | 221 MB |
+
+- **The length of a list makes no difference that these runs could show.** The computer was busy, so the times vary more than that.
+- **There were no sound gaps** between the songs of a cue sheet, not even with 23 songs of 0.1 s in a row.
+- **4K60 10-bit HEVC is as smooth as before:** 0 dropped in 4 runs of 7 s on each GPU, and also 0 with the version before.
+- **On an overloaded computer, both versions drop pictures.** At 96 to 100% load on Intel, three runs of the version before dropped 2, 2 and 0, and three of this one 2, 0 and 12. One more run of this one dropped 4. These are too few runs to tell whether the two differ under such a load.
+- **Starting and memory did not get worse.** In turns with the version before, 3 runs each at about 92% load, the middle times were lower in all six cases, which must be chance. Private memory differs by at most 2 MB.
+- **The program grew by 0.38 MB,** from 26.30 to 26.68 MB.
+- **Not measured:** the pause between two separate files. The next file is opened only when the last one has ended, so albums without pauses have one.
+
 ### Zoom
 
 A photo of 24 megapixels, with mouse messages to a hidden window. Release build on 2026-12-24.
@@ -268,6 +308,10 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - `crates/render/src/lens.rs` tests the geometry alone, and all 8 orientations of the Exif standard against the image library. `crates/render/tests/decoding.rs` compares enlarged and turned pictures pixel by pixel on both GPUs, and plays a video that was filmed upright.
 - The wheel and dragging were tried on 2026-12-24 with mouse messages to the hidden window, on both GPUs. The picture ended where the calculation puts it, within 0.001 of its size. That was a trial by hand too.
 - `crates/styled/tests/drawing.rs` checks places, colours, movement, size and embedded fonts of ASS subtitles, and draws 300 damaged files. `crates/render/tests/decoding.rs` compares the result over a picture pixel by pixel on both GPUs. `app/tests/window.rs` counts the drawings while the real program plays, and runs it without libass. The tests that need libass skip themselves if it is missing.
+- `crates/core/src/playlist.rs` reads every playlist format in its tests, and 12,000 randomly damaged ones, each as a cue sheet and as any other format. `app/tests/window.rs` plays lists with missing and broken files, cue sheets, shuffled and repeated songs, and videos in a list.
+- The wheel and a click in the list were tried with mouse messages to the hidden window, on both GPUs. The right song played. That was a trial by hand.
+- **Tests that depend on time can fail on an overloaded computer.** With the tests of the renderer running beside them, 2 of the 48 window tests failed on 2026-12-24. Alone, all 48 passed. The version before starts the next song just as late.
+- **No playlists of real programs were tested.** The test files follow the descriptions of the formats and known habits of Windows Media Player, Winamp and VLC.
 - `crates/media/tests/tracks.rs` tells sound tracks apart by their tones, also when changes and jumps come at the same moment.
 
 ## Lessons
@@ -282,5 +326,6 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - Camera RAW and the extended picture formats.
 - Closed captions.
 - Screen readers can't read the interface. Slint supports them only through its own window code, which we do not use.
-- The volume is not remembered between starts.
+- The volume, shuffle and repeat are not remembered between starts.
+- Playlists can't be made or changed.
 - The notice that Slint's licence asks for must be in the app or on the download page before a release.

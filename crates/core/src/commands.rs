@@ -11,9 +11,15 @@ pub enum Command {
     Open(PathBuf),
     /// Lets the user choose a file to open.
     ChooseFile,
-    /// Opens the file before this one in its folder.
+    /// Opens the file before this one in its folder or playlist.
     Previous,
     Next,
+    /// Plays an entry of the folder or playlist, counted from 1.
+    PlayEntry(usize),
+    /// Plays the entries in a random order, or in that of the list again.
+    Shuffle,
+    /// Repeats the list, then only the open entry, then nothing.
+    Repeat,
     /// Pauses, continues, or plays again from the start after the end.
     PlayOrPause,
     /// Jumps by a number of seconds, backwards if negative. A picture has no time, so there it
@@ -179,6 +185,23 @@ pub const COMMANDS: &[Entry] = &[
         name: "Next",
         shortcuts: &[plain(Key::PageDown)],
         make: Make::Plain(|| Command::Next),
+    },
+    Entry {
+        name: "Play entry",
+        shortcuts: &[],
+        // Numbers below 0 become 0, and there is no such entry.
+        make: Make::WithNumber(|number| Command::PlayEntry(number as usize)),
+    },
+    // The next two have the shortcuts of the players that come with Windows.
+    Entry {
+        name: "Shuffle",
+        shortcuts: &[primary(Key::Letter('h'))],
+        make: Make::Plain(|| Command::Shuffle),
+    },
+    Entry {
+        name: "Repeat",
+        shortcuts: &[primary(Key::Letter('t'))],
+        make: Make::Plain(|| Command::Repeat),
     },
     Entry {
         name: "Play or pause",
@@ -432,6 +455,8 @@ mod tests {
     fn reads_commands_from_text() {
         assert_eq!(from_text("Play or pause"), Some(Command::PlayOrPause));
         assert_eq!(from_text("Go to=1.5"), Some(Command::GoTo(1.5)));
+        assert_eq!(from_text("Play entry=3"), Some(Command::PlayEntry(3)));
+        assert_eq!(from_text("Play entry=-1"), Some(Command::PlayEntry(0)));
         let path = Some(Command::Open("a=b.mkv".into()));
         assert_eq!(from_text("Open=a=b.mkv"), path);
         for bad in ["", "Dance", "Go to", "Go to=", "Go to=NaN", "Quit=1"] {

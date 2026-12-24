@@ -2,9 +2,12 @@
 
 import { Look } from "look.slint";
 import { App, Bubble, Drag, IconButton, Icons, PlainButton, Slider, TextButton } from "parts.slint";
+import { Queue, Song } from "queue.slint";
 import { Drawing, Subtitles, Words } from "subtitles.slint";
 
 export { App, Look }
+
+export enum Repeat { off, all, one }
 
 export enum Page {
     /// A file is being opened. The last picture stays visible.
@@ -132,6 +135,9 @@ component Controls {
     in property <string> scale;
     in property <bool> fits;
     in property <float> zoom-part;
+    in property <bool> can-shuffle;
+    in property <bool> shuffled;
+    in property <Repeat> repeat;
     callback seek(part: float, step: Drag);
     callback set-volume(volume: float);
     callback zoom(part: float);
@@ -269,6 +275,22 @@ component Controls {
                 shape: Icons.sound-track;
             }
         }
+        if root.can-shuffle && root.width >= (root.sound-track == "" ? 760px : 820px): Centred {
+            IconButton {
+                command: "Shuffle";
+                label: root.shuffled ? "Shuffle: on" : "Shuffle: off";
+                shape: Icons.shuffle;
+                is-on: root.shuffled;
+            }
+        }
+        if root.can-shuffle && root.width >= (root.sound-track == "" ? 760px : 820px): Centred {
+            IconButton {
+                command: "Repeat";
+                label: root.repeat == Repeat.off ? "Repeat: off" : root.repeat == Repeat.all ? "Repeat: all" : "Repeat: this one";
+                shape: root.repeat == Repeat.one ? Icons.repeat-one : Icons.repeat;
+                is-on: root.repeat != Repeat.off;
+            }
+        }
         if root.width >= 480px: Centred {
             IconButton { command: "Open file"; shape: Icons.folder; }
         }
@@ -299,12 +321,21 @@ export component Main inherits Window {
     in property <float> volume: 1;
     in property <bool> muted;
     in property <bool> fills-screen;
-    /// Whether the folder has other files, and on which sides.
+    /// Whether the folder or playlist has other files, and on which sides.
     in property <bool> can-browse;
     in property <bool> has-previous;
     in property <bool> has-next;
     /// Such as "7 of 48".
     in property <string> place;
+    /// The next file starts by itself, so shuffling and repeating make sense.
+    in property <bool> can-shuffle;
+    in property <bool> shuffled;
+    in property <Repeat> repeat;
+    in property <string> queue-title;
+    in property <string> queue-total;
+    in property <[Song]> songs;
+    in property <int> song-count;
+    in property <int> current-song;
     /// Someone holds a file over the window.
     in property <bool> dropping;
     /// The sound track in use. Empty if there are no others.
@@ -333,6 +364,25 @@ export component Main inherits Window {
     callback zoom(part: float);
     /// The picture was pulled right and down.
     callback move-picture(x: float, y: float);
+    /// The wheel was turned where nothing else needs it, by this many steps.
+    callback wheel-turned(steps: float);
+
+    /// The list of songs needs room beside the name of the open one.
+    property <bool> has-queue: root.page == Page.sound && root.can-browse && root.width >= 880px;
+    property <length> queue-top: 48px;
+    property <length> queue-height: root.height - root.queue-top - 136px;
+    property <length> song-height: 52px;
+    property <length> queue-offset;
+
+    /// Moves the list so that a song is visible, with one before and after it if possible.
+    public function show-song(index: int) {
+        root.queue-offset = clamp(root.queue-offset,
+            root.queue-height - 40px - (index + 2) * root.song-height,
+            (1 - index) * root.song-height);
+        root.queue-offset = clamp(root.queue-offset,
+            min(root.queue-height - 40px - root.song-count * root.song-height, 0px),
+            0px);
+    }
 
     property <bool> over-picture: root.page == Page.video || root.page == Page.picture;
     property <bool> has-controls: root.over-picture || root.page == Page.sound;
@@ -350,7 +400,7 @@ export component Main inherits Window {
     if root.page == Page.sound: Heading {
         x: root.width * 7.5%;
         y: (root.height - 104px - self.height) / 2;
-        width: root.width * 85%;
+        width: root.has-queue ? root.width * 45% : root.width * 85%;
         text: root.name;
     }
 
@@ -377,6 +427,10 @@ export component Main inherits Window {
         property <length> last-x;
         property <length> last-y;
         double-clicked => { App.run("Full screen"); }
+        scroll-event(event) => {
+            root.wheel-turned(event.delta-y / 100px);
+            accept
+        }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 self.last-x = self.mouse-x;
@@ -438,10 +492,28 @@ export component Main inherits Window {
             scale: root.scale;
             fits: root.fits;
             zoom-part: root.zoom-part;
+            can-shuffle: root.can-shuffle;
+            shuffled: root.shuffled;
+            repeat: root.repeat;
             zoom(part) => { root.zoom(part); }
             seek(part, step) => { root.seek(part, step); }
             set-volume(volume) => { root.set-volume(volume); }
         }
+    }
+
+    // After the controls, so that the keyboard reaches them first.
+    if root.has-queue: Queue {
+        x: root.width - self.width - max(root.width * 5%, 32px);
+        y: root.queue-top;
+        width: min(456px, root.width * 40%);
+        height: root.queue-height;
+        title: root.queue-title;
+        total: root.queue-total;
+        songs: root.songs;
+        count: root.song-count;
+        current: root.current-song;
+        row-height: root.song-height;
+        top <=> root.queue-offset;
     }
 
     if root.note != "": Bubble {

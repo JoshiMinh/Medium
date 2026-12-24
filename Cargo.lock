@@ -2579,6 +2579,10 @@ dependencies = [
 [[package]]
 name = "medium-core"
 version = "0.1.0"
+dependencies = [
+ "chardetng",
+ "encoding_rs",
+]
 
 [[package]]
 name = "medium-images"
@@ -2639,8 +2643,7 @@ dependencies = [
 name = "medium-subtitles"
 version = "0.1.0"
 dependencies = [
- "chardetng",
- "encoding_rs",
+ "medium-core",
  "roxmltree",
 ]
 

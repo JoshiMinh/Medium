@@ -12,9 +12,10 @@ use crate::formats::{self, Kind};
 /// as cameras store them. Music doesn't mix with them, because albums often come with a cover.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Folder {
-    files: Vec<PathBuf>,
+    pub files: Vec<PathBuf>,
     /// Which one is open.
-    at: usize,
+    pub at: usize,
+    pub is_music: bool,
 }
 
 impl Folder {
@@ -50,35 +51,8 @@ impl Folder {
         let at = at.or_else(|| files.iter().position(is_similar));
         Self {
             at: at.unwrap_or(0),
+            is_music: wants_music,
             files: files.into_iter().map(|(_, path)| path).collect(),
-        }
-    }
-
-    /// Which file is open, counted from 1, and how many there are.
-    pub fn place(&self) -> Option<(usize, usize)> {
-        (!self.files.is_empty()).then(|| (self.at + 1, self.files.len()))
-    }
-
-    pub fn neighbour(&self, forward: bool) -> Option<&Path> {
-        let at = match forward {
-            true => self.at + 1,
-            false => self.at.checked_sub(1)?,
-        };
-        self.files.get(at).map(PathBuf::as_path)
-    }
-
-    /// Goes to the next or previous file, unless this is the last or first one.
-    pub fn step(&mut self, forward: bool) -> Option<PathBuf> {
-        let file = self.neighbour(forward)?.to_path_buf();
-        self.at = if forward { self.at + 1 } else { self.at - 1 };
-        Some(file)
-    }
-
-    /// Goes to a file, or forgets everything if it is somewhere else.
-    pub fn go_to(&mut self, file: &Path) {
-        match self.files.iter().position(|other| other == file) {
-            Some(at) => self.at = at,
-            None => *self = Self::default(),
         }
     }
 }
@@ -238,10 +212,10 @@ mod tests {
         fs::create_dir(folder.0.join("folder.jpg")).unwrap();
         let pictures = folder.around("cover.png");
         assert_eq!(names(&pictures), ["2.MP4", "10.jpg", "cover.png"]);
-        assert_eq!(pictures.place(), Some((3, 3)));
+        assert_eq!((pictures.at, pictures.is_music), (2, false));
         let music = folder.around("Song 1.mp3");
         assert_eq!(names(&music), ["Song 1.mp3", "song 2.flac"]);
-        assert_eq!(music.place(), Some((1, 2)));
+        assert_eq!((music.at, music.is_music), (0, true));
     }
 
     #[test]
@@ -250,10 +224,10 @@ mod tests {
         assert_eq!(names(&folder.around("2.jpg")), ["1.jpg", "2.jpg", "3.jpg"]);
         let unknown = folder.around("readme");
         assert_eq!(names(&unknown), ["1.jpg", "3.jpg", "readme"]);
-        assert_eq!(unknown.place(), Some((3, 3)));
-        assert_eq!(folder.around("3.JPG").place(), Some((2, 2)));
+        assert_eq!(unknown.at, 2);
+        assert_eq!(folder.around("3.JPG").at, 1);
         let missing = Folder::around(&folder.0.join("nowhere").join("1.jpg"));
-        assert_eq!(missing.place(), Some((1, 1)));
+        assert_eq!((missing.files.len(), missing.at), (1, 0));
     }
 
     #[test]
@@ -276,20 +250,6 @@ mod tests {
         assert_eq!(names, ["film.de.idx", "Film.en.forced.SRT", "film.srt"]);
         let labels: Vec<_> = found.iter().flat_map(|path| label(path, &video)).collect();
         assert_eq!(labels, ["de", "en.forced", ""]);
-        assert_eq!(folder.around("film.mkv").place(), Some((1, 1)));
-    }
-
-    #[test]
-    fn stops_at_both_ends() {
-        let files = Temporary::new("steps", &["1.jpg", "2.jpg", "3.jpg"]);
-        let mut folder = files.around("2.jpg");
-        assert_eq!(folder.step(true), Some(files.0.join("3.jpg")));
-        assert_eq!(folder.step(true), None);
-        assert_eq!(folder.place(), Some((3, 3)));
-        folder.go_to(&files.0.join("1.jpg"));
-        assert_eq!(folder.step(false), None);
-        assert_eq!(folder.place(), Some((1, 3)));
-        folder.go_to(Path::new("elsewhere.jpg"));
-        assert_eq!((folder.place(), folder.step(true)), (None, None));
+        assert_eq!(folder.around("film.mkv").files, [video]);
     }
 }

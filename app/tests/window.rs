@@ -219,6 +219,190 @@ fn music_goes_on_with_the_next_song() {
     assert!(position > 0.2 && position < 2.5, "{position}");
 }
 
+/// Writes a playlist into a folder with three tones of three seconds, and returns its path.
+fn playlist(name: &str, text: &str) -> PathBuf {
+    let song = &test_media::FLAC;
+    let songs = ["1.flac", "2.flac", "3.flac"].map(|name| (name, song));
+    // The name keeps it apart from the folders of other tests.
+    let folder = test_media::folder(&format!("playlist {name}"), &songs).unwrap();
+    std::fs::write(folder.join("broken.flac"), "no sound").unwrap();
+    let file = folder.join(name);
+    std::fs::write(&file, text).unwrap();
+    file
+}
+
+fn values<'a, const N: usize>(text: &'a str, names: [&str; N]) -> [&'a str; N] {
+    names.map(|name| value(text, name))
+}
+
+const LISTED: [&str; 4] = ["name", "file", "playlist", "page"];
+
+#[test]
+fn a_playlist_plays_in_its_own_order() {
+    let list = "#EXTM3U\n#PLAYLIST:Tones\n#EXTINF:3,Third\n3.flac\nhttp://localhost/no\n\
+                1.flac\n#EXTINF:3,Second\n2.flac\n";
+    let file = playlist("tones.m3u8", list);
+    let text = browse(&file, &[]);
+    assert_eq!(values(&text, LISTED), ["Third", "1 of 3", "Tones", "Sound"]);
+    assert_eq!(value(&text, "note"), "Left out 1 internet address");
+    let text = browse(&file, &["Next"]);
+    assert_eq!(
+        values(&text, LISTED),
+        ["1.flac", "2 of 3", "Tones", "Sound"]
+    );
+    let text = browse(&file, &["Next", "Previous", "Previous"]);
+    assert_eq!(value(&text, "name"), "Third");
+    // Numbers that don't exist change nothing.
+    let play = ["Play entry=3", "Play entry=4", "Play entry=0"];
+    assert_eq!(value(&browse(&file, &play), "name"), "Second");
+    // Another file of the same folder leaves the playlist.
+    let other = format!("Open={}", file.with_file_name("broken.flac").display());
+    let output = run(&[
+        file.to_str().unwrap(),
+        "--stats",
+        "--at",
+        "1",
+        &other,
+        "--exit-after",
+        "2",
+    ]);
+    let text = assert_clean(&output);
+    assert_eq!(values(&text, ["playlist", "page"]), ["", "Problem"]);
+}
+
+#[test]
+fn a_playlist_goes_on_by_itself_and_passes_over_what_is_missing() {
+    let list = "[playlist]\nFile1=gone.flac\nFile2=1.flac\nFile3=broken.flac\nFile4=2.flac\n";
+    let file = playlist("gaps.pls", list);
+    let options = [file.to_str().unwrap(), "--stats", "--exit-after", "5"];
+    let output = run(&options);
+    let text = assert_clean(&output);
+    assert_eq!(values(&text, LISTED), ["2.flac", "4 of 4", "gaps", "Sound"]);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(errors.contains("passed over gone.flac: the file does not exist"));
+    assert!(errors.contains("passed over broken.flac"), "{errors}");
+    // Someone who asks for the broken one wants to know what is wrong.
+    let text = browse(&file, &["Next"]);
+    assert_eq!(values(&text, ["file", "page"]), ["3 of 4", "Problem"]);
+}
+
+#[test]
+fn a_playlist_without_files_that_open_says_why() {
+    let nothing = playlist("nothing.wpl", "<smil><body><seq></seq></body></smil>");
+    let gone = playlist("gone.m3u", "a.mp3\nb.mp3\nc.mp3\n");
+    for (file, problem) in [
+        (&nothing, "there is nothing in this playlist"),
+        (&gone, "the file does not exist"),
+    ] {
+        let output = run(&[file.to_str().unwrap(), "--stats", "--exit-after", "1"]);
+        assert_eq!(value(&assert_clean(&output), "page"), "Problem");
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(errors.contains(problem), "{errors}");
+    }
+    // Even if the list repeats, this comes to an end.
+    let songs = playlist("songs.m3u", "1.flac\n2.flac\n");
+    let open = format!("Open={}", gone.display());
+    let output = run(&[
+        songs.to_str().unwrap(),
+        "--stats",
+        "--at",
+        "0.5",
+        "Repeat",
+        "--at",
+        "0.6",
+        &open,
+        "--exit-after",
+        "2",
+    ]);
+    let text = assert_clean(&output);
+    assert_eq!(values(&text, ["repeat", "page"]), ["All", "Problem"]);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(errors.lines().count(), 3, "{errors}");
+}
+
+/// One file with three songs of a second.
+const SHEET: &str = "TITLE \"Tones\"\nFILE \"1.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"One\"\n\
+                     INDEX 01 00:00:00\nTRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:01:00\n\
+                     TRACK 03 AUDIO\nTITLE \"Three\"\nINDEX 01 00:02:00\n";
+
+#[test]
+fn the_songs_of_a_cue_sheet_follow_without_a_gap() {
+    let file = playlist("sheet.cue", SHEET);
+    let options = [file.to_str().unwrap(), "--stats", "--exit-after", "1.5"];
+    let text = assert_clean(&run(&options));
+    assert_eq!(values(&text, LISTED), ["Two", "2 of 3", "Tones", "Sound"]);
+    let position = number(&text, "position");
+    assert!(position > 1.0 && position < 2.0, "{position}");
+    assert_eq!(value(&text, "sound gaps"), "0");
+    // While paused, nothing goes on, and every time counts from the start of the song.
+    let text = browse(
+        &file,
+        &[
+            "Play or pause",
+            "Play entry=2",
+            "Play or pause",
+            "Go to=0.5",
+        ],
+    );
+    assert_eq!(value(&text, "name"), "Two");
+    assert_eq!(number(&text, "position"), 1.5);
+    let text = browse(
+        &file,
+        &["Play or pause", "Play entry=3", "Play or pause", "Back"],
+    );
+    assert_eq!(values(&text, ["name", "position"]), ["Three", "2.000 s"]);
+}
+
+#[test]
+fn songs_can_be_repeated_and_shuffled() {
+    let file = playlist("again.cue", SHEET);
+    let play = |commands: &[&str], time: &str| {
+        let timed = commands.iter().flat_map(|c| ["--at", "0.3", c]);
+        let all = [file.to_str().unwrap(), "--stats", "--exit-after", time];
+        assert_clean(&run(&all.into_iter().chain(timed).collect::<Vec<_>>()))
+    };
+    let names = ["name", "repeat"];
+    // All of it takes three seconds, and one song takes one.
+    let text = play(&["Repeat"], "3.6");
+    assert_eq!(values(&text, names), ["One", "All"]);
+    let text = play(&["Repeat", "Repeat"], "2.6");
+    assert_eq!(values(&text, names), ["One", "One"]);
+    assert!(number(&text, "position") < 1.0);
+    let text = play(&["Repeat"; 3], "1.5");
+    assert_eq!(values(&text, names), ["Two", "Off"]);
+    // Whatever the order is, everything ends after three songs.
+    let text = play(&["Shuffle"], "4.5");
+    assert_eq!(value(&text, "shuffled"), "true");
+    let (end, place) = (number(&text, "position"), value(&text, "name"));
+    let expected = if place == "Two" { 2.0 } else { 3.0 };
+    assert!(
+        place != "One" && (end - expected).abs() < 0.1,
+        "{place}: {end}"
+    );
+    let text = play(&["Shuffle", "Shuffle"], "1.5");
+    assert_eq!(values(&text, ["shuffled", "name"]), ["false", "Two"]);
+}
+
+#[test]
+fn videos_in_a_playlist_go_on() {
+    let videos = [
+        ("a.mp4", &test_media::SEEKING[0]),
+        ("b.png", &test_media::STILLS[0]),
+    ];
+    let folder = test_media::folder("video list", &videos).unwrap();
+    let file = folder.join("list.asx");
+    let entry = |name| format!("<Entry><Ref Href=\"{name}\"/></entry>");
+    std::fs::write(
+        &file,
+        format!("<ASX>{}{}</ASX>", entry("a.mp4"), entry("b.png")),
+    )
+    .unwrap();
+    let skip = ["--at", "0.5", "Go to=3.5", "--exit-after", "2.5"];
+    let options = [&[file.to_str().unwrap(), "--stats"][..], &skip].concat();
+    let text = assert_clean(&run(&options));
+    assert_eq!(values(&text, ["file", "page"]), ["2 of 2", "Picture"]);
+}
+
 /// The value a program printed after a name.
 fn value<'a>(text: &'a str, name: &str) -> &'a str {
     let line = text.lines().find_map(|line| line.strip_prefix(name));

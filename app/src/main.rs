@@ -3,6 +3,7 @@
 // Without this, Windows opens a console beside the window. Output still reaches a pipe or file.
 #![windows_subsystem = "windows"]
 
+mod browsing;
 mod controls;
 mod keys;
 mod messages;
@@ -29,6 +30,8 @@ use medium_core::PRODUCT_NAME;
 use medium_core::commands::{self, Command, Shortcut, ZOOM_STEP};
 use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
+use medium_core::playlist::{self, Entry, Playlist};
+use medium_core::queue::{Queue, Repeat};
 use medium_media::Size;
 use medium_platform::{Os, Place, Platform, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
@@ -75,6 +78,8 @@ enum Event {
     Gpu(Result<(), String>),
     /// The number says which request it answers.
     Opened(u32, Result<Opened, String>),
+    /// The playlist with this number, or why it can't be read.
+    Playlist(u32, Result<Playlist, String>),
     /// The folder of the file with this number.
     Listed(u32, Folder),
     /// The subtitles of the video with this number.
@@ -100,6 +105,8 @@ struct Current {
     subtitles: Vec<PathBuf>,
     /// How the user looks at it, if it is a picture.
     lens: Lens,
+    /// The user didn't ask for this very file. It was next.
+    automatic: bool,
 }
 
 /// What the window shows. Stays while the next file opens.
@@ -126,17 +133,24 @@ struct Dragging {
 }
 
 impl Current {
-    fn new(path: PathBuf) -> Self {
-        let name = path.file_name().unwrap_or(path.as_os_str());
+    fn new(entry: Entry) -> Self {
         Self {
-            name: name.to_string_lossy().into_owned(),
-            path,
+            name: name(&entry),
             asked: Instant::now(),
-            time: 0.0,
+            time: entry.start,
+            path: entry.path,
             subtitles: Vec::new(),
             lens: Lens::default(),
+            automatic: false,
         }
     }
+}
+
+/// The title from the playlist, or the name of the file.
+fn name(entry: &Entry) -> String {
+    let file = entry.path.file_name().unwrap_or(entry.path.as_os_str());
+    let file = || file.to_string_lossy().into_owned();
+    entry.title.clone().unwrap_or_else(file)
 }
 
 struct App {
@@ -154,10 +168,12 @@ struct App {
     /// Why the program ends with an error.
     problem: Option<String>,
     current: Option<Current>,
-    /// The files beside the current one. Empty until they are known.
-    folder: Folder,
-    /// Which way the user last went through the folder.
+    /// The files beside the current one, or its playlist. Empty until they are known.
+    queue: Queue,
+    /// Which way the user last went through it.
     forward: bool,
+    /// How many files in a row could not be opened and were passed over.
+    passed_over: usize,
     preloads: Arc<Preloads>,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
@@ -197,18 +213,41 @@ impl App {
                 self.add_subtitles(path);
             }
             Command::Open(path) => {
-                self.folder.go_to(&path);
-                self.open_new(path);
+                let entry = self.queue.find(&path).cloned();
+                self.open_new(entry.unwrap_or_else(|| Entry::file(path)));
             }
             Command::Previous => self.browse(false),
             Command::Next => self.browse(true),
-            Command::PlayOrPause if self.stage.is_at_end() => {
-                self.seek(0.0);
-                self.stage.set_paused(false);
+            Command::PlayEntry(number) => {
+                if let Some(entry) = self.queue.go_to(number).cloned() {
+                    self.play(entry);
+                }
             }
+            Command::Shuffle if !self.queue.goes_on() => {
+                self.note("Only music and playlists can be shuffled".into());
+            }
+            Command::Shuffle => {
+                self.queue.toggle_shuffle();
+                let state = if self.queue.is_shuffled() {
+                    "on"
+                } else {
+                    "off"
+                };
+                self.note(format!("Shuffle: {state}"));
+            }
+            Command::Repeat => {
+                self.queue.change_repeat();
+                let state = match self.queue.repeat() {
+                    Repeat::Off => "off",
+                    Repeat::All => "all",
+                    Repeat::One => "this one",
+                };
+                self.note(format!("Repeat: {state}"));
+            }
+            Command::PlayOrPause if self.is_at_end() => self.restart(),
             Command::PlayOrPause => self.stage.set_paused(!self.stage.is_paused()),
             Command::Skip(seconds) => match self.shown.page {
-                Some(Page::Video | Page::Sound) => self.seek(self.stage.position() + seconds),
+                Some(Page::Video | Page::Sound) => self.seek(self.position() + seconds),
                 _ => self.browse(seconds > 0.0),
             },
             Command::GoTo(time) => self.seek(time),
@@ -276,8 +315,8 @@ impl App {
         both.is_some_and(|(lens, room)| lens.can_move(&room))
     }
 
-    fn open_new(&mut self, path: PathBuf) {
-        self.current = Some(Current::new(path));
+    fn open_new(&mut self, entry: Entry) {
+        self.current = Some(Current::new(entry));
         self.gpu_losses = 0;
         self.dragging = None;
         self.subtitles.close();
@@ -369,24 +408,17 @@ impl App {
         }
     }
 
-    /// Opens the next or previous file of the folder.
-    fn browse(&mut self, forward: bool) {
-        if let Some(path) = self.folder.step(forward) {
-            self.forward = forward;
-            self.open_new(path);
-        }
-    }
-
+    /// Goes to a time of the current entry.
     fn seek(&self, time: f64) {
         if let Some(file) = &self.file {
-            file.seek(time);
+            file.seek(self.start() + time.max(0.0));
             self.controls.refresh();
         }
     }
 
     /// Follows the seek bar. Playback rests meanwhile.
     fn drag(&mut self, step: Step, part: f64) {
-        let Some(duration) = self.shown.duration else {
+        let Some(duration) = self.duration() else {
             return;
         };
         let time = part * duration;
@@ -457,7 +489,9 @@ impl App {
             .map(|(name, kind)| (name, formats::extensions(kind)))
             .collect();
         filters[0].1.extend(formats::SUBTITLES);
+        filters[0].1.extend(formats::PLAYLISTS);
         filters.push(("Subtitles".into(), formats::SUBTITLES.to_vec()));
+        filters.push(("Playlists".into(), formats::PLAYLISTS.to_vec()));
         let events = self.events.clone();
         choose_file(window, &filters, move |path| {
             let _ = events.send_event(Event::Chosen(path));
@@ -491,7 +525,7 @@ impl App {
         let (gpu, turns) = (self.gpu.clone(), self.turns.clone());
         let (path, forward) = (current.path.clone(), self.forward);
         let added = current.subtitles.clone();
-        let preloads = self.preloads.clone();
+        let (preloads, mut queue) = (self.preloads.clone(), self.queue.clone());
         let settings = Settings {
             time: current.time,
             // After a loss, decode apart from the renderer, so it can't happen again.
@@ -501,6 +535,10 @@ impl App {
         };
         std::thread::spawn(move || {
             drop(old);
+            if formats::is_playlist(&path) {
+                let _ = events.send_event(Event::Playlist(number, playlist::read(&path)));
+                return;
+            }
             let is_current = || turns.is_current(number);
             let result = Opened::open(
                 &path,
@@ -526,10 +564,14 @@ impl App {
                 let found = subtitles::find(&path, &inside, &added);
                 let _ = events.send_event(Event::Found(number, found));
             }
-            let folder = Folder::around(&path);
-            let _ = events.send_event(Event::Listed(number, folder.clone()));
-            let sides = [forward, !forward].map(|side| folder.neighbour(side));
+            if !queue.is_playlist() {
+                let folder = Folder::around(&path);
+                let _ = events.send_event(Event::Listed(number, folder.clone()));
+                queue.show_folder(folder);
+            }
+            let sides = [forward, !forward].map(|side| queue.neighbour(side));
             let wanted = sides.into_iter().flatten().filter(|_| !is_media);
+            let wanted = wanted.map(|entry| entry.path.as_path());
             // Decoding would slow down the way of this picture to the window.
             stage.wait_for_picture();
             preloads.prepare(&wanted.collect::<Vec<_>>(), is_current);
@@ -583,7 +625,8 @@ impl App {
             page: shown.page.unwrap_or(Page::Opening),
             name: shown.name.clone(),
             problem: shown.problem.clone(),
-            duration: shown.duration,
+            start: self.start(),
+            duration: self.duration(),
             can_play: shown.can_play,
             has_sound: shown.has_sound,
             playing: !is_paused && (dragging.is_some() || !self.stage.is_at_end()),
@@ -591,7 +634,7 @@ impl App {
             level: self.level,
             muted: self.muted,
             full_screen: self.full_screen,
-            place: self.folder.place(),
+            queue: self.queue.clone(),
             dropping: self.dropping,
             sound_track: self.sound_track_name().into(),
             has_subtitles: self.subtitles.has_any(),
@@ -643,8 +686,20 @@ impl App {
         self.note(sentence(problem));
     }
 
-    /// The file can't be opened.
+    /// The file can't be opened. If it only came next, the one after it follows.
     fn show_file_problem(&mut self, problem: &str) {
+        let is_automatic = self.current.as_ref().is_some_and(|c| c.automatic);
+        let count = self.queue.entries().len();
+        if is_automatic && self.passed_over + 1 < count {
+            self.passed_over += 1;
+            let name = self.current.as_ref().map_or("", |c| &c.name);
+            warn(format_args!("passed over {name}: {problem}"));
+            if self.go_on() {
+                return;
+            }
+        }
+        self.passed_over = 0;
+        self.stage.clear();
         warn(format_args!("{problem}"));
         self.shown = Shown {
             page: Some(Page::Problem),
@@ -687,7 +742,7 @@ impl App {
         let asked = self.current.as_ref().map(|current| current.asked);
         let page = self.shown.page.unwrap_or(Page::Opening);
         let muted = if self.muted { ", muted" } else { "" };
-        let place = self.folder.place();
+        let place = self.queue.place();
         let place = place.map_or("-".into(), |(number, count)| format!("{number} of {count}"));
         let track = self.subtitles.track();
         let text = track.map_or(String::new(), |track| track.describe(self.stage.position()));
@@ -723,7 +778,11 @@ impl App {
             ("interface", between(start, self.interface_drawn)),
             ("compiled shaders", compiled_shaders().to_string()),
             ("page", format!("{page:?}")),
+            ("name", self.shown.name.clone()),
             ("file", place),
+            ("playlist", self.queue.name().into()),
+            ("shuffled", self.queue.is_shuffled().to_string()),
+            ("repeat", format!("{:?}", self.queue.repeat())),
             ("volume", format!("{}{muted}", self.level)),
             ("full screen", self.full_screen.to_string()),
             ("sound track", self.sound_track_name().into()),
@@ -752,6 +811,17 @@ impl App {
     fn refresh_look(&mut self) {
         if let Some(window) = &self.window {
             self.controls.refresh_look(window);
+        }
+    }
+
+    /// Changes the volume, or the size of a picture.
+    fn turn_wheel(&mut self, steps: f64) {
+        self.controls.wake();
+        if self.shown.has_sound {
+            self.set_volume(self.level + steps * WHEEL_STEP, false);
+        } else if self.shown.page == Some(Page::Picture) {
+            let at = self.pointer.map(|at| [at.x, at.y]);
+            self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
         }
     }
 
@@ -819,6 +889,7 @@ impl ApplicationHandler<Event> for App {
                     video_size: file.video_size(),
                 };
                 self.file = Some(file);
+                self.passed_over = 0;
                 self.set_title(None);
                 // After a lost GPU, the picture looks as before.
                 let lens = current.map(|current| current.lens);
@@ -826,13 +897,15 @@ impl ApplicationHandler<Event> for App {
                     self.stage.look(lens);
                 }
             }
-            Event::Opened(_, Err(problem)) => {
-                self.stage.clear();
-                self.show_file_problem(&problem);
+            Event::Opened(_, Err(problem)) => self.show_file_problem(&problem),
+            Event::Playlist(number, result) => {
+                if self.turns.is_current(number) {
+                    self.open_playlist(result);
+                }
             }
             Event::Listed(number, folder) => {
                 if self.turns.is_current(number) {
-                    self.folder = folder;
+                    self.queue.show_folder(folder);
                 }
             }
             Event::Found(number, choices) => {
@@ -889,6 +962,7 @@ impl ApplicationHandler<Event> for App {
                 Action::Run(command) => self.run(events, command),
                 Action::Seek(step, part) => self.drag(step, part),
                 Action::Zoom(part) => self.look(|lens, room| lens.zoom_to_part(room, part)),
+                Action::Wheel(steps) => self.turn_wheel(steps),
                 Action::Move(x, y) => {
                     let scale = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
                     self.look(|lens, room| lens.move_by(room, [x * scale, y * scale]));
@@ -901,12 +975,8 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             Event::Rendering(Report::End) if self.options.exit_at_end => events.exit(),
-            // Music goes on with the next song, unless another file is already being opened.
             Event::Rendering(Report::End) => {
-                let was_song = self.file.is_some() && self.shown.page == Some(Page::Sound);
-                if was_song && !self.stage.is_paused() {
-                    self.browse(true);
-                }
+                self.end_entry();
             }
             Event::Rendering(Report::GpuLost(problem)) => self.recover(problem),
             Event::Rendering(Report::Failed(problem)) => self.show_problem(&problem),
@@ -959,12 +1029,10 @@ impl ApplicationHandler<Event> for App {
                     MouseScrollDelta::LineDelta(_, y) => f64::from(y),
                     MouseScrollDelta::PixelDelta(to) => to.y / WHEEL_PIXELS,
                 };
-                if self.shown.has_sound {
-                    self.run(events, Command::ChangeVolume(steps * WHEEL_STEP));
-                } else if self.shown.page == Some(Page::Picture) {
-                    self.controls.wake();
-                    let at = self.pointer.map(|at| [at.x, at.y]);
-                    self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
+                match self.shown.page {
+                    // Over the list of songs, it moves the list. Only the interface knows.
+                    Some(Page::Sound) => self.controls.turn_wheel(steps),
+                    _ => self.turn_wheel(steps),
                 }
             }
             WindowEvent::Focused(true) if self.options.place == Place::Background => {
@@ -986,6 +1054,7 @@ impl ApplicationHandler<Event> for App {
             self.close_at,
             self.later.front().map(|(time, _)| *time),
             self.follow_drag(now),
+            self.follow_songs(now),
         ];
         self.controls.show(self.interface_state());
         match next.into_iter().flatten().min() {
@@ -1029,8 +1098,9 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         later: VecDeque::new(),
         problem: None,
         current: None,
-        folder: Folder::default(),
+        queue: Queue::default(),
         forward: true,
+        passed_over: 0,
         preloads: Arc::default(),
         shown: Shown::default(),
         gpu_losses: 0,
@@ -1057,7 +1127,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     // Opening the GPU takes longest, so it starts before the window.
     app.open_gpu(Weak::new());
     if let Some(Command::Open(path)) = command {
-        app.current = Some(Current::new(path));
+        app.current = Some(Current::new(Entry::file(path)));
         app.open();
     } else {
         app.shown.page = Some(Page::Start);
