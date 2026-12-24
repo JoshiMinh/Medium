@@ -8,6 +8,7 @@ use std::process::{Command, Output};
 use std::sync::{Condvar, Mutex};
 
 use test_media::Recipe;
+use test_media::subtitles::{SRT, WITH_SUBTITLES, with_subtitles};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_medium");
 
@@ -468,4 +469,121 @@ fn the_windows_program_contains_every_icon_size() {
             .any(|part| part[..16] == picture[..16] && part == picture);
         assert!(found, "a picture of {size} bytes is missing");
     }
+}
+
+/// Pauses a video, goes to a time, and returns what the program printed.
+fn look_at(file: &Path, commands: &[&str], time: f64) -> String {
+    let go = format!("Go to={time}");
+    browse(file, &[&[PAUSE], commands, &[&go]].concat())
+}
+
+#[test]
+fn shows_the_subtitles_that_a_video_contains() {
+    let [several, wanted, _, disc, ..] = &WITH_SUBTITLES;
+    let next = "Subtitles";
+    let cases = [
+        // Only what the file asks for appears by itself.
+        (wanted, &[][..], 1.5, "English", "We leave"),
+        (wanted, &[], 1.9, "English", ""),
+        (wanted, &[], 2.5, "English", "when the tide does."),
+        (several, &[], 1.5, "off", ""),
+        (several, &[next], 1.5, "English", "We leave"),
+        (
+            several,
+            &[next; 2],
+            2.5,
+            "German (Full)",
+            "when the tide does.",
+        ),
+        (several, &[next; 3], 1.5, "off", ""),
+        (disc, &[], 1.5, "Track 1", "a drawing of 200 x 30"),
+    ];
+    std::thread::scope(|threads| {
+        for (recipe, commands, time, name, text) in cases {
+            threads.spawn(move || {
+                let found = look_at(&with_subtitles(recipe).unwrap(), commands, time);
+                assert_eq!(value(&found, "subtitles"), name, "{}", recipe.name);
+                assert_eq!(value(&found, "subtitle text"), text, "{}", recipe.name);
+            });
+        }
+    });
+}
+
+/// A folder with a video, and subtitles beside it.
+fn folder_with_subtitles(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let folder = test_media::folder(name, &[("film.mp4", &test_media::SEEKING[0])]).unwrap();
+    for (name, text) in files {
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    folder
+}
+
+#[test]
+fn shows_the_subtitles_beside_a_video() {
+    let other = SRT.replace("We leave", "Wir gehen");
+    let files = [
+        ("film.en.srt", SRT),
+        ("film.srt", "no subtitles"),
+        ("other.srt", &other),
+    ];
+    let folder = folder_with_subtitles("beside", &files);
+    let film = folder.join("film.mp4");
+    let found = look_at(&film, &[], 1.5);
+    assert_eq!(value(&found, "subtitles"), "English");
+    assert_eq!(value(&found, "subtitle text"), "We leave");
+    assert_eq!(value(&found, "file"), "1 of 1");
+
+    // The user can add one without disturbing the video.
+    let open = format!("Open={}", folder.join("other.srt").display());
+    let found = look_at(&film, &[&open], 1.5);
+    assert_eq!(value(&found, "subtitles"), "other.srt");
+    assert_eq!(value(&found, "subtitle text"), "Wir gehen");
+    assert_eq!(value(&found, "page"), "Video");
+
+    // One that can't be read leaves the video alone, and says why.
+    let output = run(&[
+        film.to_str().unwrap(),
+        "--stats",
+        "--at",
+        "1",
+        "Subtitles",
+        "--exit-after",
+        "2",
+    ]);
+    let found = assert_clean(&output);
+    assert_eq!(value(&found, "subtitles"), "off");
+    let note = "There are no subtitles in this file.";
+    assert_eq!(value(&found, "note"), note);
+    assert_eq!(value(&found, "page"), "Video");
+}
+
+#[test]
+fn subtitles_without_a_video_say_what_to_do() {
+    let folder = folder_with_subtitles("alone", &[("film.srt", SRT)]);
+    let found = browse(&folder.join("film.srt"), &[]);
+    assert_eq!(value(&found, "page"), "Problem");
+}
+
+#[test]
+fn subtitles_can_be_shifted_and_resized() {
+    let film = folder_with_subtitles("shifted", &[("film.srt", SRT)]).join("film.mp4");
+    let found = look_at(&film, &["Subtitles later"; 3], 1.2);
+    assert_eq!(value(&found, "subtitle text"), "");
+    assert_eq!(value(&found, "note"), "Subtitles 0.3 s later");
+    let found = look_at(&film, &["Subtitles earlier"; 2], 0.9);
+    assert_eq!(value(&found, "subtitle text"), "We leave");
+    assert_eq!(value(&found, "note"), "Subtitles 0.2 s earlier");
+    let found = look_at(&film, &["Larger subtitles"; 2], 1.0);
+    assert_eq!(number(&found, "subtitle size"), 1.2);
+}
+
+#[test]
+fn subtitles_come_and_go_on_time() {
+    let file = with_subtitles(&WITH_SUBTITLES[1]).unwrap();
+    let output = run(&[file.to_str().unwrap(), "--stats", "--exit-at-end"]);
+    let text = assert_clean(&output);
+    println!("{text}");
+    assert_eq!(number(&text, "subtitle changes"), 4.0);
+    // Three pictures of this video. Other tests run at the same time.
+    assert!(number(&text, "latest subtitle") < 120.0);
 }

@@ -1,0 +1,16 @@
+[package]
+name = "medium-subtitles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# What Firefox uses for text that does not say how it is encoded.
+chardetng = "1"
+encoding_rs = "0.8"
+# The version that resvg uses too.
+roxmltree = "0.21"
+
+[lints]
+workspace = true

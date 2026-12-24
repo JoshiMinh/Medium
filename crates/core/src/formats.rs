@@ -241,6 +241,27 @@ pub fn kind_of(path: &Path) -> Option<Kind> {
     Some(format.kind)
 }
 
+/// Files with nothing but subtitles. They open beside a video, not on their own. Those that consist
+/// of drawings, as on discs, come last.
+pub const SUBTITLES: &[&str] = &[
+    "srt", "ass", "ssa", "vtt", "smi", "ttml", "dfxp", "sbv", "sub", "idx", "sup",
+];
+
+const DRAWN_SUBTITLES: &[&str] = &["sub", "idx", "sup"];
+
+fn is_one_of(path: &Path, extensions: &[&str]) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str());
+    extension.is_some_and(|e| extensions.iter().any(|other| other.eq_ignore_ascii_case(e)))
+}
+
+pub fn is_subtitles(path: &Path) -> bool {
+    is_one_of(path, SUBTITLES)
+}
+
+pub fn has_drawn_subtitles(path: &Path) -> bool {
+    is_one_of(path, DRAWN_SUBTITLES)
+}
+
 /// How much of a file `identify` needs.
 const HEAD: u64 = 4096;
 
@@ -315,6 +336,17 @@ mod tests {
         };
         assert_eq!(ours(|f| f.core), core);
         assert_eq!(ours(|f| f.extended), extended);
+
+        let line = plan.lines().find_map(|l| l.strip_prefix("| Subtitles | "));
+        let list = line.unwrap().split(';').next().unwrap();
+        let promised: BTreeSet<&str> = list.split([',', '/']).map(str::trim).collect();
+        assert_eq!(SUBTITLES.iter().copied().collect::<BTreeSet<_>>(), promised);
+        assert!(DRAWN_SUBTITLES.iter().all(|e| SUBTITLES.contains(e)));
+        assert!(
+            FORMATS
+                .iter()
+                .all(|f| f.extensions().all(|e| !SUBTITLES.contains(&e)))
+        );
     }
 
     #[test]

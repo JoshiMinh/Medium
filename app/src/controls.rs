@@ -21,9 +21,10 @@ use winit::window::Window;
 
 use crate::messages::warn;
 use crate::stage::Stage;
+use crate::subtitles::Track;
 
-/// How long the controls stay after the last movement.
-const REST: Duration = Duration::from_millis(2500);
+/// How long the controls stay after the last movement, and notes after their command.
+pub const REST: Duration = Duration::from_millis(2500);
 
 /// The least time between two drawings, about 60 a second.
 const SHORTEST_STEP: Duration = Duration::from_millis(16);
@@ -31,8 +32,11 @@ const SHORTEST_STEP: Duration = Duration::from_millis(16);
 /// How often the seek bar moves: once for each pixel, within these limits in seconds.
 const PIXEL_STEPS: (f64, f64) = (0.033, 0.25);
 
+/// If the position doesn't move yet, look again after this time for the next subtitle.
+const SUBTITLE_STEP: Duration = Duration::from_millis(4);
+
 /// What the interface shows, except the position, which it asks the stage for.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct State {
     pub page: Page,
     pub name: String,
@@ -52,6 +56,16 @@ pub struct State {
     pub place: Option<(usize, usize)>,
     /// Someone holds a file over the window.
     pub dropping: bool,
+    /// Whether the video has subtitles.
+    pub has_subtitles: bool,
+    /// The name of the visible ones. Empty if they are off.
+    pub subtitles_name: String,
+    pub subtitles: Option<Arc<Track>>,
+    pub subtitle_size: f64,
+    /// The width of the video divided by its height.
+    pub shape: Option<f64>,
+    /// What a command just did, and until when to show it.
+    pub note: Option<(String, Instant)>,
 }
 
 /// What the interface tells the app.
@@ -75,6 +89,8 @@ enum Message {
     PressFocused,
     /// Someone did something, so the controls appear.
     Wake,
+    /// The position jumped, or more subtitles are known.
+    Refresh,
     Quit,
 }
 
@@ -168,6 +184,11 @@ impl Controls {
         self.send(Message::Wake);
     }
 
+    /// Draws again what doesn't come from the state: the position and the subtitles.
+    pub fn refresh(&self) {
+        self.send(Message::Refresh);
+    }
+
     pub fn move_pointer(&self, to: PhysicalPosition<f64>) {
         self.send(Message::Move(to));
     }
@@ -216,6 +237,8 @@ struct Drawer<'a, R> {
     /// The stage has something from us to lay over the picture.
     covers: bool,
     drawn: Option<Instant>,
+    /// The position where the subtitles change next, during playback.
+    subtitles_due: Option<f64>,
 }
 
 impl<'a, R: Fn(Report)> Drawer<'a, R> {
@@ -240,6 +263,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             cursor_visible: true,
             covers: false,
             drawn: None,
+            subtitles_due: None,
         }
     }
 
@@ -300,6 +324,8 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
                 self.interface.press_focused();
             }
             Message::Wake => self.used = Instant::now(),
+            // After a jump, nothing is late.
+            Message::Refresh => self.subtitles_due = None,
             Message::Quit => {}
         }
     }
@@ -358,6 +384,10 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             (self.report)(Report::ShowCursor(awake));
         }
         let state = &self.state;
+        let position = self.stage.position();
+        let track = state.subtitles.as_ref();
+        let subtitles = track.map_or(Vec::new(), |track| track.at(position));
+        let note = state.note.as_ref().filter(|(_, until)| *until > now);
         let view = View {
             page: state.page,
             awake,
@@ -367,18 +397,27 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             can_play: state.can_play,
             has_sound: state.has_sound,
             playing: state.playing,
-            position: state.held.unwrap_or_else(|| self.stage.position()),
+            position: state.held.unwrap_or(position),
             duration: state.duration,
             volume: state.level,
             muted: state.muted,
             full_screen: state.full_screen,
             place: state.place,
             dropping: state.dropping,
+            has_subtitles: state.has_subtitles,
+            subtitles_name: &state.subtitles_name,
+            subtitles: &subtitles,
+            subtitle_size: state.subtitle_size,
+            shape: state.shape.unwrap_or(16.0 / 9.0),
+            note: note.map_or("", |(text, _)| text),
         };
         self.interface.show(&view, &self.look);
         let layer = self.interface.draw()?;
         if layer.is_some() && self.drawn.replace(now).is_none() {
             (self.report)(Report::Drawn(Instant::now()));
+        }
+        if let Some(due) = self.subtitles_due.filter(|due| *due <= position) {
+            self.stage.subtitles_changed(self.stage.position() - due);
         }
         if self.interface.is_invisible() {
             if std::mem::take(&mut self.covers) || layer.is_some() {
@@ -393,10 +432,18 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             let (shortest, longest) = PIXEL_STEPS;
             (duration / self.size.width.max(1.0)).clamp(shortest, longest)
         });
+        let due = track.and_then(|track| track.next_change(position));
+        self.subtitles_due = due.filter(|_| state.playing);
+        let next_subtitle = self.subtitles_due.and_then(|due| {
+            let wait = Duration::try_from_secs_f64(due - position).ok()?;
+            now.checked_add(wait.max(SUBTITLE_STEP))
+        });
         let changes = [
             self.interface.next_change().map(|time| now + time),
             step.map(|step| now + Duration::from_secs_f64(step)),
             hides_at.filter(|_| awake),
+            next_subtitle,
+            note.map(|(_, until)| *until),
         ];
         Ok(changes.into_iter().flatten().min())
     }

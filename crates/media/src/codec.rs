@@ -21,6 +21,21 @@ pub(crate) enum Received {
     End,
 }
 
+/// Decoded subtitles, as FFmpeg stores them.
+pub(crate) struct RawSubtitle(ff::AVSubtitle);
+
+impl RawSubtitle {
+    pub fn get(&self) -> &ff::AVSubtitle {
+        &self.0
+    }
+}
+
+impl Drop for RawSubtitle {
+    fn drop(&mut self) {
+        unsafe { ff::avsubtitle_free(&mut self.0) };
+    }
+}
+
 /// One open FFmpeg decoder.
 pub(crate) struct Codec {
     context: *mut ff::AVCodecContext,
@@ -121,6 +136,39 @@ impl Codec {
             ff::MEDIUM_AGAIN => Ok(Received::NeedsPacket),
             ff::MEDIUM_END => Ok(Received::End),
             code => check(code, "decode").map(|_| Received::Picture(raw)),
+        }
+    }
+
+    /// Decodes a packet of subtitles, which work in their own way. Returns nothing if more packets
+    /// are needed.
+    pub fn decode_subtitle(&mut self, packet: &Packet) -> Result<Option<RawSubtitle>, Error> {
+        let mut found = RawSubtitle(unsafe { std::mem::zeroed() });
+        let mut has_any = 0;
+        let code = unsafe {
+            ff::avcodec_decode_subtitle2(self.context, &mut found.0, &mut has_any, packet.0)
+        };
+        check(code, "decode")?;
+        Ok((has_any != 0).then_some(found))
+    }
+
+    /// The styles of text subtitles, in the format of SubStation files.
+    pub fn subtitle_header(&self) -> String {
+        let context = unsafe { &*self.context };
+        if context.subtitle_header.is_null() {
+            return String::new();
+        }
+        let length = context.subtitle_header_size.max(0) as usize;
+        let bytes = unsafe { std::slice::from_raw_parts(context.subtitle_header, length) };
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    /// The size of the picture that drawn subtitles are made for.
+    pub fn canvas(&self) -> (u32, u32) {
+        let context = unsafe { &*self.context };
+        // The size of European discs, if the file doesn't say.
+        match (context.width, context.height) {
+            (width, height) if width > 0 && height > 0 => (width as u32, height as u32),
+            _ => (720, 576),
         }
     }
 

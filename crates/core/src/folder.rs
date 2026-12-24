@@ -83,6 +83,43 @@ impl Folder {
     }
 }
 
+/// The subtitle files that belong to a video, by their names: `film.srt` and `film.en.srt`
+/// belong to `film.mkv`.
+pub fn subtitles_of(video: &Path) -> Vec<PathBuf> {
+    let video = std::path::absolute(video).unwrap_or_else(|_| video.into());
+    let entries = video.parent().and_then(|folder| fs::read_dir(folder).ok());
+    let mut files: Vec<PathBuf> = entries
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| formats::is_subtitles(path) && label(path, &video).is_some())
+        // Only describes its pictures together with an `idx` file, which opens both.
+        .filter(|path| !has_extension(path, "sub"))
+        .collect();
+    files.sort_by(|a, b| compare(&name(a), &name(b)));
+    files
+}
+
+fn has_extension(path: &Path, wanted: &str) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(wanted))
+}
+
+/// What the name of a subtitle file adds to that of its video, such as `en`. Nothing if the file
+/// belongs to something else.
+pub fn label(subtitles: &Path, video: &Path) -> Option<String> {
+    let [stem, video] = [subtitles, video].map(|path| path.file_stem().unwrap_or_default());
+    let [stem, video] = [stem, video].map(|stem| stem.to_string_lossy());
+    let (own, rest) = stem.split_at_checked(video.len())?;
+    let rest = match rest.strip_prefix('.') {
+        Some(rest) => rest,
+        None if rest.is_empty() => rest,
+        None => return None,
+    };
+    (own.to_lowercase() == video.to_lowercase()).then(|| rest.into())
+}
+
 fn name(path: &Path) -> String {
     let name = path.file_name().unwrap_or_default();
     name.to_string_lossy().into_owned()
@@ -217,6 +254,29 @@ mod tests {
         assert_eq!(folder.around("3.JPG").place(), Some((2, 2)));
         let missing = Folder::around(&folder.0.join("nowhere").join("1.jpg"));
         assert_eq!(missing.place(), Some((1, 1)));
+    }
+
+    #[test]
+    fn finds_the_subtitles_of_a_video() {
+        let files = [
+            "film.mkv",
+            "film.srt",
+            "Film.en.forced.SRT",
+            "film.de.idx",
+            "film.de.sub",
+            "film 2.srt",
+            "film2.srt",
+            "other.srt",
+            "film.txt",
+        ];
+        let folder = Temporary::new("subtitles", &files);
+        let video = folder.0.join("film.mkv");
+        let found = subtitles_of(&video);
+        let names: Vec<_> = found.iter().map(|path| name(path)).collect();
+        assert_eq!(names, ["film.de.idx", "Film.en.forced.SRT", "film.srt"]);
+        let labels: Vec<_> = found.iter().flat_map(|path| label(path, &video)).collect();
+        assert_eq!(labels, ["de", "en.forced", ""]);
+        assert_eq!(folder.around("film.mkv").place(), Some((1, 1)));
     }
 
     #[test]

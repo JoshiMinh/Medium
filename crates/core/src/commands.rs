@@ -27,6 +27,14 @@ pub enum Command {
     ChangeVolume(f64),
     /// Turns sound off or on.
     Mute,
+    /// Shows the next subtitles, or none after the last ones.
+    NextSubtitles,
+    /// Shows subtitles this many seconds later, or earlier if negative.
+    ShiftSubtitles(f64),
+    /// Makes subtitles this many times as large as usual.
+    SizeSubtitles(f64),
+    /// Adds to their size.
+    GrowSubtitles(f64),
     /// Fills the screen, or returns to the window.
     FullScreen,
     LeaveFullScreen,
@@ -38,7 +46,12 @@ impl Command {
     pub fn repeats(&self) -> bool {
         matches!(
             self,
-            Self::Skip(_) | Self::ChangeVolume(_) | Self::Previous | Self::Next
+            Self::Skip(_)
+                | Self::ChangeVolume(_)
+                | Self::Previous
+                | Self::Next
+                | Self::ShiftSubtitles(_)
+                | Self::GrowSubtitles(_)
         )
     }
 }
@@ -101,11 +114,8 @@ const fn plain(key: Key) -> Shortcut {
     }
 }
 
-const fn primary(letter: char) -> Shortcut {
-    Shortcut {
-        primary: true,
-        key: Key::Letter(letter),
-    }
+const fn primary(key: Key) -> Shortcut {
+    Shortcut { primary: true, key }
 }
 
 pub struct Entry {
@@ -123,7 +133,7 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "Open file",
-        shortcuts: &[primary('o')],
+        shortcuts: &[primary(Key::Letter('o'))],
         make: Make::Plain(|| Command::ChooseFile),
     },
     Entry {
@@ -182,6 +192,36 @@ pub const COMMANDS: &[Entry] = &[
         make: Make::Plain(|| Command::Mute),
     },
     Entry {
+        name: "Subtitles",
+        shortcuts: &[plain(Key::Letter('s'))],
+        make: Make::Plain(|| Command::NextSubtitles),
+    },
+    Entry {
+        name: "Subtitles earlier",
+        shortcuts: &[plain(Key::Letter('g'))],
+        make: Make::Plain(|| Command::ShiftSubtitles(-0.1)),
+    },
+    Entry {
+        name: "Subtitles later",
+        shortcuts: &[plain(Key::Letter('h'))],
+        make: Make::Plain(|| Command::ShiftSubtitles(0.1)),
+    },
+    Entry {
+        name: "Subtitle size",
+        shortcuts: &[],
+        make: Make::WithNumber(Command::SizeSubtitles),
+    },
+    Entry {
+        name: "Larger subtitles",
+        shortcuts: &[primary(Key::Up)],
+        make: Make::Plain(|| Command::GrowSubtitles(0.1)),
+    },
+    Entry {
+        name: "Smaller subtitles",
+        shortcuts: &[primary(Key::Down)],
+        make: Make::Plain(|| Command::GrowSubtitles(-0.1)),
+    },
+    Entry {
         name: "Full screen",
         shortcuts: &[plain(Key::Letter('f')), plain(Key::Function(11))],
         make: Make::Plain(|| Command::FullScreen),
@@ -193,7 +233,7 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "Quit",
-        shortcuts: &[primary('q')],
+        shortcuts: &[primary(Key::Letter('q'))],
         make: Make::Plain(|| Command::Quit),
     },
 ];

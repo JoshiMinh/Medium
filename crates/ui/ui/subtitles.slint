@@ -1,0 +1,102 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+
+/// Texts that share a place on the picture.
+export struct Words {
+    text: styled-text,
+    /// The same without colours, for the outline.
+    outline: styled-text,
+    /// 0 is left or top, 1 the middle, 2 right or bottom.
+    across: int,
+    down: int,
+}
+
+export struct Drawing {
+    image: image,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    /// The size of the picture that the position refers to.
+    canvas-width: length,
+    canvas-height: length,
+}
+
+component Outlined {
+    in property <Words> words;
+    in property <length> size;
+    property <length> thickness: max(1px, root.size * 6%);
+    preferred-height: front.preferred-height;
+
+    // Styled text can't have an outline, so dark copies lie around it.
+    for at in [
+        { x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 },
+        { x: -0.7, y: -0.7 }, { x: 0.7, y: -0.7 }, { x: -0.7, y: 0.7 }, { x: 0.7, y: 0.7 },
+        { x: 0, y: 1.5 },
+    ]: StyledText {
+        x: at.x * root.thickness;
+        y: at.y * root.thickness;
+        width: root.width;
+        height: root.height;
+        text: root.words.outline;
+        default-color: #000000e6;
+        default-font-size: root.size;
+        horizontal-alignment: front.horizontal-alignment;
+    }
+
+    front := StyledText {
+        width: root.width;
+        height: root.height;
+        text: root.words.text;
+        default-color: white;
+        default-font-size: root.size;
+        horizontal-alignment: root.words.across == 0 ? TextHorizontalAlignment.left
+            : root.words.across == 2 ? TextHorizontalAlignment.right
+            : TextHorizontalAlignment.center;
+    }
+}
+
+export component Subtitles {
+    in property <[Words]> words;
+    in property <[Drawing]> drawings;
+    /// How large the letters are. 1 is the usual size.
+    in property <float> size: 1;
+    /// The width of the video divided by its height.
+    in property <float> shape: 1.7778;
+    /// What the controls at the bottom cover.
+    in property <length> covered;
+
+    // Where the video is.
+    property <length> picture-width: min(root.width, root.height * root.shape);
+    property <length> picture-height: root.picture-width / root.shape;
+
+    // Texts at the bottom, in the middle and at the top.
+    for words in root.words: Outlined {
+        property <length> margin: root.height * 5%;
+        words: words;
+        size: max(16px, min(root.height, root.width * 0.5625) * 4.2%) * root.size;
+        x: root.width * 5%;
+        width: root.width * 90%;
+        height: self.preferred-height;
+        y: words.down == 0 ? self.margin
+            : words.down == 1 ? (root.height - self.height) / 2
+            : root.height - self.height - max(self.margin, root.covered);
+        animate y { duration: Look.fade; }
+    }
+
+    for drawing in root.drawings: Image {
+        // DVDs stretch their picture to the shape of the video. On others, pixels are square, and
+        // the picture can be higher than a video whose black bars were cut off.
+        property <bool> stretches: drawing.canvas-width <= 720px;
+        property <float> across: root.picture-width / drawing.canvas-width;
+        property <float> down: self.stretches ? root.picture-height / drawing.canvas-height : self.across;
+        property <length> top: (root.height - drawing.canvas-height * self.down) / 2;
+        source: drawing.image;
+        image-fit: fill;
+        x: (root.width - root.picture-width) / 2 + drawing.x * self.across;
+        y: clamp(self.top + drawing.y * self.down, 0px, max(0px, root.height - self.height - (drawing.y > drawing.canvas-height / 2 ? root.covered : 0px)));
+        width: drawing.width * self.across;
+        height: drawing.height * self.down;
+    }
+}

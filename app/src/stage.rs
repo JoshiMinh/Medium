@@ -41,6 +41,10 @@ pub struct Stats {
     pub longest_gap: Duration,
     /// The most a picture came after its time, in seconds.
     pub latest: f64,
+    /// How often the visible subtitles changed during playback.
+    pub subtitle_changes: u32,
+    /// The most a subtitle came or went after its time, in seconds.
+    pub latest_subtitle: f64,
     /// How often the sound device ran out of samples.
     pub sound_gaps: u32,
     /// How long the file had sound but no device to play it.
@@ -339,9 +343,15 @@ impl Stage {
 
     /// Seconds from the start of the file.
     pub fn position(&self) -> f64 {
+        self.place().1
+    }
+
+    /// The position, and the number of the seek it belongs to, for `wait`.
+    pub fn place(&self) -> (u64, f64) {
         let state = self.state();
         // Before the first sound reaches the loudspeaker, the clock is a moment behind.
-        state.position(Instant::now()).max(state.seek.time)
+        let position = state.position(Instant::now()).max(state.seek.time);
+        (state.seek.generation, position)
     }
 
     pub fn stats(&self) -> Stats {
@@ -393,6 +403,13 @@ impl Stage {
             std::thread::sleep(Duration::from_secs_f64(wait.max(0.0)).min(LONGEST_SLEEP));
             state = self.state();
         }
+    }
+
+    /// The interface with other subtitles is ready, this many seconds after their time.
+    pub fn subtitles_changed(&self, late: f64) {
+        let stats = &mut self.state().stats;
+        stats.subtitle_changes += 1;
+        stats.latest_subtitle = stats.latest_subtitle.max(late);
     }
 
     /// A frame reached the window.

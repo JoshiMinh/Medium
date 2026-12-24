@@ -3,7 +3,10 @@
 // Not every user needs everything.
 #![allow(dead_code)]
 
+use std::sync::{Arc, LazyLock};
+
 use medium_render::{Gpu, GpuChoice, Layer};
+use medium_subtitles::{Content, Image, Place, Side, Span, Style, Text};
 use medium_ui::{Interface, Page, View};
 
 pub const SIZE: (u32, u32) = (1280, 720);
@@ -25,7 +28,66 @@ pub const VIDEO: View = View {
     full_screen: false,
     place: None,
     dropping: false,
+    has_subtitles: false,
+    subtitles_name: "",
+    subtitles: &[],
+    subtitle_size: 1.0,
+    shape: 16.0 / 9.0,
+    note: "",
 };
+
+fn words(parts: &[(&str, Style)], down: Side) -> Arc<Content> {
+    let span = |(text, style): &(&str, Style)| Span {
+        text: text.to_string(),
+        style: *style,
+    };
+    let place = Place {
+        down,
+        ..Place::default()
+    };
+    Arc::new(Content::Text(Text {
+        spans: parts.iter().map(span).collect(),
+        place,
+    }))
+}
+
+/// Two lines at the bottom and one at the top.
+pub static WORDS: LazyLock<Vec<Arc<Content>>> = LazyLock::new(|| {
+    let plain = Style::default();
+    let italic = Style {
+        italic: true,
+        ..plain
+    };
+    let yellow = Style {
+        color: Some([255, 220, 60]),
+        ..plain
+    };
+    vec![
+        words(
+            &[
+                ("We leave when the ", plain),
+                ("tide", italic),
+                (" does,\n", plain),
+                ("not before.", yellow),
+            ],
+            Side::End,
+        ),
+        words(&[("[wind]", plain)], Side::Start),
+    ]
+});
+
+/// A red box near the bottom of a DVD's picture.
+pub static BOX: LazyLock<Vec<Arc<Content>>> = LazyLock::new(|| {
+    vec![Arc::new(Content::Image(Image {
+        x: 180,
+        y: 480,
+        width: 360,
+        height: 48,
+        canvas: (720, 576),
+        pixels: vec![1; 360 * 48],
+        palette: vec![[0; 4], [255, 0, 0, 255]],
+    }))]
+});
 
 /// Every page, and everything that can appear on one.
 pub fn views() -> Vec<View<'static>> {
@@ -71,6 +133,27 @@ pub fn views() -> Vec<View<'static>> {
         },
         start,
         problem,
+        View {
+            has_subtitles: true,
+            subtitles_name: "English",
+            subtitles: &WORDS,
+            place: Some((2, 3)),
+            note: "Subtitles: English",
+            ..VIDEO
+        },
+        View {
+            awake: false,
+            has_subtitles: true,
+            subtitles_name: "English",
+            subtitles: &WORDS,
+            subtitle_size: 1.5,
+            ..VIDEO
+        },
+        View {
+            has_subtitles: true,
+            subtitles: &BOX,
+            ..VIDEO
+        },
     ]
 }
 

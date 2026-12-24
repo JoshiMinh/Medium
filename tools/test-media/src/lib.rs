@@ -9,6 +9,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+pub mod subtitles;
+
 /// A file to make: its name, and what ffmpeg needs to make it.
 pub struct Recipe {
     pub name: &'static str,

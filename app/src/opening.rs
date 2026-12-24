@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use medium_core::PRODUCT_NAME;
 use medium_core::formats::{self, Kind};
-use medium_media::Input;
+use medium_media::{Input, SubtitleStream};
 use medium_render::Gpu;
 use medium_ui::Page;
 
@@ -64,8 +64,13 @@ impl Turns {
         self.asked.fetch_add(1, Ordering::Relaxed) + 1
     }
 
+    /// The number of the last request.
+    pub fn current(&self) -> u32 {
+        self.asked.load(Ordering::Relaxed)
+    }
+
     pub fn is_current(&self, number: u32) -> bool {
-        self.asked.load(Ordering::Relaxed) == number
+        self.current() == number
     }
 }
 
@@ -88,7 +93,10 @@ impl Opened {
         number: u32,
     ) -> Result<Option<Self>, String> {
         let format = formats::identify_file(path).map_err(|e| reason(&e))?;
-        let format = format.ok_or("the format is not recognised")?;
+        let format = format.ok_or_else(|| match formats::is_subtitles(path) {
+            true => "these are subtitles. Open the video first, then this file.",
+            false => "the format is not recognised",
+        })?;
         say(format_args!("format: {} ({:?})", format.name, format.kind));
         if format.kind == Kind::Picture {
             let _turn = turns.turn.lock();
@@ -134,6 +142,22 @@ impl Opened {
 
     pub fn has_sound(&self) -> bool {
         matches!(self, Self::Media(player) if player.has_sound)
+    }
+
+    /// The subtitles inside a video.
+    pub fn subtitles(&self) -> Vec<SubtitleStream> {
+        match self {
+            Self::Media(player) if player.has_video => player.subtitles.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The width of a video divided by its height.
+    pub fn shape(&self) -> Option<f64> {
+        match self {
+            Self::Media(player) => player.shape,
+            Self::Picture(_) => None,
+        }
     }
 
     /// In seconds, if it is known.

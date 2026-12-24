@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use medium_audio::Volume;
-use medium_media::{Frame, Input, Message, Output, Reader, Seek, VideoDecoder};
+use medium_media::{Frame, Input, Message, Output, Reader, Seek, SubtitleStream, VideoDecoder};
 use medium_platform::{Os, Platform};
 use medium_render::{Content, Gpu};
 
@@ -32,6 +32,10 @@ pub struct Player {
     pub duration: Option<f64>,
     pub has_video: bool,
     pub has_sound: bool,
+    /// The width of the picture divided by its height.
+    pub shape: Option<f64>,
+    /// The subtitles inside the file.
+    pub subtitles: Vec<SubtitleStream>,
     threads: Vec<JoinHandle<()>>,
     /// The video decoder in use, and what happened to those before it.
     decoder: Arc<Mutex<String>>,
@@ -55,6 +59,7 @@ impl Player {
             return Err("there is no video or sound in this file".into());
         }
         let (time, duration) = (settings.time, input.duration());
+        let subtitles = input.subtitles();
         let seek = stage.open(time, video.is_some(), sound.is_some());
         let mut player = Self {
             reader: Arc::new(Reader::start(input, &streams)),
@@ -63,6 +68,8 @@ impl Player {
             duration,
             has_video: video.is_some(),
             has_sound: sound.is_some(),
+            shape: video.as_ref().and_then(|stream| stream.shape()),
+            subtitles,
             threads: Vec::new(),
             decoder: Arc::default(),
             _gpu: gpu.clone(),

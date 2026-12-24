@@ -6,17 +6,20 @@
 //! The app describes what to show in a `View`. The interface draws it into a texture, which the
 //! render thread lays over the picture. What the user asked for waits in `take_actions`.
 
+mod subtitles;
 mod window;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use medium_core::Look;
 use medium_core::commands::{self, Command};
 use medium_render::{Gpu, Layer};
+use medium_subtitles::Content;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel};
 
 #[allow(clippy::all, unsafe_code)]
 mod generated {
@@ -61,6 +64,18 @@ pub struct View<'a> {
     pub place: Option<(usize, usize)>,
     /// Someone holds a file over the window.
     pub dropping: bool,
+    /// Whether the video has subtitles.
+    pub has_subtitles: bool,
+    /// The name of the visible ones. Empty if they are off.
+    pub subtitles_name: &'a str,
+    /// What they say now.
+    pub subtitles: &'a [Arc<Content>],
+    /// How large they are. 1 is the usual size.
+    pub subtitle_size: f64,
+    /// The width of the video divided by its height.
+    pub shape: f64,
+    /// What a command just did. Empty if there is nothing to say.
+    pub note: &'a str,
 }
 
 /// What the user asked for.
@@ -95,6 +110,8 @@ pub struct Interface {
     main: Main,
     actions: Rc<RefCell<Vec<Action>>>,
     duration: Rc<Cell<f64>>,
+    /// The visible subtitles.
+    subtitles: RefCell<Vec<Arc<Content>>>,
 }
 
 impl Interface {
@@ -146,6 +163,7 @@ impl Interface {
             main,
             actions,
             duration,
+            subtitles: RefCell::default(),
         };
         interface.resize(size, scale);
         interface.send(WindowEvent::WindowActiveChanged(true));
@@ -197,6 +215,12 @@ impl Interface {
         main.set_has_previous(number > 1);
         main.set_has_next(number < count);
         main.set_place(format!("{number} of {count}").into());
+        main.set_has_subtitles(view.has_subtitles);
+        main.set_subtitles(view.subtitles_name.into());
+        main.set_subtitle_size(view.subtitle_size as f32);
+        main.set_shape(view.shape as f32);
+        main.set_note(view.note.into());
+        self.show_subtitles(view.subtitles);
         let duration = view.duration.filter(|duration| *duration > 0.0);
         main.set_can_seek(duration.is_some());
         // Nobody sees the rest while it is hidden, so it need not be drawn again.
@@ -206,6 +230,19 @@ impl Interface {
             main.set_position(time(view.position).into());
             main.set_duration(time(duration).into());
         }
+    }
+
+    fn show_subtitles(&self, subtitles: &[Arc<Content>]) {
+        let mut shown = self.subtitles.borrow_mut();
+        let is_same = |(a, b): (&Arc<Content>, &Arc<Content>)| Arc::ptr_eq(a, b);
+        if shown.len() == subtitles.len() && shown.iter().zip(subtitles).all(is_same) {
+            return;
+        }
+        *shown = subtitles.to_vec();
+        let words = VecModel::from(subtitles::words(subtitles));
+        self.main.set_words(ModelRc::new(words));
+        let drawings = VecModel::from(subtitles::drawings(subtitles));
+        self.main.set_drawings(ModelRc::new(drawings));
     }
 
     pub fn point(&self, pointer: Pointer) {
@@ -258,7 +295,8 @@ impl Interface {
         let nothing = hides || main.get_page() == Page::Opening;
         // An animation starts only when it is drawn for the first time.
         let is_settled = !self.canvas.has_changed() && !main.window().has_active_animations();
-        nothing && !main.get_dropping() && is_settled
+        let has_more = !self.subtitles.borrow().is_empty() || !main.get_note().is_empty();
+        nothing && !has_more && !main.get_dropping() && is_settled
     }
 
     /// How long until the interface changes by itself.

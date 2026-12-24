@@ -13,6 +13,7 @@ mod gpu;
 mod input;
 mod pictures;
 mod reader;
+mod subtitles;
 mod video;
 
 pub use audio::{AudioDecoder, Samples, Sound};
@@ -22,6 +23,7 @@ pub use gpu::{GpuDevice, GpuTexture, check_libraries};
 pub use input::{Input, Packet, Stream};
 pub use pictures::{Picture, Pictures};
 pub use reader::{Message, Reader, Seek};
+pub use subtitles::{Progress, SubtitleReader, SubtitleStream};
 pub use video::{Output, VideoDecoder};
 
 #[allow(warnings, clippy::all)]

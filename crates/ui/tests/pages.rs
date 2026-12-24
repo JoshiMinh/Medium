@@ -6,7 +6,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Drawing, SIZE, VIDEO, views};
+use common::{BOX, Drawing, SIZE, VIDEO, WORDS, views};
 use medium_core::Look;
 use medium_core::commands::{self, Command};
 use medium_render::compiled_shaders;
@@ -189,6 +189,81 @@ fn draws_only_when_something_changes() {
     drawing.interface.show(&even_later, &LOOK);
     assert!(!drawing.draw(), "the seek bar is hidden");
     assert!(drawing.interface.is_invisible());
+}
+
+#[test]
+fn the_subtitles_button_comes_after_the_volume() {
+    let drawing = open(&View {
+        has_subtitles: true,
+        ..VIDEO
+    });
+    let place = SIZE.0 as f64 - LEFT - 22.0 - 2.0 * 48.0;
+    let action = [Action::Run(Command::NextSubtitles)];
+    assert_eq!(click(&drawing, place, ROW), action);
+}
+
+/// The first and last row where the picture is at least this red, green and blue.
+fn rows(drawing: &mut Drawing, color: [u8; 3]) -> Option<(usize, usize)> {
+    drawing.draw();
+    let pixels = drawing.pixels();
+    let is_it = |pixel: &[u8]| {
+        pixel
+            .iter()
+            .zip(color)
+            .all(|(value, least)| *value >= least)
+    };
+    let mut found = pixels
+        .chunks(SIZE.0 as usize * 4)
+        .enumerate()
+        .filter(|(_, row)| row.chunks(4).any(is_it))
+        .map(|(row, _)| row);
+    let first = found.next()?;
+    Some((first, found.next_back().unwrap_or(first)))
+}
+
+#[test]
+fn subtitles_stay_above_the_controls() {
+    let hidden = View {
+        awake: false,
+        subtitles: &WORDS[..1],
+        ..VIDEO
+    };
+    const WHITE: [u8; 3] = [250; 3];
+    let height = SIZE.1 as usize;
+    let mut drawing = open(&hidden);
+    assert!(!drawing.interface.is_invisible());
+    let (first, last) = rows(&mut drawing, WHITE).unwrap();
+    assert!(first > height * 3 / 4 && last < height * 95 / 100);
+    let awake = View {
+        awake: true,
+        ..hidden.clone()
+    };
+    drawing.interface.show(&awake, &LOOK);
+    assert!(rows(&mut drawing, WHITE).unwrap().0 < first - 50);
+    // The picture under them can still be clicked twice.
+    let (x, y) = (SIZE.0 as f64 / 2.0, height as f64 - 160.0);
+    click(&drawing, x, y);
+    let action = [Action::Run(Command::FullScreen)];
+    assert_eq!(click(&drawing, x, y), action);
+    let gone = View {
+        subtitles: &[],
+        ..hidden
+    };
+    drawing.interface.show(&gone, &LOOK);
+    assert_eq!(rows(&mut drawing, WHITE), None);
+    assert!(drawing.interface.is_invisible());
+}
+
+#[test]
+fn drawn_subtitles_lie_where_the_disc_puts_them() {
+    let mut drawing = open(&View {
+        awake: false,
+        subtitles: &BOX,
+        ..VIDEO
+    });
+    // The picture of the disc is 576 high, the window 720. The box goes from 480 to 528.
+    let (first, last) = rows(&mut drawing, [250, 0, 0]).unwrap();
+    assert!(first.abs_diff(600) <= 1 && last.abs_diff(659) <= 1);
 }
 
 #[test]

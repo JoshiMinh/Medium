@@ -12,6 +12,7 @@ medium-images.workspace = true
 medium-media.workspace = true
 medium-platform.workspace = true
 medium-render.workspace = true
+medium-subtitles.workspace = true
 medium-ui.workspace = true
 winit.workspace = true
 

@@ -59,6 +59,15 @@ pub struct Stream {
 
 unsafe impl Send for Stream {}
 
+impl Stream {
+    /// The width of the picture divided by its height.
+    pub fn shape(&self) -> Option<f64> {
+        let parameters = unsafe { &*self.parameters };
+        let (width, height) = (parameters.width, parameters.height);
+        (width > 0 && height > 0).then(|| width as f64 * self.pixel_shape / height as f64)
+    }
+}
+
 impl Drop for Stream {
     fn drop(&mut self) {
         unsafe { ff::avcodec_parameters_free(&mut self.parameters) };
@@ -145,10 +154,8 @@ impl Input {
     }
 
     pub(crate) fn stream(&self, index: usize) -> Result<Stream, Error> {
-        assert!(index < self.count());
+        let stream = self.source(index);
         unsafe {
-            // FFmpeg keeps the streams alive as long as the file is open.
-            let stream = *(*self.format).streams.add(index);
             let source = &*stream;
             let shape = ff::av_guess_sample_aspect_ratio(self.format, stream, null_mut());
             let result = Stream {
@@ -171,14 +178,20 @@ impl Input {
         }
     }
 
-    fn count(&self) -> usize {
+    /// FFmpeg's own description of a stream. Lives as long as the file is open.
+    pub(crate) fn source(&self, index: usize) -> *mut ff::AVStream {
+        assert!(index < self.count());
+        unsafe { *(*self.format).streams.add(index) }
+    }
+
+    pub(crate) fn count(&self) -> usize {
         unsafe { (*self.format).nb_streams as usize }
     }
 
     /// Every video stream of a picture file. The main picture comes first.
     pub(crate) fn pictures(&self) -> Vec<PictureStream> {
         let describe = |index| unsafe {
-            let source = &**(*self.format).streams.add(index);
+            let source = &*self.source(index);
             let parameters = &*source.codecpar;
             (parameters.codec_type == ff::AVMEDIA_TYPE_VIDEO).then(|| PictureStream {
                 index,
@@ -312,7 +325,7 @@ impl Input {
     }
 
     /// Seconds from the start of the file.
-    fn time(&self, packet: &Packet) -> Option<f64> {
+    pub(crate) fn time(&self, packet: &Packet) -> Option<f64> {
         let raw = packet.raw();
         let stamp = [raw.pts, raw.dts];
         let stamp = stamp.into_iter().find(|t| *t != ff::MEDIUM_NO_TIME)?;

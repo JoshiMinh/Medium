@@ -1,0 +1,557 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! Which subtitles a video has, which of them are visible, and the threads that read them.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
+use medium_core::{folder, formats, languages};
+use medium_media::{Input, SubtitleReader, SubtitleStream};
+use medium_subtitles::{Content, Cues};
+
+use crate::stage::Stage;
+
+/// How far reading starts before the wanted time, in seconds. Few subtitles are visible longer.
+const BEFORE: f64 = 10.0;
+
+/// How far it reads ahead.
+const AHEAD: f64 = 30.0;
+
+/// Drawn subtitles take a few hundred kilobytes each. With more than this, no more are read ahead.
+const MOST_BYTES: usize = 32 << 20;
+
+/// The longest time until a thread notices that nobody needs it any more.
+const LONGEST_WAIT: Duration = Duration::from_secs(2);
+
+/// Limits for the size of the letters. 1 is the usual size.
+const SIZES: (f64, f64) = (0.5, 3.0);
+
+/// The visible subtitles, shared by the thread that reads them and the interface.
+#[derive(Default)]
+pub struct Track(Mutex<State>);
+
+#[derive(Default)]
+struct State {
+    cues: Cues,
+    /// How much later than their time they appear, in seconds.
+    delay: f64,
+}
+
+/// Two are the same only if they are one.
+impl PartialEq for Track {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+impl Track {
+    fn with<T>(&self, work: impl FnOnce(&mut State) -> T) -> T {
+        work(&mut self.0.lock().unwrap())
+    }
+
+    /// What to show at a position in the video.
+    pub fn at(&self, position: f64) -> Vec<Arc<Content>> {
+        self.with(|state| state.cues.at(position - state.delay))
+    }
+
+    /// The words at a position, for the numbers that `--stats` prints.
+    pub fn describe(&self, position: f64) -> String {
+        let contents = self.at(position);
+        let words = contents.iter().map(|content| match &**content {
+            Content::Text(text) => text.plain().replace('\n', " / "),
+            Content::Image(image) => format!("a drawing of {} x {}", image.width, image.height),
+        });
+        words.collect::<Vec<_>>().join(" | ")
+    }
+
+    /// The position where that changes.
+    pub fn next_change(&self, position: f64) -> Option<f64> {
+        self.with(|state| {
+            let next = state.cues.next_change(position - state.delay)?;
+            Some(next + state.delay)
+        })
+    }
+}
+
+/// Subtitles that the user can choose.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    pub name: String,
+    source: Source,
+    /// Visible unless the user wants something else.
+    is_wanted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Source {
+    /// A file that consists of text.
+    Text(PathBuf),
+    /// Inside a video, or in the file of a disc, which is all that `is_alone` contains.
+    Stream {
+        path: PathBuf,
+        index: usize,
+        is_alone: bool,
+    },
+}
+
+/// Finds all subtitles of a video: files beside it, others that the user added, and those inside.
+/// Has to look at the folder, so it can take a moment.
+pub fn find(video: &Path, inside: &[SubtitleStream], added: &[PathBuf]) -> Vec<Choice> {
+    let beside = folder::subtitles_of(video);
+    let beside = beside.iter().filter(|path| !added.contains(path));
+    let files = beside.chain(added);
+    let files = files.flat_map(|path| open(path, video));
+    let inside = inside.iter().enumerate().map(|(i, stream)| Choice {
+        name: stream_name(stream, i),
+        source: Source::Stream {
+            path: video.into(),
+            index: stream.index,
+            is_alone: false,
+        },
+        is_wanted: stream.is_wanted,
+    });
+    let mut choices = Vec::new();
+    for choice in files.chain(inside) {
+        let choice = choice.named_apart_from(&choices);
+        choices.push(choice);
+    }
+    choices
+}
+
+impl Choice {
+    /// Choices are remembered by name, so each needs its own.
+    fn named_apart_from(mut self, others: &[Self]) -> Self {
+        let name = self.name.clone();
+        let mut number = 1;
+        while others.iter().any(|other| other.name == self.name) {
+            number += 1;
+            self.name = format!("{name} {number}");
+        }
+        self
+    }
+}
+
+/// What a file offers. That of a disc can hold several languages.
+pub fn open(path: &Path, video: &Path) -> Vec<Choice> {
+    let name = file_name(path, video);
+    let choice = |name, source| Choice {
+        name,
+        source,
+        is_wanted: true,
+    };
+    if !formats::has_drawn_subtitles(path) {
+        return vec![choice(name, Source::Text(path.into()))];
+    }
+    // The other file of the pair has no times.
+    let is_sub = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("sub"));
+    let path = if is_sub {
+        path.with_extension("idx")
+    } else {
+        path.into()
+    };
+    let streams = Input::open(&path).map(|input| input.subtitles());
+    let streams = streams.unwrap_or_default();
+    let has_many = streams.len() > 1;
+    let describe = |(i, stream): (usize, SubtitleStream)| {
+        let source = Source::Stream {
+            path: path.clone(),
+            index: stream.index,
+            is_alone: true,
+        };
+        let name = if has_many {
+            stream_name(&stream, i)
+        } else {
+            name.clone()
+        };
+        choice(name, source)
+    };
+    streams.into_iter().enumerate().map(describe).collect()
+}
+
+/// Puts a language and further words together, such as "English (forced)".
+fn describe(language: &str, details: &str) -> Option<String> {
+    let language = languages::name(language);
+    match (language, details) {
+        (Some(language), details) if details.eq_ignore_ascii_case(language) => {
+            Some(language.into())
+        }
+        (Some(language), "") => Some(language.into()),
+        (Some(language), details) => Some(format!("{language} ({details})")),
+        (None, "") => None,
+        (None, details) => Some(details.into()),
+    }
+}
+
+/// The number counts the subtitles of the file from 0.
+fn stream_name(stream: &SubtitleStream, number: usize) -> String {
+    let number = || format!("Track {}", number + 1);
+    describe(&stream.language, stream.title.trim()).unwrap_or_else(number)
+}
+
+/// The name for a file: what it adds to that of the video, or all of it.
+fn file_name(path: &Path, video: &Path) -> String {
+    let label = folder::label(path, video).unwrap_or_default();
+    let (first, rest) = label.split_once('.').unwrap_or((&label, ""));
+    let known = languages::name(first).and_then(|_| describe(first, &rest.replace('.', ", ")));
+    let whole = || {
+        path.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into()
+    };
+    known.unwrap_or_else(whole)
+}
+
+/// What the user last asked for. Also counts for the next videos.
+#[derive(Debug, Default, PartialEq)]
+enum Wanted {
+    /// Whatever the files suggest.
+    #[default]
+    Automatic,
+    Named(String),
+    Nothing,
+}
+
+/// Tells that cues were read, or why not.
+type Report = Arc<dyn Fn(Result<(), String>) + Send + Sync>;
+
+pub struct Subtitles {
+    stage: Arc<Stage>,
+    report: Report,
+    choices: Vec<Choice>,
+    chosen: Option<(usize, Arc<Track>)>,
+    wanted: Wanted,
+    delay: f64,
+    /// How large they are. 1 is the usual size.
+    pub size: f64,
+}
+
+impl Subtitles {
+    pub fn new(
+        stage: Arc<Stage>,
+        report: impl Fn(Result<(), String>) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            stage,
+            report: Arc::new(report),
+            choices: Vec::new(),
+            chosen: None,
+            wanted: Wanted::Automatic,
+            delay: 0.0,
+            size: 1.0,
+        }
+    }
+
+    /// Another file is being opened.
+    pub fn close(&mut self) {
+        self.choices.clear();
+        self.chosen = None;
+        self.delay = 0.0;
+    }
+
+    /// Takes over what `find` found, and shows the best of it.
+    pub fn offer(&mut self, choices: Vec<Choice>) {
+        self.choices = choices;
+        self.choose(self.preferred());
+    }
+
+    /// Adds a file that the user opened, and shows it. Returns whether it has any subtitles.
+    pub fn add(&mut self, choices: Vec<Choice>) -> bool {
+        // The same file can be opened twice, and it may have changed.
+        let is_other = |old: &Choice| choices.iter().all(|new| new.source != old.source);
+        self.choices.retain(is_other);
+        for choice in choices.iter().rev() {
+            let choice = choice.clone().named_apart_from(&self.choices);
+            self.choices.insert(0, choice);
+        }
+        if let Some(first) = choices.first().and(self.choices.first()) {
+            self.wanted = Wanted::Named(first.name.clone());
+            self.choose(Some(0));
+        }
+        !choices.is_empty()
+    }
+
+    fn preferred(&self) -> Option<usize> {
+        let find = |wanted: &dyn Fn(&Choice) -> bool| self.choices.iter().position(wanted);
+        let best = || find(&|choice| choice.is_wanted);
+        match &self.wanted {
+            Wanted::Nothing => None,
+            Wanted::Automatic => best(),
+            Wanted::Named(name) => find(&|choice| choice.name == *name).or_else(best),
+        }
+    }
+
+    /// Goes on to the next subtitles, or to none after the last ones.
+    pub fn next(&mut self) {
+        let next = self.chosen.as_ref().map_or(0, |(at, _)| at + 1);
+        let next = Some(next).filter(|next| *next < self.choices.len());
+        self.wanted = match next {
+            Some(next) => Wanted::Named(self.choices[next].name.clone()),
+            None => Wanted::Nothing,
+        };
+        self.choose(next);
+    }
+
+    /// Hides subtitles that can't be read.
+    pub fn give_up(&mut self) {
+        self.chosen = None;
+    }
+
+    fn choose(&mut self, choice: Option<usize>) {
+        self.chosen = choice.map(|at| {
+            let track = Arc::new(Track::default());
+            track.with(|state| state.delay = self.delay);
+            let source = self.choices[at].source.clone();
+            let (weak, stage) = (Arc::downgrade(&track), self.stage.clone());
+            let report = self.report.clone();
+            std::thread::spawn(move || {
+                if let Err(problem) = read(source, &weak, &stage, &*report) {
+                    // Nobody wants to know once something else is visible.
+                    if weak.strong_count() > 0 {
+                        report(Err(problem));
+                    }
+                }
+            });
+            (at, track)
+        });
+    }
+
+    pub fn track(&self) -> Option<Arc<Track>> {
+        self.chosen.as_ref().map(|(_, track)| track.clone())
+    }
+
+    pub fn has_any(&self) -> bool {
+        !self.choices.is_empty()
+    }
+
+    /// The name of the visible ones.
+    pub fn name(&self) -> Option<&str> {
+        let (at, _) = self.chosen.as_ref()?;
+        Some(&self.choices[*at].name)
+    }
+
+    /// Shows them later, or earlier if negative. Returns the whole delay in seconds.
+    pub fn shift(&mut self, seconds: f64) -> f64 {
+        // Rounded, so that many small steps end exactly where they should.
+        self.delay = ((self.delay + seconds) * 1000.0).round() / 1000.0;
+        if let Some((_, track)) = &self.chosen {
+            track.with(|state| state.delay = self.delay);
+        }
+        self.delay
+    }
+
+    pub fn set_size(&mut self, size: f64) {
+        self.size = (size.clamp(SIZES.0, SIZES.1) * 100.0).round() / 100.0;
+    }
+}
+
+/// Fills a track until nobody uses it any more.
+fn read(
+    source: Source,
+    track: &Weak<Track>,
+    stage: &Stage,
+    report: &dyn Fn(Result<(), String>),
+) -> Result<(), String> {
+    match source {
+        Source::Text(path) => {
+            let size = fs::metadata(&path).map_err(|e| e.to_string())?.len();
+            if size > medium_subtitles::MOST_BYTES {
+                return Err("the file is too large for subtitles".into());
+            }
+            let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+            let cues = medium_subtitles::read(&bytes)?;
+            if let Some(track) = track.upgrade() {
+                track.with(|state| state.cues = cues.into());
+                report(Ok(()));
+            }
+            Ok(())
+        }
+        Source::Stream {
+            path,
+            index,
+            is_alone,
+        } => {
+            let reader = SubtitleReader::open(&path, index, is_alone).map_err(|e| e.to_string())?;
+            follow(reader, track, stage, report);
+            Ok(())
+        }
+    }
+}
+
+/// Reads what is visible around the current position, and goes with it.
+fn follow(
+    mut reader: SubtitleReader,
+    track: &Weak<Track>,
+    stage: &Stage,
+    report: &dyn Fn(Result<(), String>),
+) {
+    // The part of the video that the track covers.
+    let (mut start, mut end) = (f64::INFINITY, f64::NEG_INFINITY);
+    while let Some(track) = track.upgrade() {
+        let (generation, position) = stage.place();
+        let position = track.with(|state| (position - state.delay).max(0.0));
+        // Reading on is faster than a jump to a place nearby.
+        if position < start || position > end + 2.0 * BEFORE {
+            start = (position - BEFORE).max(0.0);
+            end = start;
+            track.with(|state| state.cues.clear());
+            report(Ok(()));
+            if reader.seek(start).is_err() {
+                return;
+            }
+        }
+        let mut is_full = track.with(|state| state.cues.bytes()) > MOST_BYTES;
+        if is_full {
+            start = start.max(position - BEFORE);
+            is_full = track.with(|state| {
+                state.cues.forget_before(start);
+                state.cues.bytes() > MOST_BYTES
+            });
+        }
+        let ahead = end - position - AHEAD;
+        if ahead > 0.0 || is_full {
+            drop(track);
+            let wait = LONGEST_WAIT.as_secs_f64().min(ahead.max(0.1));
+            stage.wait(generation, Duration::from_secs_f64(wait));
+            continue;
+        }
+        // A file that breaks off keeps what was read.
+        let Ok(Some(progress)) = reader.read() else {
+            end = f64::INFINITY;
+            continue;
+        };
+        end = end.max(progress.time);
+        if progress.ends_open || !progress.cues.is_empty() {
+            track.with(|state| {
+                if progress.ends_open {
+                    state.cues.end_open(progress.time);
+                }
+                progress
+                    .cues
+                    .into_iter()
+                    .for_each(|cue| state.cues.add(cue));
+            });
+            report(Ok(()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stream(index: usize, language: &str, title: &str) -> SubtitleStream {
+        SubtitleStream {
+            index,
+            language: language.into(),
+            title: title.into(),
+            is_wanted: false,
+        }
+    }
+
+    fn subtitles(choices: &[(&str, bool)]) -> Subtitles {
+        let mut subtitles = Subtitles::new(Arc::default(), |_| {});
+        subtitles.choices = list(choices);
+        subtitles
+    }
+
+    fn list(choices: &[(&str, bool)]) -> Vec<Choice> {
+        let choice = |(name, is_wanted): &(&str, bool)| Choice {
+            name: name.to_string(),
+            source: Source::Text(format!("no such folder/{name}").into()),
+            is_wanted: *is_wanted,
+        };
+        choices.iter().map(choice).collect()
+    }
+
+    #[test]
+    fn names_say_what_people_look_for() {
+        let inside = [
+            stream(2, "eng", ""),
+            stream(3, "eng", "SDH"),
+            stream(4, "ger", "German"),
+            stream(5, "", "Comments"),
+            stream(6, "und", ""),
+            stream(7, "eng", ""),
+        ];
+        let found = find(
+            Path::new("nowhere/film.mkv"),
+            &inside,
+            &["x/Old.srt".into()],
+        );
+        let names: Vec<_> = found.iter().map(|choice| choice.name.as_str()).collect();
+        let expected = [
+            "Old.srt",
+            "English",
+            "English (SDH)",
+            "German",
+            "Comments",
+            "Track 5",
+            "English 2",
+        ];
+        assert_eq!(names, expected);
+        for (file, name) in [
+            ("film.srt", "film.srt"),
+            ("film.en.srt", "English"),
+            ("film.pt-BR.forced.srt", "Portuguese (forced)"),
+            ("film.final.srt", "film.final.srt"),
+        ] {
+            assert_eq!(file_name(Path::new(file), Path::new("film.mkv")), name);
+        }
+    }
+
+    #[test]
+    fn shows_what_the_files_suggest_until_the_user_chooses() {
+        let mut subtitles = subtitles(&[("English", false), ("German", true)]);
+        assert_eq!(subtitles.preferred(), Some(1));
+        subtitles.next();
+        assert_eq!(subtitles.name(), Some("English"));
+        // The next video has them in another place.
+        subtitles.close();
+        assert!(!subtitles.has_any() && subtitles.track().is_none());
+        subtitles.offer(list(&[("German", true), ("English", false)]));
+        assert_eq!(subtitles.name(), Some("English"));
+        subtitles.offer(list(&[("French", false), ("German", true)]));
+        assert_eq!(subtitles.name(), Some("German"));
+        subtitles.next();
+        assert_eq!(subtitles.name(), None);
+        subtitles.offer(list(&[("German", true)]));
+        assert_eq!(subtitles.name(), None);
+    }
+
+    #[test]
+    fn a_file_of_the_user_comes_first() {
+        let mut subtitles = subtitles(&[("German", true)]);
+        for _ in 0..2 {
+            assert!(subtitles.add(list(&[("Mine.srt", true)])));
+            assert_eq!(
+                subtitles.choices,
+                list(&[("Mine.srt", true), ("German", true)])
+            );
+            assert_eq!(subtitles.name(), Some("Mine.srt"));
+        }
+        assert!(!subtitles.add(Vec::new()));
+        assert_eq!(subtitles.name(), Some("Mine.srt"));
+        let mut other = list(&[("Mine.srt", true)]);
+        other[0].source = Source::Text("elsewhere/Mine.srt".into());
+        subtitles.add(other);
+        assert_eq!(subtitles.name(), Some("Mine.srt 2"));
+    }
+
+    #[test]
+    fn delay_and_size_stay_exact() {
+        let mut subtitles = subtitles(&[]);
+        for _ in 0..3 {
+            subtitles.shift(0.1);
+        }
+        assert_eq!(subtitles.shift(0.0), 0.3);
+        subtitles.set_size(1.1 + 0.1);
+        assert_eq!(subtitles.size, 1.2);
+        subtitles.set_size(9.0);
+        assert_eq!(subtitles.size, 3.0);
+    }
+}

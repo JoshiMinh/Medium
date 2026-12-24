@@ -1,7 +1,8 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 import { Look } from "look.slint";
-import { App, Drag, IconButton, Icons, Slider, TextButton } from "parts.slint";
+import { App, Bubble, Drag, IconButton, Icons, Slider, TextButton } from "parts.slint";
+import { Drawing, Subtitles, Words } from "subtitles.slint";
 
 export { App, Look }
 
@@ -124,6 +125,8 @@ component Controls {
     in property <float> volume;
     in property <bool> muted;
     in property <bool> fills-screen;
+    in property <bool> has-subtitles;
+    in property <string> subtitles;
     callback seek(part: float, step: Drag);
     callback set-volume(volume: float);
 
@@ -186,7 +189,7 @@ component Controls {
                 font-size: Look.body;
                 vertical-alignment: center;
             }
-            if root.width >= 480px: Text {
+            if root.width >= 560px: Text {
                 text: "of " + root.duration;
                 color: Look.quiet;
                 font-size: Look.body;
@@ -209,6 +212,13 @@ component Controls {
                 label: "Volume";
                 value-text: round(root.volume * 100) + "%";
                 changed(volume, step) => { root.set-volume(volume); }
+            }
+        }
+        if root.has-subtitles: Centred {
+            IconButton {
+                command: "Subtitles";
+                label: root.subtitles == "" ? "Subtitles: off" : "Subtitles: " + root.subtitles;
+                shape: root.subtitles == "" ? Icons.no-subtitles : Icons.subtitles;
             }
         }
         if root.width >= 480px: Centred {
@@ -249,6 +259,16 @@ export component Main inherits Window {
     in property <string> place;
     /// Someone holds a file over the window.
     in property <bool> dropping;
+    /// Whether the video has subtitles, and the name of the visible ones.
+    in property <bool> has-subtitles;
+    in property <string> subtitles;
+    in property <[Words]> words;
+    in property <[Drawing]> drawings;
+    in property <float> subtitle-size: 1;
+    /// The width of the video divided by its height.
+    in property <float> shape: 1.7778;
+    /// What a command just did.
+    in property <string> note;
     callback seek(part: float, step: Drag);
     callback set-volume(volume: float);
 
@@ -272,6 +292,25 @@ export component Main inherits Window {
         text: root.name;
     }
 
+    // The shade behind the controls. Subtitles lie over it, but under everything that takes clicks.
+    if root.over-picture: Rectangle {
+        y: parent.height - self.height;
+        height: min(220px, parent.height);
+        opacity: root.awake ? 1 : 0;
+        animate opacity { duration: Look.fade; }
+        background: @linear-gradient(0deg, Look.shade 0%, transparent 100%);
+    }
+
+    if root.page == Page.video: Subtitles {
+        width: 100%;
+        height: 100%;
+        words: root.words;
+        drawings: root.drawings;
+        size: root.subtitle-size;
+        shape: root.shape;
+        covered: root.awake ? min(120px, root.height * 45%) : 0px;
+    }
+
     if root.has-controls: TouchArea {
         double-clicked => { App.run("Full screen"); }
     }
@@ -282,11 +321,6 @@ export component Main inherits Window {
         opacity: root.awake ? 1 : 0;
         animate opacity { duration: Look.fade; }
 
-        if root.over-picture: Rectangle {
-            y: parent.height - self.height;
-            height: min(220px, parent.height);
-            background: @linear-gradient(0deg, Look.shade 0%, transparent 100%);
-        }
         // The window has a title bar, except in full screen.
         if root.fills-screen: Rectangle {
             y: 0;
@@ -320,9 +354,18 @@ export component Main inherits Window {
             volume: root.volume;
             muted: root.muted;
             fills-screen: root.fills-screen;
+            has-subtitles: root.has-subtitles;
+            subtitles: root.subtitles;
             seek(part, step) => { root.seek(part, step); }
             set-volume(volume) => { root.set-volume(volume); }
         }
+    }
+
+    if root.note != "": Bubble {
+        // Out of the way of subtitles at the top, and below the title that full screen shows.
+        x: 32px;
+        y: root.fills-screen ? 56px : 24px;
+        text: root.note;
     }
 
     if root.dropping: Rectangle {

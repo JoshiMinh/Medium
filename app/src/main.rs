@@ -13,6 +13,7 @@ mod preloads;
 mod rendering;
 mod sound;
 mod stage;
+mod subtitles;
 mod viewer;
 
 use std::collections::VecDeque;
@@ -44,6 +45,7 @@ use player::Settings;
 use preloads::Preloads;
 use rendering::{Rendering, Report};
 use stage::Stage;
+use subtitles::{Choice, Subtitles};
 
 /// How often the GPU may be lost with one file before we stop trying.
 const MOST_GPU_LOSSES: u32 = 3;
@@ -72,6 +74,12 @@ enum Event {
     Opened(u32, Result<Opened, String>),
     /// The folder of the file with this number.
     Listed(u32, Folder),
+    /// The subtitles of the video with this number.
+    Found(u32, Vec<Choice>),
+    /// What a subtitle file that the user opened contains, for the video with this number.
+    Added(u32, PathBuf, Vec<Choice>),
+    /// More subtitles were read, or why they can't be.
+    Subtitles(Result<(), String>),
     Rendering(Report),
     Interface(controls::Report),
     /// The file dialog has closed, with a file or without.
@@ -85,6 +93,8 @@ struct Current {
     asked: Instant,
     /// Where to start, in seconds.
     time: f64,
+    /// Files with subtitles that the user opened for it.
+    subtitles: Vec<PathBuf>,
 }
 
 /// What the window shows. Stays while the next file opens.
@@ -97,6 +107,8 @@ struct Shown {
     duration: Option<f64>,
     can_play: bool,
     has_sound: bool,
+    /// The width of a video divided by its height.
+    shape: Option<f64>,
 }
 
 /// Someone holds the seek bar.
@@ -116,6 +128,7 @@ impl Current {
             path,
             asked: Instant::now(),
             time: 0.0,
+            subtitles: Vec::new(),
         }
     }
 }
@@ -153,6 +166,9 @@ struct App {
     muted: bool,
     volume: Arc<Volume>,
     full_screen: bool,
+    subtitles: Subtitles,
+    /// What a command just did, and until when to show it.
+    note: Option<(String, Instant)>,
     turns: Arc<Turns>,
     stage: Arc<Stage>,
     // Dropped in this order: the decoder closes after the render thread returned its frames.
@@ -167,6 +183,9 @@ impl App {
     fn run(&mut self, events: &ActiveEventLoop, command: Command) {
         self.controls.wake();
         match command {
+            Command::Open(path) if formats::is_subtitles(&path) && self.has_video() => {
+                self.add_subtitles(path);
+            }
             Command::Open(path) => {
                 self.folder.go_to(&path);
                 self.open_new(path);
@@ -187,6 +206,10 @@ impl App {
             Command::SetVolume(level) => self.set_volume(level, false),
             Command::ChangeVolume(change) => self.set_volume(self.level + change, false),
             Command::Mute => self.set_volume(self.level, !self.muted),
+            Command::NextSubtitles => self.next_subtitles(),
+            Command::ShiftSubtitles(seconds) => self.shift_subtitles(seconds),
+            Command::SizeSubtitles(size) => self.size_subtitles(size),
+            Command::GrowSubtitles(change) => self.size_subtitles(self.subtitles.size + change),
             Command::FullScreen => self.fill_screen(!self.full_screen),
             Command::LeaveFullScreen => self.fill_screen(false),
             Command::Quit => events.exit(),
@@ -197,8 +220,71 @@ impl App {
         self.current = Some(Current::new(path));
         self.gpu_losses = 0;
         self.dragging = None;
+        self.subtitles.close();
         self.stage.set_paused(false);
         self.open();
+    }
+
+    /// Whether a video is open.
+    fn has_video(&self) -> bool {
+        self.file
+            .as_ref()
+            .is_some_and(|file| file.page() == Page::Video)
+    }
+
+    /// Says what a command just did.
+    fn note(&mut self, text: String) {
+        self.note = Some((text, Instant::now() + controls::REST));
+    }
+
+    /// Reads a subtitle file for the open video.
+    fn add_subtitles(&mut self, path: PathBuf) {
+        let Some(current) = &self.current else {
+            return;
+        };
+        let (video, number) = (current.path.clone(), self.turns.current());
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            let choices = subtitles::open(&path, &video);
+            let _ = events.send_event(Event::Added(number, path, choices));
+        });
+    }
+
+    fn next_subtitles(&mut self) {
+        if !self.has_video() {
+            return;
+        }
+        if !self.subtitles.has_any() {
+            return self.note("This video has no subtitles".into());
+        }
+        self.subtitles.next();
+        self.note(format!(
+            "Subtitles: {}",
+            self.subtitles.name().unwrap_or("off")
+        ));
+    }
+
+    fn shift_subtitles(&mut self, seconds: f64) {
+        if self.subtitles.name().is_none() {
+            return;
+        }
+        let delay = self.subtitles.shift(seconds);
+        self.controls.refresh();
+        self.note(match delay {
+            0.0 => "Subtitles on time".into(),
+            delay if delay > 0.0 => format!("Subtitles {delay:.1} s later"),
+            delay => format!("Subtitles {:.1} s earlier", -delay),
+        });
+    }
+
+    fn size_subtitles(&mut self, size: f64) {
+        if self.has_video() {
+            self.subtitles.set_size(size);
+            self.note(format!(
+                "Subtitle size: {:.0}%",
+                self.subtitles.size * 100.0
+            ));
+        }
     }
 
     /// Opens the next or previous file of the folder.
@@ -212,6 +298,7 @@ impl App {
     fn seek(&self, time: f64) {
         if let Some(file) = &self.file {
             file.seek(time);
+            self.controls.refresh();
         }
     }
 
@@ -283,7 +370,12 @@ impl App {
             ("Music".into(), Some(Kind::Audio)),
             ("Pictures".into(), Some(Kind::Picture)),
         ];
-        let filters = filters.map(|(name, kind)| (name, formats::extensions(kind)));
+        let mut filters: Vec<_> = filters
+            .into_iter()
+            .map(|(name, kind)| (name, formats::extensions(kind)))
+            .collect();
+        filters[0].1.extend(formats::SUBTITLES);
+        filters.push(("Subtitles".into(), formats::SUBTITLES.to_vec()));
         let events = self.events.clone();
         choose_file(window, &filters, move |path| {
             let _ = events.send_event(Event::Chosen(path));
@@ -316,6 +408,7 @@ impl App {
         let (stage, events) = (self.stage.clone(), self.events.clone());
         let (gpu, turns) = (self.gpu.clone(), self.turns.clone());
         let (path, forward) = (current.path.clone(), self.forward);
+        let added = current.subtitles.clone();
         let preloads = self.preloads.clone();
         let settings = Settings {
             time: current.time,
@@ -336,11 +429,19 @@ impl App {
                 number,
             );
             let is_media = matches!(result, Ok(Some(Opened::Media(_))));
+            let video = match &result {
+                Ok(Some(file)) if file.page() == Page::Video => Some(file.subtitles()),
+                _ => None,
+            };
             if let Some(result) = result.transpose() {
                 let _ = events.send_event(Event::Opened(number, result));
             }
             if !is_current() {
                 return;
+            }
+            if let Some(inside) = video {
+                let found = subtitles::find(&path, &inside, &added);
+                let _ = events.send_event(Event::Found(number, found));
             }
             let folder = Folder::around(&path);
             let _ = events.send_event(Event::Listed(number, folder.clone()));
@@ -409,6 +510,12 @@ impl App {
             full_screen: self.full_screen,
             place: self.folder.place(),
             dropping: self.dropping,
+            has_subtitles: self.subtitles.has_any(),
+            subtitles_name: self.subtitles.name().unwrap_or_default().into(),
+            subtitles: self.subtitles.track(),
+            subtitle_size: self.subtitles.size,
+            shape: shown.shape,
+            note: self.note.clone(),
         }
     }
 
@@ -418,6 +525,7 @@ impl App {
         self.rendering = None;
         self.file = None;
         self.controls.close();
+        self.subtitles.close();
         self.stage.forget_cover();
         if let Some(dragging) = self.dragging.take() {
             self.stage.set_paused(dragging.was_paused);
@@ -436,6 +544,12 @@ impl App {
             self.turns.ask();
             self.show_problem(&problem);
         }
+    }
+
+    /// The video goes on without these.
+    fn show_subtitle_problem(&mut self, problem: &str) {
+        warn(format_args!("subtitles: {problem}"));
+        self.note(sentence(problem));
     }
 
     /// The file can't be opened.
@@ -484,6 +598,8 @@ impl App {
         let muted = if self.muted { ", muted" } else { "" };
         let place = self.folder.place();
         let place = place.map_or("-".into(), |(number, count)| format!("{number} of {count}"));
+        let track = self.subtitles.track();
+        let text = track.map_or(String::new(), |track| track.describe(self.stage.position()));
         for (name, value) in [
             ("gpu", gpu),
             ("decoder", decoder),
@@ -505,6 +621,18 @@ impl App {
             ("file", place),
             ("volume", format!("{}{muted}", self.level)),
             ("full screen", self.full_screen.to_string()),
+            ("subtitles", self.subtitles.name().unwrap_or("off").into()),
+            ("subtitle size", self.subtitles.size.to_string()),
+            ("subtitle text", text),
+            ("subtitle changes", stats.subtitle_changes.to_string()),
+            (
+                "latest subtitle",
+                format!("{:.1} ms", stats.latest_subtitle * 1e3),
+            ),
+            (
+                "note",
+                self.note.as_ref().map_or("", |(text, _)| text).into(),
+            ),
         ] {
             say(format_args!("{name}: {value}"));
         }
@@ -573,6 +701,7 @@ impl ApplicationHandler<Event> for App {
                     duration: file.duration(),
                     can_play: file.can_play(),
                     has_sound: file.has_sound(),
+                    shape: file.shape(),
                 };
                 self.file = Some(file);
                 self.set_title(None);
@@ -585,6 +714,33 @@ impl ApplicationHandler<Event> for App {
                 if self.turns.is_current(number) {
                     self.folder = folder;
                 }
+            }
+            Event::Found(number, choices) => {
+                if self.turns.is_current(number) {
+                    self.subtitles.offer(choices);
+                }
+            }
+            Event::Added(number, path, choices) => {
+                if !self.turns.is_current(number) {
+                    return;
+                }
+                if !self.subtitles.add(choices) {
+                    return self.show_subtitle_problem("there are no subtitles in this file");
+                }
+                if let Some(current) = &mut self.current
+                    && !current.subtitles.contains(&path)
+                {
+                    current.subtitles.push(path);
+                }
+                self.note(format!(
+                    "Subtitles: {}",
+                    self.subtitles.name().unwrap_or("off")
+                ));
+            }
+            Event::Subtitles(Ok(())) => self.controls.refresh(),
+            Event::Subtitles(Err(problem)) => {
+                self.subtitles.give_up();
+                self.show_subtitle_problem(&problem);
             }
             Event::Rendering(Report::Ready) => {
                 if self.ready.is_none() {
@@ -722,6 +878,11 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     Os::prepare(&mut builder, options.place);
     let events = builder.build().map_err(|e| e.to_string())?;
     let command = options.command.take();
+    let stage = Arc::<Stage>::default();
+    let proxy = events.create_proxy();
+    let subtitles = Subtitles::new(stage.clone(), move |result| {
+        let _ = proxy.send_event(Event::Subtitles(result));
+    });
     let mut app = App {
         started,
         ready: None,
@@ -745,8 +906,10 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         muted: false,
         volume: Arc::new(Volume::new(0.0)),
         full_screen: false,
+        subtitles,
+        note: None,
         turns: Arc::default(),
-        stage: Arc::default(),
+        stage,
         rendering: None,
         file: None,
         controls: Controls::default(),
