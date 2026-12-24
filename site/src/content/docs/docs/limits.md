@@ -30,9 +30,17 @@ The app is in development. This page says what to expect today.
 - **Videos can't be zoomed or turned by hand.** Those that a phone filmed upright are shown upright.
 - **Playing speed can't be changed.**
 
+## Playlists
+
+- **You can't make, change or save a playlist,** or open several files at once.
+- **Internet addresses are left out.** A note says how many.
+- **Playlists inside playlists are left out,** and automatic playlists of Windows Media Player can't be used.
+- **There is a short pause between separate files.** Songs of a cue sheet that follow each other in one file have none.
+- **Cover art is missing.** For a folder, the list shows file names instead of song titles.
+
 ## The app itself
 
-- **No playlists and no settings.**
-- **The volume is not remembered** between starts.
+- **There are no settings.**
+- **The volume, shuffle and repeat are not remembered** between starts.
 - **Screen readers can't read the interface.** Every button can be reached with the keyboard.
 - **It uses more memory on Intel graphics:** 178 MB when idle, against 103 MB on an NVIDIA card in the same laptop.

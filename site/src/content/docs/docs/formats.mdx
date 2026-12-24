@@ -1,9 +1,10 @@
 ---
 title: Formats
-description: The video, sound, picture and subtitle files that the app opens.
+description: The video, sound, picture, subtitle and playlist files that the app opens.
 ---
 
 import Formats from '../../../components/Formats.astro';
+import { playlists } from '../../../registry';
 
 These lists come straight from the source code of the app. It recognises files by their content, so the ending of the name matters little.
 
@@ -24,3 +25,9 @@ These lists come straight from the source code of the app. It recognises files b
 `srt`, `ass`, `ssa`, `vtt`, `smi`, `ttml`, `dfxp`, `sbv`, `sup`, and `idx` together with `sub`.
 
 Text and drawn subtitles inside a video work too. [Known limits](../limits/#subtitles) has the exceptions.
+
+## Playlists
+
+<p>{playlists.map((ending, i) => <>{i > 0 && ', '}<code>{ending}</code></>)}</p>
+
+[Play a playlist](../files/#play-a-playlist) explains how they work.

@@ -1,6 +1,6 @@
 ---
 title: Open files and folders
-description: Ways to open a file, and how to go through the rest of its folder.
+description: Ways to open a file, and how to go through a folder or a playlist.
 ---
 
 ## Open a file
@@ -16,9 +16,26 @@ Opening one file makes the rest of its folder reachable. Press <kbd>Page Down</k
 
 - **Order:** by name, with 2 before 10. The order in a File Explorer window does not matter.
 - **Pictures and videos go together,** as cameras store them. Music stays apart, so an album does not stop at its cover.
-- **Both ends stop.** After the last file, nothing starts again from the first.
+- **Both ends stop.** Only music can start again from the first file, if you turn on repeat.
 - **Music goes on by itself** with the next song. Videos and pictures wait for you.
 - **Hidden files** that start with a dot are left out.
+
+## Play a playlist
+
+Open a playlist like any other file. The app then goes through the list instead of the folder, and plays each entry by itself, videos too. [Formats](../formats/#playlists) lists the kinds it reads.
+
+- **Music shows the list** beside the title, for a folder too. Click a song to play it, and use the wheel to move the list. A narrow window has no room for it.
+- **Missing or broken files are passed over** when their turn comes.
+- **A cue sheet** divides one long file into its songs.
+
+Be careful with playlists from strangers. An entry can point to another computer, and Windows then contacts that computer.
+
+## Shuffle and repeat
+
+Both work for music and for playlists, with the buttons or these keys, and stay on until you close the app.
+
+- <kbd>Ctrl+H</kbd> shuffles. Everything plays once, and the button for the previous file goes back the same way.
+- <kbd>Ctrl+T</kbd> repeats everything. Press it again to repeat only this file, and once more to stop repeating.
 
 ## When a file does not open
 

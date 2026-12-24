@@ -45,6 +45,14 @@ export const formats: Format[] = complete(
   'formats',
 );
 
+export const playlists = words(
+  complete(
+    [...formatSource.matchAll(/^pub const PLAYLISTS: &\[&str\] = &\[([^\]]*)\];/gm)],
+    1,
+    'lists of playlist endings',
+  )[0][1],
+);
+
 function keyName(key: string): string {
   const letter = key.match(/^Letter\('(.)'\)$/);
   if (letter) return letter[1].toUpperCase();

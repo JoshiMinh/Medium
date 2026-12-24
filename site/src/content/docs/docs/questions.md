@@ -17,7 +17,7 @@ No. The app brings what it needs through FFmpeg, which you add yourself while th
 
 ## When will there be an installer?
 
-There is no date. It comes after playlists, settings, and the versions for macOS and Linux.
+There is no date. It comes after settings and the versions for macOS and Linux.
 
 ## Does it change my files?
 
