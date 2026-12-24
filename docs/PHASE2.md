@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls, folder browsing, all core picture formats and subtitles work, but styled ASS subtitles only in part. Zoom and filmstrip for pictures, sound tracks, playlists and settings have not been started.
+Status: the basic controls, folder browsing, all core picture formats, subtitles and sound tracks work, but styled ASS subtitles only in part. Zoom and filmstrip for pictures, playlists and settings have not been started.
 
 ## Basic controls
 
@@ -8,7 +8,7 @@ The design follows the approved mock-ups. Four things differ for now:
 
 - **The title bar is the one of the system.** The mock-ups draw our own. In full screen the file name appears at the top.
 - **An "Open file" button is among the controls,** because the command palette does not exist yet.
-- **Buttons for missing functions are left out:** sound track, speed, shuffle, repeat, zoom and more.
+- **Buttons for missing functions are left out:** speed, shuffle, repeat, zoom and more.
 - **Dragging the seek bar shows exact pictures,** one after the other as fast as they can be decoded. In long 4K videos that is slow; keyframes first would be faster.
 
 ### How it works
@@ -101,6 +101,21 @@ Limits:
 - **A `sub` file without its `idx` can't be read.** That includes MicroDVD, a text format with the same ending.
 - **After a jump, a text inside a video that began more than about 10 s earlier can be missing.**
 
+## Sound tracks
+
+The A key and a button go to the next sound track of a file, and from the last one to the first. A short note names it. The button appears only if there is more than one.
+
+- **The picture goes on.** The reader keeps the packets of all sound tracks around the current time (`crates/media/src/reader.rs`), so a change needs no jump in the file. The new decoder starts at the current time, and the usual clock counts until its sound is ready.
+- **At first, the track that the file marks as default plays,** otherwise the first one. Until now it was the one with the most data, which could be another language.
+- **The choice counts for the next files too,** by its name, until the program closes.
+- **Memory stays bounded.** All tracks share the limit of 128 MB for packets, and those not in use keep about 3 s behind the current time.
+- **Tracks that FFmpeg can't decode are left out.**
+
+Limits:
+
+- **There is a short silence at each change,** while the new track is prepared and the device takes its first samples.
+- **In a file without video, a change to a track that is already over ends playback.**
+
 ## Measurements
 
 From `tools/bench` with `--minutes 1` on 2026-12-23, on the i7-11800H reference laptop (Intel UHD, RTX 3050 Ti). The window was 1280x720 and off-screen. The computer was 29% busy on average, with moments at 100%. Times are the fastest and slowest of 5 warm starts, and the slowest counts. "Before" is Phase 1, without an interface and under a similar load.
@@ -149,6 +164,22 @@ Measured later the same day with three photos of 24 megapixels. Times run from t
 - **The program has 24.7 MB,** 0.1 MB more than before.
 - **Not measured:** drawn subtitles with 4K60, long films, and network drives, where reading the file twice could matter.
 
+### Sound tracks
+
+20 s of 4K60 10-bit HEVC with two AAC tracks. Seven changes in 9 s, against none, in turns, two runs each. Release build on 2026-12-24, hidden window, computer mostly idle.
+
+| | NVIDIA | Intel |
+|---|---|---|
+| Dropped with changes | 0 of 535 and 0 of 537 | 0 of 535 and 0 of 536 |
+| Longest time between two pictures, with changes | 25 and 31 ms | 19 ms |
+| The same without changes | 19 and 20 ms | 18 and 20 ms |
+| Slowest change, until the new sound is ready for the device | 19 and 22 ms | 8 and 14 ms |
+
+- **At first, a change dropped up to 3 pictures.** The clock ran ahead by the delay of the sound device, 20 to 40 ms, until the device asked for the new sound. It now counts that delay from the start.
+- **A second track costs little memory:** 699 and 727 MB of private memory, against 664 and 726 MB for a similar file with one track. The runs differ more among themselves.
+- **On a busy computer it is slower.** While a release build ran, one change took 183 ms, with 208 ms between two pictures.
+- **Not measured:** many tracks with high data rates, such as TrueHD, and when the sound really leaves the loudspeaker.
+
 ### Controls and Intel
 
 With the controls visible for 40 s of 4K60 with sound, nothing was dropped either (0 of 2,398 on each GPU), and no picture came more than 4.1 ms late.
@@ -164,10 +195,11 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 
 - `crates/ui/tests/pages.rs` uses the interface without a window: clicks, a double click, dragging, the keyboard, and every page in dark and light at three sizes.
 - `crates/render/tests/decoding.rs` checks that the layer blends correctly over a picture on both GPUs.
-- `app/tests/window.rs` runs the real program in the background. Volume, full screen, all pages, a start without FFmpeg, going through folders and subtitles are covered.
+- `app/tests/window.rs` runs the real program in the background. Volume, full screen, all pages, a start without FFmpeg, going through folders, subtitles and sound tracks are covered.
 - `crates/subtitles` reads 36,000 randomly damaged files in its tests without a crash. `crates/media/tests/subtitles.rs` reads text and drawings from MKV, MP4 and TS files, `sup` and `idx`.
 - Mouse messages sent to the hidden window on 2026-12-23 worked for mute, volume, pause, a double click, the wheel and dragging the seek bar. That was a trial by hand, not an automatic test.
 - **Not tested:** the real full screen, the file dialog, dropping a file, and how the volume sounds. They need a visible window or sound. On macOS and Linux nothing was run.
+- `crates/media/tests/tracks.rs` tells sound tracks apart by their tones, also when changes and jumps come at the same moment.
 
 ## Lessons
 

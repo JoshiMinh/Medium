@@ -28,6 +28,7 @@ pub const VIDEO: View = View {
     full_screen: false,
     place: None,
     dropping: false,
+    sound_track: "",
     has_subtitles: false,
     subtitles_name: "",
     subtitles: &[],
@@ -136,6 +137,7 @@ pub fn views() -> Vec<View<'static>> {
         View {
             has_subtitles: true,
             subtitles_name: "English",
+            sound_track: "German",
             subtitles: &WORDS,
             place: Some((2, 3)),
             note: "Subtitles: English",

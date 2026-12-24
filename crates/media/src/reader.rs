@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
+use crate::audio::AudioDecoder;
 use crate::input::{Input, Packet};
 
 /// Enough when every stream has some packets: about three seconds of 4K video.
@@ -14,6 +15,11 @@ const ENOUGH_BYTES: usize = 16 << 20;
 const MOST_BYTES: usize = 128 << 20;
 /// Enough packets for every stream, whatever their size.
 const ENOUGH_PACKETS: usize = 100;
+/// How long packets of the other sound tracks stay after the used one is past them, in seconds. More
+/// than all sound that is decoded but not yet heard.
+const KEPT_BEHIND: f64 = 3.0;
+/// How far before the wanted time a new sound track starts, because some decoders need a moment.
+const RUN_UP: f64 = 0.3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Seek {
@@ -29,17 +35,57 @@ pub enum Message {
     End,
     /// What follows starts at a keyframe at or before this time. Forget everything earlier.
     Seeked(Seek),
+    /// Another sound track replaces this one. Its packets follow under the index of its stream.
+    Switched {
+        decoder: Box<AudioDecoder>,
+        /// What the caller of `switch` gave.
+        number: u64,
+    },
     Stopped,
 }
 
 struct Queue {
     stream: usize,
-    messages: VecDeque<Message>,
+    /// Not taken by anyone: a sound track that waits to be chosen.
+    rests: bool,
+    /// With the time of each packet, if it is known.
+    messages: VecDeque<(Message, Option<f64>)>,
+}
+
+impl Queue {
+    /// Drops packets from before a time.
+    fn forget_before(&mut self, time: f64) -> usize {
+        let is_early = |(message, at): &mut (Message, Option<f64>)| {
+            matches!(message, Message::Packet(_)) && at.is_none_or(|at| at < time)
+        };
+        let mut bytes = 0;
+        while let Some((message, _)) = self.messages.pop_front_if(is_early) {
+            bytes += size(&message);
+        }
+        bytes
+    }
+
+    /// Drops everything up to and including the message of a seek.
+    fn forget_seek(&mut self, seek: Seek) -> usize {
+        let is_it =
+            |(message, _): &(Message, _)| matches!(message, Message::Seeked(s) if *s == seek);
+        let count = self.messages.iter().position(is_it).map_or(0, |at| at + 1);
+        self.messages.drain(..count).map(|(m, _)| size(&m)).sum()
+    }
+}
+
+fn size(message: &Message) -> usize {
+    match message {
+        Message::Packet(packet) => packet.bytes(),
+        _ => 0,
+    }
 }
 
 #[derive(Default)]
 struct State {
     queues: Vec<Queue>,
+    /// The sound track in use.
+    sound: Option<usize>,
     bytes: usize,
     seek: Option<Seek>,
     ended: bool,
@@ -48,7 +94,8 @@ struct State {
 
 impl State {
     fn is_full(&self) -> bool {
-        let shortest = self.queues.iter().map(|q| q.messages.len()).min();
+        let used = self.queues.iter().filter(|q| !q.rests);
+        let shortest = used.map(|q| q.messages.len()).min();
         let shortest = shortest.unwrap_or(0);
         self.bytes >= MOST_BYTES
             || shortest >= ENOUGH_PACKETS
@@ -57,7 +104,23 @@ impl State {
 
     fn tell_all(&mut self, message: impl Fn() -> Message) {
         for queue in &mut self.queues {
-            queue.messages.push_back(message());
+            queue.messages.push_back((message(), None));
+        }
+    }
+
+    fn queue(&mut self, stream: usize) -> &mut Queue {
+        let queue = self.queues.iter_mut().find(|q| q.stream == stream);
+        queue.expect("the stream was given to start")
+    }
+
+    /// Playback got this far, so the others need no more than what is around it.
+    fn follow(&mut self, message: &Message, time: Option<f64>) {
+        for queue in self.queues.iter_mut().filter(|q| q.rests) {
+            self.bytes -= match (message, time) {
+                (Message::Seeked(seek), _) => queue.forget_seek(*seek),
+                (Message::Packet(_), Some(time)) => queue.forget_before(time - KEPT_BEHIND),
+                _ => 0,
+            };
         }
     }
 }
@@ -75,15 +138,28 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// Starts reading these streams.
-    pub fn start(mut input: Input, streams: &[usize]) -> Self {
-        input.select(streams);
-        let shared = Arc::new(Shared::default());
-        let queue = |stream: &usize| Queue {
-            stream: *stream,
+    /// Starts reading a video, a sound track, and other sound tracks that `switch` may use later.
+    pub fn start(
+        mut input: Input,
+        video: Option<usize>,
+        sound: Option<usize>,
+        others: &[usize],
+    ) -> Self {
+        let used = video.into_iter().chain(sound).map(|stream| (stream, false));
+        let others = others.iter().map(|stream| (*stream, true));
+        let queue = |(stream, rests)| Queue {
+            stream,
+            rests,
             messages: VecDeque::new(),
         };
-        shared.state.lock().unwrap().queues = streams.iter().map(queue).collect();
+        let queues: Vec<Queue> = used.chain(others).map(queue).collect();
+        input.select(&queues.iter().map(|q| q.stream).collect::<Vec<_>>());
+        let shared = Arc::new(Shared::default());
+        *shared.state.lock().unwrap() = State {
+            queues,
+            sound,
+            ..State::default()
+        };
         let thread = std::thread::Builder::new()
             .name("reader".into())
             .spawn({
@@ -104,11 +180,11 @@ impl Reader {
             if state.stopped {
                 return Message::Stopped;
             }
-            let queue = state.queues.iter_mut().find(|q| q.stream == stream);
-            let queue = queue.expect("the stream was given to start");
-            if let Some(message) = queue.messages.pop_front() {
-                if let Message::Packet(packet) = &message {
-                    state.bytes -= packet.bytes();
+            if let Some((message, time)) = state.queue(stream).messages.pop_front() {
+                state.bytes -= size(&message);
+                // Only the sound thread can tell that it is past a seek.
+                if state.sound == Some(stream) || time.is_some() {
+                    state.follow(&message, time);
                 }
                 self.shared.changed.notify_all();
                 return message;
@@ -123,8 +199,31 @@ impl Reader {
         state.seek = Some(seek);
         state.bytes = 0;
         for queue in &mut state.queues {
-            queue.messages.clear();
+            let is_switch = |(m, _): &(Message, _)| matches!(m, Message::Switched { .. });
+            queue.messages.retain(is_switch);
         }
+        self.shared.changed.notify_all();
+    }
+
+    /// Changes the sound track without a seek. `time` is what can be heard now. Whoever takes the
+    /// old track gets `Message::Switched` next.
+    pub fn switch(&self, decoder: AudioDecoder, number: u64, time: f64) {
+        let mut state = self.shared.state.lock().unwrap();
+        let new = decoder.stream();
+        let Some(old) = state.sound.replace(new) else {
+            return;
+        };
+        let message = Message::Switched {
+            decoder: Box::new(decoder),
+            number,
+        };
+        let queue = state.queue(old);
+        queue.rests = true;
+        queue.messages.push_front((message, None));
+        let queue = state.queue(new);
+        queue.rests = false;
+        let forgotten = queue.forget_before(time - RUN_UP);
+        state.bytes -= forgotten;
         self.shared.changed.notify_all();
     }
 
@@ -175,10 +274,9 @@ fn read(mut input: Input, shared: &Shared) {
         match packet {
             Ok(Some(packet)) => {
                 state.bytes += packet.bytes();
-                let stream = packet.stream();
-                if let Some(queue) = state.queues.iter_mut().find(|q| q.stream == stream) {
-                    queue.messages.push_back(Message::Packet(packet));
-                }
+                let (stream, time) = (packet.stream(), input.time(&packet));
+                let message = (Message::Packet(packet), time);
+                state.queue(stream).messages.push_back(message);
             }
             // A file that breaks off plays up to that point.
             Ok(None) | Err(_) => {

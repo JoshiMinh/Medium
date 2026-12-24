@@ -18,17 +18,6 @@ use crate::input::{Input, Stream};
 /// How long a text stays if the file doesn't say, in seconds.
 const USUAL: f64 = 5.0;
 
-/// Subtitles inside a file.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SubtitleStream {
-    pub index: usize,
-    /// Such as `eng`. Can be empty.
-    pub language: String,
-    pub title: String,
-    /// The file asks to show them.
-    pub is_wanted: bool,
-}
-
 /// What was read next.
 pub struct Progress {
     /// How far in the video, in seconds.
@@ -161,30 +150,5 @@ impl SubtitleReader {
             .iter()
             .any(|p| image.palette[*p as usize][3] > 0);
         has_pixels.then_some(Content::Image(image))
-    }
-}
-
-impl Input {
-    /// The subtitles that this file contains and FFmpeg can read.
-    pub fn subtitles(&self) -> Vec<SubtitleStream> {
-        let describe = |index| unsafe {
-            let stream = &*self.source(index);
-            let parameters = &*stream.codecpar;
-            let is_readable = parameters.codec_type == ff::AVMEDIA_TYPE_SUBTITLE
-                && !ff::avcodec_find_decoder(parameters.codec_id).is_null();
-            let detail = |name: &CStr| {
-                let entry = ff::av_dict_get(stream.metadata, name.as_ptr(), std::ptr::null(), 0);
-                let value = entry.as_ref().map(|entry| CStr::from_ptr(entry.value));
-                value.map_or(String::new(), |value| value.to_string_lossy().into_owned())
-            };
-            let wanted = ff::AV_DISPOSITION_DEFAULT | ff::AV_DISPOSITION_FORCED;
-            is_readable.then(|| SubtitleStream {
-                index,
-                language: detail(c"language"),
-                title: detail(c"title"),
-                is_wanted: stream.disposition & wanted as i32 != 0,
-            })
-        };
-        (0..self.count()).filter_map(describe).collect()
     }
 }

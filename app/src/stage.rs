@@ -49,6 +49,10 @@ pub struct Stats {
     pub sound_gaps: u32,
     /// How long the file had sound but no device to play it.
     pub without_sound: Duration,
+    /// The longest time from the choice of another sound track until it was ready.
+    pub slowest_sound_change: Duration,
+    /// When a sound track was chosen that is not ready yet.
+    track_asked: Option<Instant>,
     /// Since when there is no device.
     silent_since: Option<Instant>,
     /// The time in the file of the picture in the window.
@@ -61,6 +65,14 @@ pub struct Stats {
     last_picture: Option<Instant>,
     /// When the seek came whose picture is not visible yet.
     asked: Option<Instant>,
+}
+
+/// The sound that is wanted. A seek changes it, and so does another sound track.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Turn {
+    pub generation: u64,
+    /// Goes up with every change of the sound track.
+    pub track: u64,
 }
 
 /// How far the pictures or the sound of a file are.
@@ -79,6 +91,8 @@ struct State {
     /// The generation in which the current file was opened.
     file: u64,
     seek: Seek,
+    /// Counts the changes of the sound track.
+    track: u64,
     frames: VecDeque<Frame>,
     /// The first frame is on its way to the window.
     first_taken: bool,
@@ -263,6 +277,10 @@ impl Stage {
         }
         state.sound = Part::Ready;
         state.count_gaps();
+        if let Some(asked) = state.stats.track_asked.take() {
+            let slowest = &mut state.stats.slowest_sound_change;
+            *slowest = asked.elapsed().max(*slowest);
+        }
         state.stats.silent_since = timeline.is_none().then(Instant::now);
         state.timeline = timeline;
         if state.started {
@@ -293,14 +311,43 @@ impl Stage {
         }
     }
 
-    /// Lets the sound thread wait. Returns whether its generation is still wanted.
-    pub fn wait(&self, generation: u64, time: Duration) -> bool {
+    /// Waits, but not longer than the generation is wanted.
+    pub fn wait(&self, generation: u64, time: Duration) {
         let is_wanted = |state: &mut State| state.wants(generation);
+        let state = self.state();
+        let _waited = self.room.wait_timeout_while(state, time, is_wanted);
+    }
+
+    /// Lets the sound thread wait. Returns whether its sound is still wanted.
+    pub fn wait_for_sound(&self, turn: Turn, time: Duration) -> bool {
+        let is_wanted = |state: &mut State| state.wants_sound(turn);
         let waited = self
             .room
             .wait_timeout_while(self.state(), time, is_wanted)
             .unwrap();
-        waited.0.wants(generation)
+        waited.0.wants_sound(turn)
+    }
+
+    /// Ends every wait of the sound thread, because another sound track comes. Returns its number.
+    pub fn interrupt_sound(&self) -> u64 {
+        let mut state = self.state();
+        state.track += 1;
+        // At the start of a file, nothing is changed.
+        state.stats.track_asked = state.started.then(Instant::now);
+        self.room.notify_all();
+        state.track
+    }
+
+    /// The new sound track is about to be decoded. Time goes on without sound until it is ready.
+    pub fn change_sound(&self, generation: u64) {
+        let mut state = self.state();
+        // After the end of the file, nothing plays before the next seek.
+        if state.wants(generation) && !state.end_reported {
+            state.leave_timeline();
+            if state.sound == Part::Ended {
+                state.sound = Part::Ready;
+            }
+        }
     }
 
     /// Waits until the first picture of the open file is visible, if it has any. Also returns when
@@ -313,11 +360,11 @@ impl Stage {
         let _state = self.room.wait_while(state, is_coming).unwrap();
     }
 
-    /// Waits while playback is paused. Returns whether the generation is still wanted.
-    pub fn wait_for_play(&self, generation: u64) -> bool {
-        let is_paused = |state: &mut State| state.paused && state.wants(generation);
+    /// Waits while playback is paused. Returns whether the sound is still wanted.
+    pub fn wait_for_play(&self, turn: Turn) -> bool {
+        let is_paused = |state: &mut State| state.paused && state.wants_sound(turn);
         let state = self.room.wait_while(self.state(), is_paused).unwrap();
-        state.wants(generation)
+        state.wants_sound(turn)
     }
 
     pub fn resize(&self, size: (u32, u32)) {
@@ -452,6 +499,10 @@ impl State {
         !self.quit && self.seek.generation == generation
     }
 
+    fn wants_sound(&self, turn: Turn) -> bool {
+        self.wants(turn.generation) && self.track == turn.track
+    }
+
     fn position(&self, now: Instant) -> f64 {
         match &self.timeline {
             Some(timeline) if self.started => timeline.position(now),
@@ -476,6 +527,7 @@ impl State {
         self.end_reported = false;
         self.clock.stop_at(time);
         self.stats.last_picture = None;
+        self.stats.track_asked = None;
         self.seek
     }
 

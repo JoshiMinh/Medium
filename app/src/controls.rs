@@ -56,6 +56,8 @@ pub struct State {
     pub place: Option<(usize, usize)>,
     /// Someone holds a file over the window.
     pub dropping: bool,
+    /// The sound track in use, if there are others too.
+    pub sound_track: String,
     /// Whether the video has subtitles.
     pub has_subtitles: bool,
     /// The name of the visible ones. Empty if they are off.
@@ -77,7 +79,7 @@ pub enum Report {
 }
 
 enum Message {
-    Show(State),
+    Show(Box<State>),
     Look(Look),
     Resize(PhysicalSize<u32>, f64),
     Move(PhysicalPosition<f64>),
@@ -167,7 +169,7 @@ impl Controls {
     pub fn show(&mut self, state: State) {
         if self.state.as_ref() != Some(&state) {
             self.state = Some(state.clone());
-            self.send(Message::Show(state));
+            self.send(Message::Show(Box::new(state)));
         }
     }
 
@@ -300,7 +302,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
 
     fn receive(&mut self, message: Message) {
         match message {
-            Message::Show(state) => self.state = state,
+            Message::Show(state) => self.state = *state,
             Message::Look(look) => self.look = look,
             Message::Resize(size, scale) => self.resize(size, scale),
             Message::Move(to) => {
@@ -404,6 +406,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             full_screen: state.full_screen,
             place: state.place,
             dropping: state.dropping,
+            sound_track: &state.sound_track,
             has_subtitles: state.has_subtitles,
             subtitles_name: &state.subtitles_name,
             subtitles: &subtitles,

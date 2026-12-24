@@ -8,9 +8,10 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use medium_core::{folder, formats, languages};
-use medium_media::{Input, SubtitleReader, SubtitleStream};
+use medium_media::{Input, StreamDetails, SubtitleReader};
 use medium_subtitles::{Content, Cues};
 
+use crate::names;
 use crate::stage::Stage;
 
 /// How far reading starts before the wanted time, in seconds. Few subtitles are visible longer.
@@ -98,13 +99,13 @@ enum Source {
 
 /// Finds all subtitles of a video: files beside it, others that the user added, and those inside.
 /// Has to look at the folder, so it can take a moment.
-pub fn find(video: &Path, inside: &[SubtitleStream], added: &[PathBuf]) -> Vec<Choice> {
+pub fn find(video: &Path, inside: &[StreamDetails], added: &[PathBuf]) -> Vec<Choice> {
     let beside = folder::subtitles_of(video);
     let beside = beside.iter().filter(|path| !added.contains(path));
     let files = beside.chain(added);
     let files = files.flat_map(|path| open(path, video));
     let inside = inside.iter().enumerate().map(|(i, stream)| Choice {
-        name: stream_name(stream, i),
+        name: names::of_stream(stream, i),
         source: Source::Stream {
             path: video.into(),
             index: stream.index,
@@ -121,14 +122,9 @@ pub fn find(video: &Path, inside: &[SubtitleStream], added: &[PathBuf]) -> Vec<C
 }
 
 impl Choice {
-    /// Choices are remembered by name, so each needs its own.
     fn named_apart_from(mut self, others: &[Self]) -> Self {
-        let name = self.name.clone();
-        let mut number = 1;
-        while others.iter().any(|other| other.name == self.name) {
-            number += 1;
-            self.name = format!("{name} {number}");
-        }
+        let is_taken = |name: &str| others.iter().any(|other| other.name == name);
+        self.name = names::unique(self.name, is_taken);
         self
     }
 }
@@ -156,14 +152,14 @@ pub fn open(path: &Path, video: &Path) -> Vec<Choice> {
     let streams = Input::open(&path).map(|input| input.subtitles());
     let streams = streams.unwrap_or_default();
     let has_many = streams.len() > 1;
-    let describe = |(i, stream): (usize, SubtitleStream)| {
+    let describe = |(i, stream): (usize, StreamDetails)| {
         let source = Source::Stream {
             path: path.clone(),
             index: stream.index,
             is_alone: true,
         };
         let name = if has_many {
-            stream_name(&stream, i)
+            names::of_stream(&stream, i)
         } else {
             name.clone()
         };
@@ -172,31 +168,12 @@ pub fn open(path: &Path, video: &Path) -> Vec<Choice> {
     streams.into_iter().enumerate().map(describe).collect()
 }
 
-/// Puts a language and further words together, such as "English (forced)".
-fn describe(language: &str, details: &str) -> Option<String> {
-    let language = languages::name(language);
-    match (language, details) {
-        (Some(language), details) if details.eq_ignore_ascii_case(language) => {
-            Some(language.into())
-        }
-        (Some(language), "") => Some(language.into()),
-        (Some(language), details) => Some(format!("{language} ({details})")),
-        (None, "") => None,
-        (None, details) => Some(details.into()),
-    }
-}
-
-/// The number counts the subtitles of the file from 0.
-fn stream_name(stream: &SubtitleStream, number: usize) -> String {
-    let number = || format!("Track {}", number + 1);
-    describe(&stream.language, stream.title.trim()).unwrap_or_else(number)
-}
-
 /// The name for a file: what it adds to that of the video, or all of it.
 fn file_name(path: &Path, video: &Path) -> String {
     let label = folder::label(path, video).unwrap_or_default();
     let (first, rest) = label.split_once('.').unwrap_or((&label, ""));
-    let known = languages::name(first).and_then(|_| describe(first, &rest.replace('.', ", ")));
+    let known =
+        languages::name(first).and_then(|_| names::describe(first, &rest.replace('.', ", ")));
     let whole = || {
         path.file_name()
             .unwrap_or_default()
@@ -444,8 +421,8 @@ fn follow(
 mod tests {
     use super::*;
 
-    fn stream(index: usize, language: &str, title: &str) -> SubtitleStream {
-        SubtitleStream {
+    fn stream(index: usize, language: &str, title: &str) -> StreamDetails {
+        StreamDetails {
             index,
             language: language.into(),
             title: title.into(),

@@ -6,6 +6,7 @@
 mod controls;
 mod keys;
 mod messages;
+mod names;
 mod opening;
 mod options;
 mod player;
@@ -166,6 +167,8 @@ struct App {
     muted: bool,
     volume: Arc<Volume>,
     full_screen: bool,
+    /// The name of the sound track that the user chose last. Also counts for the next files.
+    sound_track: Option<String>,
     subtitles: Subtitles,
     /// What a command just did, and until when to show it.
     note: Option<(String, Instant)>,
@@ -206,6 +209,7 @@ impl App {
             Command::SetVolume(level) => self.set_volume(level, false),
             Command::ChangeVolume(change) => self.set_volume(self.level + change, false),
             Command::Mute => self.set_volume(self.level, !self.muted),
+            Command::NextSoundTrack => self.next_sound_track(),
             Command::NextSubtitles => self.next_subtitles(),
             Command::ShiftSubtitles(seconds) => self.shift_subtitles(seconds),
             Command::SizeSubtitles(size) => self.size_subtitles(size),
@@ -248,6 +252,28 @@ impl App {
             let choices = subtitles::open(&path, &video);
             let _ = events.send_event(Event::Added(number, path, choices));
         });
+    }
+
+    fn next_sound_track(&mut self) {
+        let player = match &mut self.file {
+            Some(Opened::Media(player)) if player.has_sound => player,
+            _ => return,
+        };
+        if !player.has_sound_choice() {
+            return self.note("This file has only one sound track".into());
+        }
+        let result = player.next_sound_track();
+        let name = player.sound_track().unwrap_or_default().to_string();
+        match result {
+            Ok(()) => {
+                self.note(format!("Sound track: {name}"));
+                self.sound_track = Some(name);
+            }
+            Err(problem) => {
+                warn(format_args!("sound track: {problem}"));
+                self.note(sentence(&problem));
+            }
+        }
     }
 
     fn next_subtitles(&mut self) {
@@ -415,6 +441,7 @@ impl App {
             // After a loss, decode apart from the renderer, so it can't happen again.
             share_gpu: self.gpu_losses == 0,
             volume: self.volume.clone(),
+            sound_track: self.sound_track.clone(),
         };
         std::thread::spawn(move || {
             drop(old);
@@ -510,6 +537,7 @@ impl App {
             full_screen: self.full_screen,
             place: self.folder.place(),
             dropping: self.dropping,
+            sound_track: self.sound_track_name().into(),
             has_subtitles: self.subtitles.has_any(),
             subtitles_name: self.subtitles.name().unwrap_or_default().into(),
             subtitles: self.subtitles.track(),
@@ -517,6 +545,12 @@ impl App {
             shape: shown.shape,
             note: self.note.clone(),
         }
+    }
+
+    /// Empty if there is nothing to choose from.
+    fn sound_track_name(&self) -> &str {
+        let track = self.file.as_ref().and_then(|file| file.sound_track());
+        track.unwrap_or_default()
     }
 
     /// Opens the GPU again and continues where playback stopped.
@@ -612,6 +646,7 @@ impl App {
             ("latest picture", format!("{:.1} ms", stats.latest * 1e3)),
             ("sound gaps", stats.sound_gaps.to_string()),
             ("without sound", ms(stats.without_sound)),
+            ("slowest sound change", ms(stats.slowest_sound_change)),
             ("slowest seek", ms(stats.slowest_seek)),
             ("picture", format!("{:.3} s", stats.picture.unwrap_or(-1.0))),
             ("position", format!("{:.3} s", self.stage.position())),
@@ -621,6 +656,7 @@ impl App {
             ("file", place),
             ("volume", format!("{}{muted}", self.level)),
             ("full screen", self.full_screen.to_string()),
+            ("sound track", self.sound_track_name().into()),
             ("subtitles", self.subtitles.name().unwrap_or("off").into()),
             ("subtitle size", self.subtitles.size.to_string()),
             ("subtitle text", text),
@@ -906,6 +942,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         muted: false,
         volume: Arc::new(Volume::new(0.0)),
         full_screen: false,
+        sound_track: None,
         subtitles,
         note: None,
         turns: Arc::default(),

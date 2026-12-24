@@ -192,14 +192,20 @@ fn draws_only_when_something_changes() {
 }
 
 #[test]
-fn the_subtitles_button_comes_after_the_volume() {
+fn sound_tracks_and_subtitles_have_buttons() {
     let drawing = open(&View {
         has_subtitles: true,
+        sound_track: "German",
         ..VIDEO
     });
-    let place = SIZE.0 as f64 - LEFT - 22.0 - 2.0 * 48.0;
-    let action = [Action::Run(Command::NextSubtitles)];
-    assert_eq!(click(&drawing, place, ROW), action);
+    let right = SIZE.0 as f64 - LEFT - 22.0;
+    for (number, command) in [
+        (2.0, Command::NextSoundTrack),
+        (3.0, Command::NextSubtitles),
+    ] {
+        let action = [Action::Run(command)];
+        assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
+    }
 }
 
 /// The first and last row where the picture is at least this red, green and blue.

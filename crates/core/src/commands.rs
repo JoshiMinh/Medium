@@ -27,6 +27,8 @@ pub enum Command {
     ChangeVolume(f64),
     /// Turns sound off or on.
     Mute,
+    /// Plays the next sound track of the file, and the first one after the last.
+    NextSoundTrack,
     /// Shows the next subtitles, or none after the last ones.
     NextSubtitles,
     /// Shows subtitles this many seconds later, or earlier if negative.
@@ -190,6 +192,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Mute",
         shortcuts: &[plain(Key::Letter('m'))],
         make: Make::Plain(|| Command::Mute),
+    },
+    Entry {
+        name: "Sound track",
+        shortcuts: &[plain(Key::Letter('a'))],
+        make: Make::Plain(|| Command::NextSoundTrack),
     },
     Entry {
         name: "Subtitles",

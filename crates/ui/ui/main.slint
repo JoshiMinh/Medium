@@ -125,6 +125,7 @@ component Controls {
     in property <float> volume;
     in property <bool> muted;
     in property <bool> fills-screen;
+    in property <string> sound-track;
     in property <bool> has-subtitles;
     in property <string> subtitles;
     callback seek(part: float, step: Drag);
@@ -204,7 +205,7 @@ component Controls {
                 shape: root.muted ? Icons.muted : Icons.volume;
             }
         }
-        if root.has-sound && root.width >= 640px: Centred {
+        if root.has-sound && root.width >= (root.sound-track == "" ? 640px : 720px): Centred {
             padding-right: 16px;
             Slider {
                 width: 88px;
@@ -219,6 +220,13 @@ component Controls {
                 command: "Subtitles";
                 label: root.subtitles == "" ? "Subtitles: off" : "Subtitles: " + root.subtitles;
                 shape: root.subtitles == "" ? Icons.no-subtitles : Icons.subtitles;
+            }
+        }
+        if root.sound-track != "" && root.width >= 560px: Centred {
+            IconButton {
+                command: "Sound track";
+                label: "Sound track: " + root.sound-track;
+                shape: Icons.sound-track;
             }
         }
         if root.width >= 480px: Centred {
@@ -259,6 +267,8 @@ export component Main inherits Window {
     in property <string> place;
     /// Someone holds a file over the window.
     in property <bool> dropping;
+    /// The sound track in use. Empty if there are no others.
+    in property <string> sound-track;
     /// Whether the video has subtitles, and the name of the visible ones.
     in property <bool> has-subtitles;
     in property <string> subtitles;
@@ -354,6 +364,7 @@ export component Main inherits Window {
             volume: root.volume;
             muted: root.muted;
             fills-screen: root.fills-screen;
+            sound-track: root.sound-track;
             has-subtitles: root.has-subtitles;
             subtitles: root.subtitles;
             seek(part, step) => { root.seek(part, step); }

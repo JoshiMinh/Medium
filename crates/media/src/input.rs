@@ -60,6 +60,19 @@ pub struct Stream {
 unsafe impl Send for Stream {}
 
 impl Stream {
+    pub fn copy(&self) -> Result<Self, Error> {
+        // Owns its parameters from the start, so they are freed whatever happens.
+        let copy = Self {
+            parameters: allocated(unsafe { ff::avcodec_parameters_alloc() })?,
+            ..*self
+        };
+        check(
+            unsafe { ff::avcodec_parameters_copy(copy.parameters, self.parameters) },
+            "copy the stream details",
+        )?;
+        Ok(copy)
+    }
+
     /// The width of the picture divided by its height.
     pub fn shape(&self) -> Option<f64> {
         let parameters = unsafe { &*self.parameters };
@@ -153,14 +166,15 @@ impl Input {
         }
     }
 
-    pub(crate) fn stream(&self, index: usize) -> Result<Stream, Error> {
+    /// A stream by its index, as in `StreamDetails`.
+    pub fn stream(&self, index: usize) -> Result<Stream, Error> {
         let stream = self.source(index);
         unsafe {
             let source = &*stream;
             let shape = ff::av_guess_sample_aspect_ratio(self.format, stream, null_mut());
-            let result = Stream {
+            let borrowed = std::mem::ManuallyDrop::new(Stream {
                 index,
-                parameters: allocated(ff::avcodec_parameters_alloc())?,
+                parameters: source.codecpar,
                 time_base: source.time_base,
                 time_unit: source.time_base.num as f64 / source.time_base.den as f64,
                 start: self.start().unwrap_or(0) as f64 / ff::AV_TIME_BASE as f64,
@@ -169,12 +183,8 @@ impl Input {
                 } else {
                     1.0
                 },
-            };
-            check(
-                ff::avcodec_parameters_copy(result.parameters, source.codecpar),
-                "copy the stream details",
-            )?;
-            Ok(result)
+            });
+            borrowed.copy()
         }
     }
 

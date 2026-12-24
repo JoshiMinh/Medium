@@ -45,6 +45,11 @@ impl AudioDecoder {
         })
     }
 
+    /// The index of the stream it was made for.
+    pub fn stream(&self) -> usize {
+        self.stream.index
+    }
+
     /// Changes the result, because another device plays it.
     pub fn convert_to(&mut self, rate: u32, channels: usize) {
         if (self.rate, self.channels) != (rate, channels) {

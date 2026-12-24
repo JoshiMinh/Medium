@@ -37,6 +37,8 @@ pub struct Timeline {
     /// How often the device needed sound and there was none.
     gaps: AtomicU32,
     finished: AtomicBool,
+    /// Microseconds from a callback until its first sample is heard, when last measured.
+    delay: AtomicU32,
 }
 
 /// What only the callback knows.
@@ -64,6 +66,7 @@ impl Timeline {
             origin: Instant::now(),
             gaps: AtomicU32::new(0),
             finished: AtomicBool::new(false),
+            delay: AtomicU32::new(0),
         }
     }
 
@@ -105,6 +108,11 @@ impl Timeline {
         self.playing.store(false, Release);
     }
 
+    /// Seconds until sound is heard after the device took it.
+    pub fn delay(&self) -> f64 {
+        self.delay.load(Relaxed) as f64 / 1e6
+    }
+
     /// Adds as many samples as fit and returns how many it took. Only the writing thread may
     /// call it.
     pub fn write(&self, samples: &[f32]) -> usize {
@@ -140,7 +148,13 @@ impl Timeline {
         let given = seconds(self.read.load(Acquire).max(start) - start);
         let anchor = self.anchor.load(Acquire);
         if anchor as u8 != self.epoch.load(Acquire) as u8 {
-            return time + given;
+            // Told to play, but the device has not asked for samples yet. It will soon, and then
+            // they still need this long.
+            let delay = match self.playing.load(Acquire) {
+                true => self.delay(),
+                false => 0.0,
+            };
+            return time + given - delay;
         }
         let since = self.micros(now) - (anchor >> 8);
         time + given.min(since as f64 / 1e6 - seconds(start))
@@ -186,6 +200,7 @@ impl Timeline {
             give(i, 0.0);
         }
         if frames > 0 {
+            self.delay.store(delay.as_micros() as u32, Relaxed);
             let before = (read as f64 / self.rate as f64 * 1e6) as i64;
             let measured = self.micros(now) + delay.as_micros() as i64 - before;
             let anchor = match reading.anchor {
@@ -261,6 +276,7 @@ mod tests {
         assert_eq!(device.tick(), [0.5; 20]);
         // Ten milliseconds passed, and the first sample is heard after thirty.
         assert_eq!(device.position(), 4.98);
+        assert_eq!(device.timeline.delay(), 0.03);
         for _ in 0..4 {
             device.tick();
         }
@@ -304,6 +320,7 @@ mod tests {
         device.tick(); // Makes room.
         assert_eq!(device.write(50, 0.25), 50);
         device.timeline.play();
+        assert_eq!(device.position(), 59.97, "the device has not asked yet");
         assert_eq!(device.tick(), [0.25; 20]);
         assert_eq!(device.position(), 59.98);
     }

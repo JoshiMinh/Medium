@@ -7,6 +7,7 @@
 
 mod audio;
 mod codec;
+mod details;
 mod error;
 mod frame;
 mod gpu;
@@ -17,13 +18,14 @@ mod subtitles;
 mod video;
 
 pub use audio::{AudioDecoder, Samples, Sound};
+pub use details::StreamDetails;
 pub use error::Error;
 pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
 pub use gpu::{GpuDevice, GpuTexture, check_libraries};
 pub use input::{Input, Packet, Stream};
 pub use pictures::{Picture, Pictures};
 pub use reader::{Message, Reader, Seek};
-pub use subtitles::{Progress, SubtitleReader, SubtitleStream};
+pub use subtitles::{Progress, SubtitleReader};
 pub use video::{Output, VideoDecoder};
 
 #[allow(warnings, clippy::all)]

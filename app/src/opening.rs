@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use medium_core::PRODUCT_NAME;
 use medium_core::formats::{self, Kind};
-use medium_media::{Input, SubtitleStream};
+use medium_media::{Input, StreamDetails};
 use medium_render::Gpu;
 use medium_ui::Page;
 
@@ -145,10 +145,18 @@ impl Opened {
     }
 
     /// The subtitles inside a video.
-    pub fn subtitles(&self) -> Vec<SubtitleStream> {
+    pub fn subtitles(&self) -> Vec<StreamDetails> {
         match self {
             Self::Media(player) if player.has_video => player.subtitles.clone(),
             _ => Vec::new(),
+        }
+    }
+
+    /// The name of the sound track in use, if there are others too.
+    pub fn sound_track(&self) -> Option<&str> {
+        match self {
+            Self::Media(player) if player.has_sound_choice() => player.sound_track(),
+            _ => None,
         }
     }
 

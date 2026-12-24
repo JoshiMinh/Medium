@@ -112,6 +112,32 @@ pub const SEEKING: [Recipe; 6] = [
         "-f lavfi -i testsrc2=s=320x180:r=25:d=4 -c:v libx264 -bf 0 -g 25 -pix_fmt yuv420p",
     ),
 ];
+/// Four seconds with two sound tracks. The second one, in German, ends after one second.
+pub const SHORT_TRACK: Recipe = recipe(
+    "short-track.mkv",
+    "-f lavfi -i testsrc2=s=320x180:r=50:d=4 -f lavfi -i sine=440:d=4 \
+     -f lavfi -i sine=880:d=1 -map 0 -map 1 -map 2 -c:v libx264 -bf 2 -pix_fmt yuv420p \
+     -c:a aac -metadata:s:a:0 language=eng -metadata:s:a:1 language=ger",
+);
+/// Twelve seconds with three sound tracks, whose tones are 440, 880 and 1760 Hz. The second one is
+/// German.
+pub const TRACKS: [Recipe; 2] = [
+    recipe(
+        "tracks.mkv",
+        "-f lavfi -i testsrc2=s=320x180:r=50:d=12 -f lavfi -i sine=440:d=12 \
+         -f lavfi -i sine=880:d=12 -f lavfi -i sine=1760:d=12 -map 0 -map 1 -map 2 -map 3 \
+         -c:v libx264 -bf 2 -pix_fmt yuv420p -c:a:0 aac -c:a:1 libopus -c:a:2 flac \
+         -metadata:s:a:0 language=eng -metadata:s:a:1 language=ger \
+         -metadata:s:a:2 language=eng -metadata:s:a:2 title=Commentary",
+    ),
+    recipe(
+        "tracks.ts",
+        "-f lavfi -i testsrc2=s=320x180:r=50:d=12 -f lavfi -i sine=440:d=12 \
+         -f lavfi -i sine=880:d=12 -f lavfi -i sine=1760:d=12 -map 0 -map 1 -map 2 -map 3 \
+         -c:v libx264 -bf 2 -pix_fmt yuv420p -c:a:0 ac3 -c:a:1 mp2 -c:a:2 aac \
+         -metadata:s:a:0 language=eng -metadata:s:a:1 language=ger",
+    ),
+];
 /// Sound without video.
 pub const FLAC: Recipe = recipe(
     "tone-44khz-3s.flac",

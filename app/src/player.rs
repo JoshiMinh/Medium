@@ -6,11 +6,14 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use medium_audio::Volume;
-use medium_media::{Frame, Input, Message, Output, Reader, Seek, SubtitleStream, VideoDecoder};
+use medium_media::{
+    Error, Frame, Input, Message, Output, Reader, Seek, Stream, StreamDetails, VideoDecoder,
+};
 use medium_platform::{Os, Platform};
 use medium_render::{Content, Gpu};
 
-use crate::sound::Sounding;
+use crate::names;
+use crate::sound::{self, Sounding};
 use crate::stage::{self, Stage};
 
 /// Frames this close before the requested time count as reaching it.
@@ -22,6 +25,16 @@ pub struct Settings {
     /// Lets the video decoder use the renderer's own device, which is fastest.
     pub share_gpu: bool,
     pub volume: Arc<Volume>,
+    /// The name of the sound track the user wants, if the file has it.
+    pub sound_track: Option<String>,
+}
+
+/// One of the sound tracks of a file.
+struct SoundTrack {
+    name: String,
+    stream: Stream,
+    /// The file asks to play it.
+    is_wanted: bool,
 }
 
 pub struct Player {
@@ -35,7 +48,10 @@ pub struct Player {
     /// The width of the picture divided by its height.
     pub shape: Option<f64>,
     /// The subtitles inside the file.
-    pub subtitles: Vec<SubtitleStream>,
+    pub subtitles: Vec<StreamDetails>,
+    sounds: Vec<SoundTrack>,
+    /// Which of them is used.
+    sound: usize,
     threads: Vec<JoinHandle<()>>,
     /// The video decoder in use, and what happened to those before it.
     decoder: Arc<Mutex<String>>,
@@ -52,17 +68,31 @@ impl Player {
         gpu: Arc<Gpu>,
     ) -> Result<Self, String> {
         let video = input.video().map_err(|e| e.to_string())?;
-        let sound = input.audio().map_err(|e| e.to_string())?;
-        let both = [&video, &sound];
-        let streams: Vec<usize> = both.into_iter().flatten().map(|s| s.index).collect();
-        if streams.is_empty() {
+        let best = input.audio().map_err(|e| e.to_string())?;
+        if video.is_none() && best.is_none() {
             return Err("there is no video or sound in this file".into());
         }
+        let sounds = sound_tracks(&input).map_err(|e| e.to_string())?;
+        let named = |track: &SoundTrack| Some(&track.name) == settings.sound_track.as_ref();
+        let chosen = sounds.iter().position(named);
+        // FFmpeg would take the one with the most data. The first is the main one.
+        let chosen = chosen.or_else(|| sounds.iter().position(|track| track.is_wanted));
+        let chosen = chosen.unwrap_or(0);
+        let sound = match sounds.get(chosen) {
+            Some(track) => Some(track.stream.copy().map_err(|e| e.to_string())?),
+            // Opening its decoder says what is missing.
+            None => best,
+        };
+        let others = sounds.iter().map(|track| track.stream.index);
+        let others: Vec<usize> = others
+            .filter(|index| sound.as_ref().is_some_and(|sound| sound.index != *index))
+            .collect();
+        let [watched, heard] = [&video, &sound].map(|s| s.as_ref().map(|s| s.index));
         let (time, duration) = (settings.time, input.duration());
         let subtitles = input.subtitles();
         let seek = stage.open(time, video.is_some(), sound.is_some());
         let mut player = Self {
-            reader: Arc::new(Reader::start(input, &streams)),
+            reader: Arc::new(Reader::start(input, watched, heard, &others)),
             stage,
             file: seek.generation,
             duration,
@@ -70,6 +100,8 @@ impl Player {
             has_sound: sound.is_some(),
             shape: video.as_ref().and_then(|stream| stream.shape()),
             subtitles,
+            sounds,
+            sound: chosen,
             threads: Vec::new(),
             decoder: Arc::default(),
             _gpu: gpu.clone(),
@@ -92,7 +124,8 @@ impl Player {
         }
         if let Some(stream) = sound {
             let (reader, stage) = (player.reader.clone(), player.stage.clone());
-            let task = Sounding::new(stream, seek, reader, stage, settings.volume);
+            let track = stage.interrupt_sound();
+            let task = Sounding::new(stream, seek, reader, stage, settings.volume, track);
             let task = task.map_err(|e| e.to_string())?;
             player.start("sound", move || task.run())?;
         }
@@ -111,9 +144,47 @@ impl Player {
         self.reader.seek(self.stage.seek(time.min(last).max(0.0)));
     }
 
+    pub fn has_sound_choice(&self) -> bool {
+        self.sounds.len() > 1
+    }
+
+    /// The name of the sound track in use.
+    pub fn sound_track(&self) -> Option<&str> {
+        self.sounds.get(self.sound).map(|track| track.name.as_str())
+    }
+
+    /// Goes on with the next sound track, and with the first one after the last. The pictures don't
+    /// stop for it.
+    pub fn next_sound_track(&mut self) -> Result<(), String> {
+        let next = (self.sound + 1) % self.sounds.len().max(1);
+        if next == self.sound || !self.has_sound_choice() {
+            return Ok(());
+        }
+        let decoder = self.sounds[next].stream.copy().and_then(sound::decoder);
+        let decoder = decoder.map_err(|e| e.to_string())?;
+        self.sound = next;
+        let number = self.stage.interrupt_sound();
+        self.reader.switch(decoder, number, self.stage.position());
+        Ok(())
+    }
+
     pub fn decoder(&self) -> String {
         self.decoder.lock().unwrap().clone()
     }
+}
+
+fn sound_tracks(input: &Input) -> Result<Vec<SoundTrack>, Error> {
+    let details = input.sounds();
+    let names = names::of_streams(&details).into_iter();
+    let track = |(name, details): (String, StreamDetails)| {
+        let stream = input.stream(details.index)?;
+        Ok(SoundTrack {
+            name,
+            stream,
+            is_wanted: details.is_wanted,
+        })
+    };
+    names.zip(details).map(track).collect()
 }
 
 impl Drop for Player {
@@ -187,6 +258,8 @@ impl Watching {
                     self.skipped = None;
                     self.seek = seek;
                 }
+                // Only the sound thread gets the first.
+                Message::Switched { .. } => {}
                 Message::Stopped => return,
             }
         }

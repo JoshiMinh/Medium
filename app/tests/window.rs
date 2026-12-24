@@ -587,3 +587,97 @@ fn subtitles_come_and_go_on_time() {
     // Three pictures of this video. Other tests run at the same time.
     assert!(number(&text, "latest subtitle") < 120.0);
 }
+
+#[test]
+fn another_sound_track_does_not_stop_the_picture() {
+    let next = "Sound track";
+    std::thread::scope(|threads| {
+        for recipe in &test_media::TRACKS {
+            threads.spawn(move || {
+                let text = browse(&recipe.file().unwrap(), &[next; 4]);
+                // Around once, and one more.
+                assert_eq!(value(&text, "sound track"), "German", "{}", recipe.name);
+                assert_eq!(value(&text, "note"), "Sound track: German");
+                assert_eq!(number(&text, "sound gaps"), 0.0);
+                let time = number(&text, "slowest sound change");
+                assert!(time > 0.0 && time < 500.0);
+                // The tests share the computer, so this only finds a real stop.
+                assert!(number(&text, "longest gap") < 400.0);
+                // Three seconds passed, and time never went back.
+                assert!(number(&text, "position") > 2.5);
+            });
+        }
+    });
+}
+
+#[test]
+fn the_sound_track_changes_while_paused() {
+    let file = test_media::TRACKS[0].file().unwrap();
+    let text = browse(&file, &[PAUSE, "Sound track"]);
+    // It is ready before anyone plays it, and the picture stays.
+    assert!(number(&text, "slowest sound change") > 0.0);
+    assert!(number(&text, "position") < 1.5);
+    // Ten times, and the place stays the same.
+    let text = look_at(&file, &[], 3.0);
+    let place = number(&text, "position");
+    let changes = ["--at", "2", "Sound track"].repeat(10);
+    let options = [
+        &["--at", "1", PAUSE, "--at", "1.5", "Go to=3"],
+        &changes[..],
+    ]
+    .concat();
+    let options = [&options[..], &["--exit-after", "3"]].concat();
+    let text = play_with(&test_media::TRACKS[0], &options);
+    assert!((number(&text, "position") - place).abs() < 0.005);
+    let text = browse(&file, &[PAUSE, "Sound track", PAUSE]);
+    assert_eq!(value(&text, "sound track"), "German");
+    assert_eq!(number(&text, "sound gaps"), 0.0);
+}
+
+#[test]
+fn a_sound_track_can_end_before_the_video() {
+    let next = "Sound track";
+    // The second track is already over, and the first one goes on from the right place.
+    let there = ["--at", "1.5", next, "--exit-at-end"];
+    let back = ["--at", "1.5", next, "--at", "2.5", next, "--exit-at-end"];
+    for (options, name) in [(&there[..], "German"), (&back[..], "English")] {
+        let text = play_with(&test_media::SHORT_TRACK, options);
+        assert_eq!(value(&text, "sound track"), name);
+        assert!((number(&text, "position") - 4.0).abs() < 0.1);
+        assert!(number(&text, "longest gap") < 400.0);
+    }
+    // Just before the end and after it, where nothing starts again.
+    let late = [
+        "--at",
+        "1",
+        "Go to=11.7",
+        "--at",
+        "1.1",
+        next,
+        "--exit-at-end",
+    ];
+    let after = [
+        "--at",
+        "1",
+        "Go to=11.9",
+        "--at",
+        "2.5",
+        next,
+        "--exit-after",
+        "3.5",
+    ];
+    for options in [&late[..], &after[..]] {
+        let text = play_with(&test_media::TRACKS[0], options);
+        assert!((number(&text, "position") - 12.0).abs() < 0.1);
+    }
+}
+
+#[test]
+fn the_choice_of_a_sound_track_counts_for_the_next_file() {
+    let [first, second] = &test_media::TRACKS;
+    let open = format!("Open={}", second.file().unwrap().display());
+    let text = browse(&first.file().unwrap(), &["Sound track", &open]);
+    assert_eq!(value(&text, "sound track"), "German");
+    let text = browse(&test_media::SEEKING[0].file().unwrap(), &["Sound track"]);
+    assert_eq!(value(&text, "note"), "This file has only one sound track");
+}

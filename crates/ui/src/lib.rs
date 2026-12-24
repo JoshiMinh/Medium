@@ -64,6 +64,8 @@ pub struct View<'a> {
     pub place: Option<(usize, usize)>,
     /// Someone holds a file over the window.
     pub dropping: bool,
+    /// The sound track in use. Empty if there are no others.
+    pub sound_track: &'a str,
     /// Whether the video has subtitles.
     pub has_subtitles: bool,
     /// The name of the visible ones. Empty if they are off.
@@ -215,6 +217,7 @@ impl Interface {
         main.set_has_previous(number > 1);
         main.set_has_next(number < count);
         main.set_place(format!("{number} of {count}").into());
+        main.set_sound_track(view.sound_track.into());
         main.set_has_subtitles(view.has_subtitles);
         main.set_subtitles(view.subtitles_name.into());
         main.set_subtitle_size(view.subtitle_size as f32);
