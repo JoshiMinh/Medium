@@ -1,0 +1,27 @@
+---
+// The icons of Starlight, and the one it lacks.
+import { Icon as StarlightIcon } from '@astrojs/starlight/components';
+import type { ComponentProps } from 'astro/types';
+
+interface Props {
+  name: ComponentProps<typeof StarlightIcon>['name'] | 'windows';
+  size?: string;
+}
+const { name, size = '1.2em' } = Astro.props;
+---
+
+{
+  name === 'windows' ? (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
+      <path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z" />
+    </svg>
+  ) : (
+    <StarlightIcon name={name} size={size} />
+  )
+}
+
+<style>
+  svg {
+    flex: none;
+  }
+</style>

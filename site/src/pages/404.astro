@@ -1,5 +1,6 @@
 ---
 // GitHub Pages shows this for every address that does not exist.
+import Icon from '../components/Icon.astro';
 import Lighthouse from '../components/Lighthouse.astro';
 import Page from '../layouts/Page.astro';
 import { name } from '../site.mjs';
@@ -14,7 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
       <p class="lead">Nothing is at this address. The page may have moved, or the link has a typing error.</p>
       <p class="actions">
         <a class="button main" href={base}>Go to the start</a>
-        <a class="button" href={`${base}docs/`}>Read the docs</a>
+        <a class="button" href={`${base}docs/`}><Icon name="open-book" />Read the docs</a>
       </p>
     </div>
     <div class="picture"><Lighthouse id="lost" /></div>

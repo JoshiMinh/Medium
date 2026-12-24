@@ -71,9 +71,15 @@ a:hover {
   align-items: center;
   gap: 10px;
 }
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .button {
   display: inline-flex;
   align-items: center;
+  gap: 9px;
   min-height: 48px;
   padding-inline: 22px;
   border: 1px solid var(--line);
@@ -158,10 +164,16 @@ kbd {
 @media (max-width: 640px) {
   .top,
   .top nav {
-    gap: 18px;
+    gap: 14px;
+  }
+}
+@media (max-width: 359px) {
+  .top,
+  .top nav {
+    gap: 6px;
   }
   /* No room. The footer has it too. */
-  .top nav a:last-child {
+  .top .github {
     display: none;
   }
 }

@@ -1,5 +1,6 @@
 ---
 import Demo from '../components/Demo.astro';
+import Icon from '../components/Icon.astro';
 import Page from '../layouts/Page.astro';
 import { formats, type Kind } from '../registry';
 import { name, repo } from '../site.mjs';
@@ -60,8 +61,8 @@ const missing = [
     <div class="intro">
       <p class="lead">No account, ads, subscription or telemetry. Still in development: it runs on Windows, and there is no installer yet.</p>
       <p class="actions">
-        <a class="button main" href={`${base}downloads/`}>Get the app</a>
-        <a class="button" href={`${base}docs/`}>Read the docs</a>
+        <a class="button main" href={`${base}downloads/`}><Icon name="download" />Get the app</a>
+        <a class="button" href={`${base}docs/`}><Icon name="open-book" />Read the docs</a>
       </p>
     </div>
 

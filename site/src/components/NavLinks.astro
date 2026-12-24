@@ -1,15 +1,16 @@
 ---
+import Icon from './Icon.astro';
 import { repo } from '../site.mjs';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const here = Astro.url.pathname;
 const links = [
   ['Docs', `${base}docs/`],
   ['Downloads', `${base}downloads/`],
-  ['GitHub', repo],
 ];
 ---
 
 {links.map(([label, href]) => <a href={href} aria-current={here.startsWith(href) ? 'true' : undefined}>{label}</a>)}
+<a class="github" href={repo} aria-label="GitHub" title="GitHub"><Icon name="github" size="22px" /></a>
 
 <style>
   a {
@@ -20,6 +21,10 @@ const links = [
     font-size: 16px;
     font-weight: 500;
     text-decoration: none;
+  }
+  .github {
+    justify-content: center;
+    min-width: 24px;
   }
   a:hover,
   a[aria-current] {
