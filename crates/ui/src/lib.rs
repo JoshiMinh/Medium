@@ -40,6 +40,15 @@ const ANIMATION_STEP: Duration = Duration::from_millis(16);
 /// The height of the area at the bottom where the controls are.
 pub const CONTROLS_HEIGHT: f64 = 120.0;
 
+/// How much of a window of this height subtitles leave free for the controls at the bottom. In a
+/// very low window, all of them would leave no room for subtitles.
+pub fn covered(height: f64, are_controls_visible: bool) -> f64 {
+    match are_controls_visible {
+        true => CONTROLS_HEIGHT.min(height * 0.45),
+        false => 0.0,
+    }
+}
+
 /// Everything the interface shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View<'a> {
@@ -252,6 +261,9 @@ impl Interface {
         main.set_subtitles(view.subtitles_name.into());
         main.set_subtitle_size(view.subtitle_size as f32);
         main.set_shape(view.shape as f32);
+        let window = main.window();
+        let height = window.size().to_logical(window.scale_factor()).height;
+        main.set_covered(covered(height.into(), view.awake) as f32);
         if let Some(zoom) = view.zoom {
             let (width, height) = zoom.size;
             main.set_size(format!("{width} × {height}").into());

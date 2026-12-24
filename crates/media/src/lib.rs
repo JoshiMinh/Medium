@@ -22,10 +22,10 @@ pub use details::StreamDetails;
 pub use error::Error;
 pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
 pub use gpu::{GpuDevice, GpuTexture, check_libraries};
-pub use input::{Input, Packet, Stream};
+pub use input::{Input, Packet, Size, Stream};
 pub use pictures::{Picture, Pictures};
 pub use reader::{Message, Reader, Seek};
-pub use subtitles::{Progress, SubtitleReader};
+pub use subtitles::{Event, Progress, SubtitleReader};
 pub use video::{Output, VideoDecoder};
 
 #[allow(warnings, clippy::all)]

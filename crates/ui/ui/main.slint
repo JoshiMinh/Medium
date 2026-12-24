@@ -317,6 +317,8 @@ export component Main inherits Window {
     in property <float> subtitle-size: 1;
     /// The width of the video divided by its height.
     in property <float> shape: 1.7778;
+    /// What subtitles must keep free at the bottom.
+    in property <length> covered;
     /// The size of a picture in pixels, and how large it is shown, such as "20%".
     in property <string> size;
     in property <string> scale;
@@ -368,7 +370,7 @@ export component Main inherits Window {
         drawings: root.drawings;
         size: root.subtitle-size;
         shape: root.shape;
-        covered: root.awake ? min(120px, root.height * 45%) : 0px;
+        covered: root.covered;
     }
 
     if root.has-controls: TouchArea {

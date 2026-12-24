@@ -3,6 +3,7 @@
 use medium_core::Look;
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
 use windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
@@ -30,7 +31,14 @@ fn icon(events: &ActiveEventLoop, size: f64) -> Option<Icon> {
 impl Platform for Os {
     const PRIMARY_KEY: &'static str = "Ctrl";
 
-    fn prepare<T: 'static>(_: &mut EventLoopBuilder<T>, _: Place) {}
+    #[allow(unsafe_code)] // A direct call to Windows.
+    fn prepare<T: 'static>(_: &mut EventLoopBuilder<T>, _: Place) {
+        // Otherwise a missing library is also looked for in the current folder. That is where the
+        // opened video is, so a file beside it could run as part of this program.
+        if let Err(problem) = unsafe { SetDllDirectoryW(w!("")) } {
+            debug_assert!(false, "{problem}");
+        }
+    }
 
     fn window(
         events: &ActiveEventLoop,

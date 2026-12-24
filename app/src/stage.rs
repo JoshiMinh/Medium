@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 use medium_audio::Timeline;
 use medium_core::clock::Clock;
 use medium_media::Seek;
-use medium_render::{Content, Layer, Lens};
+use medium_render::{Content, Layer, Lens, Overlay};
+
+use crate::overlays::Overlays;
 
 /// Decoded pictures waiting for their time. Each 4K picture is 12 to 25 MB.
 const WAITING_FRAMES: usize = 3;
@@ -45,6 +47,12 @@ pub struct Stats {
     pub subtitle_changes: u32,
     /// The most a subtitle came or went after its time, in seconds.
     pub latest_subtitle: f64,
+    /// How often a styled subtitle appeared or moved.
+    pub overlays: u32,
+    /// Pictures that were drawn before their styled subtitles were.
+    pub late_overlays: u32,
+    /// The longest time to draw styled subtitles for one picture.
+    pub slowest_overlay: Duration,
     /// How often the sound device ran out of samples.
     pub sound_gaps: u32,
     /// How long the file had sound but no device to play it.
@@ -117,6 +125,8 @@ struct State {
     lens: Lens,
     /// The render thread doesn't know the lens yet.
     lens_changed: bool,
+    /// Styled subtitles, which must fit the picture exactly.
+    overlays: Overlays,
     resize: Option<(u32, u32)>,
     redraw: bool,
     clear: bool,
@@ -125,6 +135,7 @@ struct State {
 }
 
 /// What the render thread should do next.
+#[allow(clippy::large_enum_variant)] // Made only once for each picture.
 pub enum Task {
     Draw {
         resize: Option<(u32, u32)>,
@@ -133,6 +144,8 @@ pub enum Task {
         cover: Option<Option<Layer>>,
         /// How to look at the picture from now on, if that may have changed.
         lens: Option<Lens>,
+        /// What to lay on the picture from now on, if that changed.
+        overlay: Option<Option<Arc<Overlay>>>,
         frame: Option<Frame>,
         /// Which seek the frame belongs to.
         generation: u64,
@@ -149,6 +162,8 @@ pub struct Stage {
     task: Condvar,
     /// Something for the decoders: room for another frame, a visible picture, or a new generation.
     room: Condvar,
+    /// Something for the thread that draws styled subtitles.
+    overlay: Condvar,
 }
 
 impl Stage {
@@ -241,6 +256,50 @@ impl Stage {
         }
     }
 
+    /// Removes the styled subtitles, because others were chosen. Returns the number that whoever
+    /// draws the new ones needs. Everyone with an earlier number stops.
+    pub fn change_overlays(&self) -> u64 {
+        let owner = self.state().overlays.change();
+        self.overlay.notify_all();
+        self.task.notify_one();
+        owner
+    }
+
+    /// Asks for all styled subtitles again, because they look different now.
+    pub fn redo_overlays(&self) {
+        self.state().overlays.redo();
+        self.overlay.notify_all();
+    }
+
+    /// Waits for the next picture that needs styled subtitles. Returns the time of the picture, and
+    /// a number for `add_overlay`, or nothing once others were chosen.
+    pub fn next_overlay(&self, owner: u64) -> Option<(u64, f64)> {
+        let mut state = self.state();
+        loop {
+            if state.overlays.owner() != owner {
+                return None;
+            }
+            let coming = state.frames.iter().map(|frame| frame.time);
+            if let Some(time) = state.overlays.wanted(coming) {
+                return Some((state.overlays.revision(), time));
+            }
+            state = self.overlay.wait(state).unwrap();
+        }
+    }
+
+    /// Takes the styled subtitles for the picture of a time, or that there are none.
+    pub fn add_overlay(
+        &self,
+        (revision, time): (u64, f64),
+        overlay: Option<Arc<Overlay>>,
+        took: Duration,
+    ) {
+        let mut state = self.state();
+        state.stats.slowest_overlay = state.stats.slowest_overlay.max(took);
+        state.overlays.add(revision, time, overlay);
+        self.task.notify_one();
+    }
+
     /// Lays something over the picture, or nothing.
     pub fn cover(&self, layer: Option<Layer>) {
         self.state().cover = Some(layer);
@@ -275,6 +334,7 @@ impl Stage {
             if state.frames.len() < WAITING_FRAMES {
                 state.frames.push_back(frame);
                 self.task.notify_one();
+                self.overlay.notify_all();
                 return true;
             }
             state = self.room.wait(state).unwrap();
@@ -444,22 +504,33 @@ impl Stage {
                 return Task::Quit;
             }
             let frame = state.due(Instant::now());
-            if frame.is_some() {
+            if let Some(frame) = &frame {
                 self.room.notify_all();
+                let is_late = !state.overlays.show(frame.time);
+                if is_late && state.is_running() {
+                    state.stats.late_overlays += 1;
+                }
+                self.overlay.notify_all();
             }
             let resize = state.resize.take();
             let redraw = std::mem::take(&mut state.redraw);
             let clear = std::mem::take(&mut state.clear);
             let looks = std::mem::take(&mut state.lens_changed) || frame.is_some();
             let mut has_task = looks || resize.is_some() || redraw || clear;
-            has_task |= state.cover.is_some() && !state.is_picture_soon();
+            let has_cover = state.cover.is_some() || state.overlays.has_news();
+            has_task |= has_cover && !state.is_picture_soon();
             if has_task {
+                let overlay = state.overlays.take_news();
+                if matches!(overlay, Some(Some(_))) {
+                    state.stats.overlays += 1;
+                }
                 let generation = state.seek.generation;
                 return Task::Draw {
                     resize,
                     clear,
                     cover: state.cover.take(),
                     lens: looks.then_some(state.lens),
+                    overlay,
                     frame,
                     generation,
                 };
@@ -552,6 +623,7 @@ impl State {
             time,
         };
         self.frames.clear();
+        self.overlays.jump();
         self.first_taken = false;
         self.last_frame_added = false;
         self.started = false;

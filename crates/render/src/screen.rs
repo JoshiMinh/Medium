@@ -8,7 +8,7 @@ use std::sync::Arc;
 use wgpu::CurrentSurfaceTexture;
 
 use crate::Layer;
-use crate::compositor::{Compositor, Content, Picture};
+use crate::compositor::{Compositor, Content, Overlay, Picture, PreparedOverlay};
 use crate::gpu::Gpu;
 use crate::lens::Lens;
 
@@ -19,6 +19,7 @@ pub struct Screen {
     compositor: Compositor,
     picture: Option<Picture>,
     lens: Lens,
+    overlay: Option<PreparedOverlay>,
     layer: Option<wgpu::BindGroup>,
 }
 
@@ -50,6 +51,7 @@ impl Screen {
             config,
             picture: None,
             lens: Lens::default(),
+            overlay: None,
             layer: None,
         })
     }
@@ -74,6 +76,11 @@ impl Screen {
     /// Sets how the picture is looked at.
     pub fn look(&mut self, lens: Lens) {
         self.lens = lens;
+    }
+
+    /// Sets what lies on the picture and belongs to it, or nothing.
+    pub fn lay_on(&mut self, overlay: Option<&Overlay>) {
+        self.overlay = overlay.map(|overlay| self.compositor.prepare_overlay(overlay));
     }
 
     /// Sets what lies over the picture, or nothing.
@@ -101,9 +108,9 @@ impl Screen {
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let size = (self.config.width, self.config.height);
         let picture = self.picture.as_ref().map(|picture| (picture, &self.lens));
-        let layer = self.layer.as_ref();
+        let (overlay, layer) = (self.overlay.as_ref(), self.layer.as_ref());
         self.compositor
-            .draw(&mut encoder, &view, size, picture, layer);
+            .draw(&mut encoder, &view, size, picture, overlay, layer);
         self.gpu.queue.submit([encoder.finish()]);
         before_present();
         self.gpu.queue.present(target);

@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use medium_core::PRODUCT_NAME;
 use medium_core::formats::{self, Kind};
-use medium_media::{Input, StreamDetails};
+use medium_media::{Input, Size, StreamDetails};
 use medium_render::Gpu;
 use medium_ui::Page;
 
@@ -160,10 +160,10 @@ impl Opened {
         }
     }
 
-    /// The width of a video divided by its height.
-    pub fn shape(&self) -> Option<f64> {
+    /// Width and height of a video.
+    pub fn video_size(&self) -> Option<Size> {
         match self {
-            Self::Media(player) => player.shape,
+            Self::Media(player) => player.size,
             Self::Picture(_) => None,
         }
     }

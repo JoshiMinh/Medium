@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Videos show subtitles, from inside the file or from a file beside it. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
+Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
 
 Open a file with the button, with Ctrl+O, or by dropping it on the window.
 
@@ -56,6 +56,7 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | Containers and codecs | FFmpeg 9.1 or later (LGPL build), dav1d |
 | Graphics | wgpu |
 | Interface | Slint |
+| Styled subtitles | libass, loaded only when needed |
 
 ## Repository
 
@@ -64,7 +65,8 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | `app/` | The program |
 | `crates/core/` | Format and command registries, folder order, clock |
 | `crates/images/` | Decoding of picture files |
-| `crates/subtitles/` | Reading of subtitle files and their styles |
+| `crates/subtitles/` | Reading of subtitle files and their simple styles |
+| `crates/styled/` | Drawing of ASS subtitles with all their styles. The only crate that uses libass |
 | `crates/media/` | Reading and decoding. The only crate that uses FFmpeg |
 | `crates/audio/` | Sound output, and the clock that playback follows |
 | `crates/render/` | Drawing with the GPU |
@@ -84,6 +86,7 @@ You need:
 - Rust (stable, MSVC) and Visual Studio Build Tools with the Windows SDK
 - LLVM, for libclang
 - An FFmpeg LGPL shared build. Set `FFMPEG_DIR` to its folder and add its `bin` folder to `PATH`
+- For the full styles of ASS subtitles, libass 0.17 or later. On Windows, install it with `vcpkg install libass:x64-windows` and add `installed\x64-windows\bin` in the folder of vcpkg to `PATH`. Without it, the app shows these subtitles as simple text, and their tests skip themselves
 
 ```powershell
 cargo run --release -- FILE

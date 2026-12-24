@@ -9,6 +9,7 @@ mod messages;
 mod names;
 mod opening;
 mod options;
+mod overlays;
 mod player;
 mod preloads;
 mod rendering;
@@ -28,6 +29,7 @@ use medium_core::PRODUCT_NAME;
 use medium_core::commands::{self, Command, Shortcut, ZOOM_STEP};
 use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
+use medium_media::Size;
 use medium_platform::{Os, Place, Platform, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
 use medium_ui::{Action, Page, Step, Zoom};
@@ -110,8 +112,8 @@ struct Shown {
     duration: Option<f64>,
     can_play: bool,
     has_sound: bool,
-    /// The width of a video divided by its height.
-    shape: Option<f64>,
+    /// Width and height of a video.
+    video_size: Option<Size>,
 }
 
 /// Someone holds the seek bar.
@@ -596,7 +598,7 @@ impl App {
             subtitles_name: self.subtitles.name().unwrap_or_default().into(),
             subtitles: self.subtitles.track(),
             subtitle_size: self.subtitles.size,
-            shape: shown.shape,
+            video_size: shown.video_size,
             zoom: self.zoom(),
             note: self.note.clone(),
         }
@@ -733,6 +735,9 @@ impl App {
                 "latest subtitle",
                 format!("{:.1} ms", stats.latest_subtitle * 1e3),
             ),
+            ("styled subtitles", stats.overlays.to_string()),
+            ("late styled subtitles", stats.late_overlays.to_string()),
+            ("slowest styled subtitle", ms(stats.slowest_overlay)),
             (
                 "note",
                 self.note.as_ref().map_or("", |(text, _)| text).into(),
@@ -811,7 +816,7 @@ impl ApplicationHandler<Event> for App {
                     duration: file.duration(),
                     can_play: file.can_play(),
                     has_sound: file.has_sound(),
-                    shape: file.shape(),
+                    video_size: file.video_size(),
                 };
                 self.file = Some(file);
                 self.set_title(None);

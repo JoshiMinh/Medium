@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 use std::sync::{Condvar, Mutex};
 
 use test_media::Recipe;
-use test_media::subtitles::{SRT, WITH_SUBTITLES, with_subtitles};
+use test_media::subtitles::{SRT, STYLED, WITH_SUBTITLES, styled_file, with_subtitles};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_medium");
 
@@ -586,6 +586,79 @@ fn subtitles_come_and_go_on_time() {
     assert_eq!(number(&text, "subtitle changes"), 4.0);
     // Three pictures of this video. Other tests run at the same time.
     assert!(number(&text, "latest subtitle") < 120.0);
+}
+
+/// Whether the program found libass. Without it, the simple texts must appear instead.
+fn has_styles(output: &Output) -> bool {
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let is_missing = errors.contains("libass can't be loaded");
+    if is_missing {
+        println!("SKIPPED: {errors}");
+    }
+    !is_missing
+}
+
+#[test]
+fn styled_subtitles_move_with_the_pictures() {
+    let file = styled_file().unwrap();
+    let output = run(&[file.to_str().unwrap(), "--stats", "--exit-at-end"]);
+    let text = assert_clean(&output);
+    println!("{text}");
+    if !has_styles(&output) {
+        return;
+    }
+    // One box that stands still, and one that moves with each of 25 pictures. Other tests run at
+    // the same time, so a few pictures may be dropped.
+    let count = number(&text, "styled subtitles");
+    assert!((20.0..=27.0).contains(&count), "{count}");
+    // The interface has nothing to draw.
+    assert_eq!(number(&text, "subtitle changes"), 0.0);
+}
+
+#[test]
+fn styled_subtitles_need_no_libass_to_be_read() {
+    let words = STYLED.replace("\\p1}m 0 0 l 50 0 50 20 0 20", "}when the tide does.");
+    let folder = folder_with_subtitles("simple", &[("film.ass", &words)]);
+    let is_libass = |file: std::fs::DirEntry| {
+        let name = file.file_name().to_string_lossy().to_lowercase();
+        name.starts_with("ass") || name.starts_with("libass")
+    };
+    let path = std::env::var_os("PATH").unwrap();
+    let others = std::env::split_paths(&path).filter(|folder| {
+        let mut files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        !files.any(is_libass)
+    });
+    let path = std::env::join_paths(others).unwrap();
+    let film = folder.join("film.mp4");
+    let options = [film.to_str().unwrap(), "--stats", "--exit-at-end"];
+    let output = run_in(&options, Some(Path::new(&path)));
+    let text = assert_clean(&output);
+    println!("{text}");
+    // Linux and macOS may have it in a folder of the system.
+    if !has_styles(&output) {
+        assert_eq!(number(&text, "subtitle changes"), 2.0);
+        assert_eq!(number(&text, "styled subtitles"), 0.0);
+    }
+}
+
+#[test]
+fn styled_subtitles_beside_a_video_follow_every_change() {
+    let film = folder_with_subtitles("styled", &[("film.ass", STYLED)]).join("film.mp4");
+    let count = |commands: &[&str], time: f64| {
+        let go = format!("Go to={time}");
+        let commands = [&[PAUSE, &go], commands].concat();
+        number(&browse(&film, &commands), "styled subtitles")
+    };
+    let output = run(&[film.to_str().unwrap(), "--exit-after", "2"]);
+    if !has_styles(&output) {
+        return;
+    }
+    // The paused picture gets its text, and another one once anything changes.
+    assert_eq!(count(&[], 0.5), 0.0);
+    assert_eq!(count(&[], 1.5), 1.0);
+    assert_eq!(count(&["Larger subtitles"], 1.5), 2.0);
+    assert_eq!(count(&["Subtitles later"; 2], 2.5), 3.0);
+    assert_eq!(count(&["Subtitles", "Subtitles"], 1.5), 2.0);
 }
 
 #[test]

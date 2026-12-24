@@ -25,6 +25,15 @@ pub struct Progress {
     /// Whatever is still visible ends here.
     pub ends_open: bool,
     pub cues: Vec<Cue>,
+    /// The same as the file has it, if `SubtitleReader::script` returns anything.
+    pub events: Vec<Event>,
+}
+
+/// Something that a styled file shows, as Matroska stores it, with its times in seconds.
+pub struct Event {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
 }
 
 pub struct SubtitleReader {
@@ -32,6 +41,8 @@ pub struct SubtitleReader {
     stream: Stream,
     codec: Codec,
     styles: Styles,
+    /// The start of a SubStation file, if the subtitles come from one.
+    script: Option<String>,
 }
 
 impl SubtitleReader {
@@ -57,12 +68,25 @@ impl SubtitleReader {
                 .flatten()
                 .collect::<Vec<_>>(),
         );
+        let header = codec.subtitle_header();
         Ok(Self {
-            styles: Styles::read(&codec.subtitle_header()),
+            styles: Styles::read(&header),
+            script: stream.is_styled().then_some(header),
             input,
             stream,
             codec,
         })
+    }
+
+    /// The styles of subtitles that were made with fonts, exact places and movement. FFmpeg also
+    /// writes such a header for all other texts, but that one only says what it made up.
+    pub fn script(&self) -> Option<&str> {
+        self.script.as_deref()
+    }
+
+    /// The fonts that the file brings for them, with the names of their files.
+    pub fn fonts(&self) -> Vec<(String, &[u8])> {
+        self.input.fonts()
     }
 
     /// Continues from a time or somewhat earlier.
@@ -81,6 +105,7 @@ impl SubtitleReader {
             time: self.input.time(&packet).unwrap_or(0.0),
             ends_open: false,
             cues: Vec::new(),
+            events: Vec::new(),
         };
         if packet.stream() != self.stream.index {
             return Ok(Some(progress));
@@ -105,18 +130,25 @@ impl SubtitleReader {
             end => progress.time + end as f64 / 1000.0,
         };
         progress.ends_open = is_drawn;
-        progress.cues = (0..found.num_rects as usize)
-            .filter_map(|i| unsafe { self.content(&**found.rects.add(i)) })
+        let rects = (0..found.num_rects as usize).map(|i| unsafe { &**found.rects.add(i) });
+        let rects: Vec<_> = rects.collect();
+        let contents = rects
+            .iter()
+            .filter_map(|rect| unsafe { self.content(rect) });
+        progress.cues = contents
             .map(|content| Cue::new(start, end, content))
             .collect();
+        if self.script.is_some() {
+            let texts = rects.iter().filter_map(|rect| unsafe { text(rect) });
+            progress.events = texts.map(|text| Event { start, end, text }).collect();
+        }
         Ok(Some(progress))
     }
 
     /// # Safety
     /// The rectangle must come from FFmpeg.
     unsafe fn content(&self, rect: &ff::AVSubtitleRect) -> Option<Content> {
-        if !rect.ass.is_null() {
-            let event = unsafe { CStr::from_ptr(rect.ass) }.to_string_lossy();
+        if let Some(event) = unsafe { text(rect) } {
             let text = self.styles.embedded(&event);
             return (!text.spans.is_empty()).then_some(Content::Text(text));
         }
@@ -151,4 +183,13 @@ impl SubtitleReader {
             .any(|p| image.palette[*p as usize][3] > 0);
         has_pixels.then_some(Content::Image(image))
     }
+}
+
+/// The text of a subtitle that is not drawn.
+///
+/// # Safety
+/// The rectangle must come from FFmpeg.
+unsafe fn text(rect: &ff::AVSubtitleRect) -> Option<String> {
+    let text = (!rect.ass.is_null()).then(|| unsafe { CStr::from_ptr(rect.ass) })?;
+    Some(text.to_string_lossy().into_owned())
 }

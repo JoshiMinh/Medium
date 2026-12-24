@@ -2561,6 +2561,7 @@ dependencies = [
  "medium-media",
  "medium-platform",
  "medium-render",
+ "medium-styled",
  "medium-subtitles",
  "medium-ui",
  "test-media",
@@ -2624,6 +2625,14 @@ dependencies = [
  "test-media",
  "wgpu",
  "windows",
+]
+
+[[package]]
+name = "medium-styled"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "test-media",
 ]
 
 [[package]]

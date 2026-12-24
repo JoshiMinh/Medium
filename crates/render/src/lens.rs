@@ -161,7 +161,7 @@ impl Lens {
 
     /// Left, top, width and height of the picture in the window, in whole pixels. At full size,
     /// each pixel of the picture is exactly one of the window.
-    fn area(&self, room: &Room) -> [f64; 4] {
+    pub fn area(&self, room: &Room) -> [f64; 4] {
         let (scale, size, centre) = (self.scale(room), self.size(room), self.middle(room));
         let window = [room.window.0 as f64, room.window.1 as f64];
         let length = size.map(|side| (side * scale).round().max(1.0));
@@ -172,6 +172,19 @@ impl Lens {
             false => ((window[i] - length[i]) / 2.0).floor(),
         });
         [start[0], start[1], length[0], length[1]]
+    }
+
+    /// The place in the window, in whole pixels, of something that lies on the picture. Its own
+    /// place is given in parts of the picture: left, top, width and height.
+    pub(crate) fn place(&self, room: &Room, part: [f64; 4]) -> [f32; 4] {
+        let [left, top, width, height] = self.area(room);
+        let place = [
+            left + part[0] * width,
+            top + part[1] * height,
+            (part[2] * width).max(1.0),
+            (part[3] * height).max(1.0),
+        ];
+        place.map(|v| v.round() as f32)
     }
 
     /// The visible part of the picture.

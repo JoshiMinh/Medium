@@ -8,7 +8,7 @@ mod gpu;
 mod lens;
 mod screen;
 
-pub use compositor::{Compositor, Content, Picture};
+pub use compositor::{Compositor, Content, Overlay, Picture};
 pub use gpu::{Gpu, GpuChoice, compiled_shaders};
 pub use lens::{Lens, Room, Shape};
 pub use screen::Screen;

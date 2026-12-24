@@ -5,12 +5,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use medium_core::{folder, formats, languages};
 use medium_media::{Input, StreamDetails, SubtitleReader};
+use medium_render::Overlay;
+use medium_styled::{Drawing, Script, View};
 use medium_subtitles::{Content, Cues};
 
+use crate::messages::warn;
 use crate::names;
 use crate::stage::Stage;
 
@@ -29,15 +32,27 @@ const LONGEST_WAIT: Duration = Duration::from_secs(2);
 /// Limits for the size of the letters. 1 is the usual size.
 const SIZES: (f64, f64) = (0.5, 3.0);
 
+/// Subtitles this close to the current position, in seconds, may already be drawn without them.
+const NEAR: f64 = 1.0;
+
 /// The visible subtitles, shared by the thread that reads them and the interface.
 #[derive(Default)]
-pub struct Track(Mutex<State>);
+pub struct Track {
+    state: Mutex<State>,
+    /// Draws them if they have styles that the interface doesn't know. Drawing can take long, so
+    /// this is locked apart from the rest.
+    script: Mutex<Option<Script>>,
+}
 
 #[derive(Default)]
 struct State {
     cues: Cues,
     /// How much later than their time they appear, in seconds.
     delay: f64,
+    /// There is a script, so the interface has nothing to draw.
+    is_styled: bool,
+    /// How the script draws them. Unknown until the interface says it.
+    view: Option<View>,
 }
 
 /// Two are the same only if they are one.
@@ -49,17 +64,53 @@ impl PartialEq for Track {
 
 impl Track {
     fn with<T>(&self, work: impl FnOnce(&mut State) -> T) -> T {
-        work(&mut self.0.lock().unwrap())
+        work(&mut self.state.lock().unwrap())
     }
 
-    /// What to show at a position in the video.
+    /// What the interface shows at a position in the video.
     pub fn at(&self, position: f64) -> Vec<Arc<Content>> {
-        self.with(|state| state.cues.at(position - state.delay))
+        self.with(|state| match state.is_styled {
+            true => Vec::new(),
+            false => state.cues.at(position - state.delay),
+        })
+    }
+
+    /// Lets a script draw them from now on.
+    fn set_script(&self, script: Script) {
+        *self.script.lock().unwrap() = Some(script);
+        self.with(|state| state.is_styled = true);
+    }
+
+    fn with_script(&self, work: impl FnOnce(&mut Script)) {
+        if let Some(script) = &mut *self.script.lock().unwrap() {
+            work(script);
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        let mut bytes = self.with(|state| state.cues.bytes());
+        self.with_script(|script| bytes += script.bytes());
+        bytes
+    }
+
+    /// Says how large styled subtitles are drawn. Returns whether that changes them.
+    pub fn set_view(&self, view: View) -> bool {
+        self.with(|state| state.view.replace(view) != Some(view) && state.is_styled)
+    }
+
+    /// Draws styled subtitles for a position in the video. Returns nothing if they look the same
+    /// as the time before.
+    fn draw(&self, position: f64) -> Option<Option<Overlay>> {
+        let (view, delay) = self.with(|state| (state.view, state.delay));
+        let view = view?;
+        let mut script = self.script.lock().unwrap();
+        let drawn = script.as_mut()?.draw(position - delay, &view)?;
+        Some(drawn.map(|drawing| overlay(drawing, view.size)))
     }
 
     /// The words at a position, for the numbers that `--stats` prints.
     pub fn describe(&self, position: f64) -> String {
-        let contents = self.at(position);
+        let contents = self.with(|state| state.cues.at(position - state.delay));
         let words = contents.iter().map(|content| match &**content {
             Content::Text(text) => text.plain().replace('\n', " / "),
             Content::Image(image) => format!("a drawing of {} x {}", image.width, image.height),
@@ -70,9 +121,27 @@ impl Track {
     /// The position where that changes.
     pub fn next_change(&self, position: f64) -> Option<f64> {
         self.with(|state| {
+            if state.is_styled {
+                return None;
+            }
             let next = state.cues.next_change(position - state.delay)?;
             Some(next + state.delay)
         })
+    }
+}
+
+fn overlay(drawing: Drawing, (width, height): (u32, u32)) -> Overlay {
+    let part = |length: u32, whole: u32| f64::from(length) / f64::from(whole);
+    Overlay {
+        place: [
+            part(drawing.x, width),
+            part(drawing.y, height),
+            part(drawing.width, width),
+            part(drawing.height, height),
+        ],
+        width: drawing.width,
+        height: drawing.height,
+        pixels: drawing.pixels,
     }
 }
 
@@ -226,7 +295,7 @@ impl Subtitles {
     /// Another file is being opened.
     pub fn close(&mut self) {
         self.choices.clear();
-        self.chosen = None;
+        self.give_up();
         self.delay = 0.0;
     }
 
@@ -275,10 +344,11 @@ impl Subtitles {
 
     /// Hides subtitles that can't be read.
     pub fn give_up(&mut self) {
-        self.chosen = None;
+        self.choose(None);
     }
 
     fn choose(&mut self, choice: Option<usize>) {
+        let owner = self.stage.change_overlays();
         self.chosen = choice.map(|at| {
             let track = Arc::new(Track::default());
             track.with(|state| state.delay = self.delay);
@@ -286,7 +356,7 @@ impl Subtitles {
             let (weak, stage) = (Arc::downgrade(&track), self.stage.clone());
             let report = self.report.clone();
             std::thread::spawn(move || {
-                if let Err(problem) = read(source, &weak, &stage, &*report) {
+                if let Err(problem) = read(source, &weak, &stage, owner, &*report) {
                     // Nobody wants to know once something else is visible.
                     if weak.strong_count() > 0 {
                         report(Err(problem));
@@ -317,6 +387,7 @@ impl Subtitles {
         self.delay = ((self.delay + seconds) * 1000.0).round() / 1000.0;
         if let Some((_, track)) = &self.chosen {
             track.with(|state| state.delay = self.delay);
+            self.stage.redo_overlays();
         }
         self.delay
     }
@@ -330,7 +401,8 @@ impl Subtitles {
 fn read(
     source: Source,
     track: &Weak<Track>,
-    stage: &Stage,
+    stage: &Arc<Stage>,
+    owner: u64,
     report: &dyn Fn(Result<(), String>),
 ) -> Result<(), String> {
     match source {
@@ -340,7 +412,15 @@ fn read(
                 return Err("the file is too large for subtitles".into());
             }
             let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-            let cues = medium_subtitles::read(&bytes)?;
+            let cues = medium_subtitles::read(&bytes);
+            let script = medium_subtitles::script(&bytes);
+            // Styled ones can consist of drawings, without any words.
+            let is_styled =
+                script.is_some_and(|text| style(Script::read(&text), track, stage, owner));
+            let cues = cues.or_else(|problem| match is_styled {
+                true => Ok(Vec::new()),
+                false => Err(problem),
+            })?;
             if let Some(track) = track.upgrade() {
                 track.with(|state| state.cues = cues.into());
                 report(Ok(()));
@@ -353,10 +433,49 @@ fn read(
             is_alone,
         } => {
             let reader = SubtitleReader::open(&path, index, is_alone).map_err(|e| e.to_string())?;
+            if let Some(header) = reader.script() {
+                let script = Script::with_header(header, &reader.fonts());
+                style(script, track, stage, owner);
+            }
             follow(reader, track, stage, report);
             Ok(())
         }
     }
+}
+
+/// Draws the subtitles of a track with all their styles from now on. Returns whether that works.
+/// Without libass, the interface shows them in its simple way.
+fn style(
+    script: Result<Script, &'static str>,
+    track: &Weak<Track>,
+    stage: &Arc<Stage>,
+    owner: u64,
+) -> bool {
+    let script = match script {
+        Ok(script) => script,
+        Err(problem) => {
+            warn(format_args!("subtitles without their styles: {problem}"));
+            return false;
+        }
+    };
+    if let Some(track) = track.upgrade() {
+        track.set_script(script);
+    }
+    let (track, stage) = (track.clone(), stage.clone());
+    std::thread::spawn(move || {
+        let mut last = None;
+        while let Some(wanted) = stage.next_overlay(owner) {
+            let Some(track) = track.upgrade() else {
+                return;
+            };
+            let started = Instant::now();
+            if let Some(drawn) = track.draw(wanted.1) {
+                last = drawn.map(Arc::new);
+            }
+            stage.add_overlay(wanted, last.clone(), started.elapsed());
+        }
+    });
+    true
 }
 
 /// Reads what is visible around the current position, and goes with it.
@@ -376,18 +495,18 @@ fn follow(
             start = (position - BEFORE).max(0.0);
             end = start;
             track.with(|state| state.cues.clear());
+            track.with_script(Script::clear);
             report(Ok(()));
             if reader.seek(start).is_err() {
                 return;
             }
         }
-        let mut is_full = track.with(|state| state.cues.bytes()) > MOST_BYTES;
+        let mut is_full = track.bytes() > MOST_BYTES;
         if is_full {
             start = start.max(position - BEFORE);
-            is_full = track.with(|state| {
-                state.cues.forget_before(start);
-                state.cues.bytes() > MOST_BYTES
-            });
+            track.with(|state| state.cues.forget_before(start));
+            track.with_script(|script| script.forget_before(start));
+            is_full = track.bytes() > MOST_BYTES;
         }
         let ahead = end - position - AHEAD;
         if ahead > 0.0 || is_full {
@@ -402,6 +521,20 @@ fn follow(
             continue;
         };
         end = end.max(progress.time);
+        if !progress.events.is_empty() {
+            track.with_script(|script| {
+                for event in &progress.events {
+                    script.add(&event.text, event.start, event.end);
+                }
+            });
+            if progress
+                .events
+                .iter()
+                .any(|event| event.start < position + NEAR)
+            {
+                stage.redo_overlays();
+            }
+        }
         if progress.ends_open || !progress.cues.is_empty() {
             track.with(|state| {
                 if progress.ends_open {

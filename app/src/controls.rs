@@ -13,9 +13,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use medium_core::{Look, PRODUCT_NAME};
+use medium_media::Size;
 use medium_platform::{Os, Platform};
-use medium_render::Gpu;
-use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, View, Zoom};
+use medium_render::{Gpu, Lens, Room, Shape};
+use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, View, Zoom, covered};
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
@@ -64,8 +65,8 @@ pub struct State {
     pub subtitles_name: String,
     pub subtitles: Option<Arc<Track>>,
     pub subtitle_size: f64,
-    /// The width of the video divided by its height.
-    pub shape: Option<f64>,
+    /// Width and height of the video.
+    pub video_size: Option<Size>,
     /// How a picture is looked at.
     pub zoom: Option<Zoom>,
     /// What a command just did, and until when to show it.
@@ -361,6 +362,37 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         self.interface.point(Pointer::Left);
     }
 
+    /// Tells the thread that draws styled subtitles how large the picture is, and that the
+    /// controls cover a part of it.
+    fn style_subtitles(&self, covered: f64) {
+        let state = &self.state;
+        let (Some(track), Some(size)) = (&state.subtitles, state.video_size) else {
+            return;
+        };
+        let window: PhysicalSize<u32> = self.size.to_physical(self.scale);
+        if window.width == 0 || window.height == 0 {
+            return;
+        }
+        let shape = Shape {
+            width: size.shown.0,
+            height: size.shown.1,
+            can_grow: true,
+        };
+        let window = window.into();
+        let [_, top, width, height] = Lens::default().area(&Room { shape, window });
+        // Black below the picture already keeps some of the distance.
+        let below = f64::from(window.1) - top - height;
+        let view = medium_styled::View {
+            size: (width as u32, height as u32),
+            video: size.pixels,
+            letters: state.subtitle_size,
+            raised: (covered * self.scale - below).max(0.0) / height,
+        };
+        if track.set_view(view) {
+            self.stage.redo_overlays();
+        }
+    }
+
     /// When the controls hide, if they do.
     fn hides_at(&self) -> Option<Instant> {
         let bar = self.size.height - CONTROLS_HEIGHT;
@@ -387,6 +419,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             self.cursor_visible = awake;
             (self.report)(Report::ShowCursor(awake));
         }
+        self.style_subtitles(covered(self.size.height, awake));
         let state = &self.state;
         let position = self.stage.position();
         let track = state.subtitles.as_ref();
@@ -413,7 +446,9 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             subtitles_name: &state.subtitles_name,
             subtitles: &subtitles,
             subtitle_size: state.subtitle_size,
-            shape: state.shape.unwrap_or(16.0 / 9.0),
+            shape: state
+                .video_size
+                .map_or(16.0 / 9.0, |size| size.shown.0 / size.shown.1),
             zoom: state.zoom,
             note: note.map_or("", |(text, _)| text),
         };

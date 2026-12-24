@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use common::{Decoding, FORMAT, Player, compare, draw, draw_covered, gpus, values};
 use medium_images::Image;
 use medium_media::Pixels;
-use medium_render::{Compositor, Content, Lens, Room, Screen, Shape, compiled_shaders};
+use medium_render::{Compositor, Content, Lens, Overlay, Room, Screen, Shape, compiled_shaders};
 use test_media::Recipe;
 
 /// Compares frames on every GPU, and checks which decoder was used.
@@ -164,7 +164,7 @@ fn enlarged_and_turned_images_are_drawn_exactly() {
         let mut compositor = Compositor::new(&gpu, FORMAT);
         let mut look = |lens: &Lens| {
             let content = Content::Image(colours.clone());
-            let drawn = draw_covered(&gpu, &mut compositor, content, lens, None, window);
+            let drawn = draw_covered(&gpu, &mut compositor, content, lens, (None, None), window);
             bytes(&drawn.unwrap())
         };
         // The middle of the picture is at 150, 100 and moved to the right and up.
@@ -239,7 +239,8 @@ fn a_layer_lies_over_the_picture() {
         let mut compositor = Compositor::new(&gpu, FORMAT);
         let white = Content::Image(image(10, 10, |_, _| [255; 4]));
         let lens = Lens::default();
-        let drawn = draw_covered(&gpu, &mut compositor, white, &lens, Some(&layer), (40, 10));
+        let over = (None, Some(&layer));
+        let drawn = draw_covered(&gpu, &mut compositor, white, &lens, over, (40, 10));
         let drawn = drawn.unwrap();
         let red = |x: usize| [0, 1, 2].map(|c| (drawn[x * 4 + c] * 255.0).round());
         // The picture is from 15 to 25.
@@ -247,6 +248,45 @@ fn a_layer_lies_over_the_picture() {
         assert_eq!(red(17), [255.0, 127.0, 127.0]);
         assert_eq!(red(22), [255.0; 3]);
         assert_eq!(red(35), [0.0; 3]);
+    }
+}
+
+/// Each pixel of an overlay is one of the window, at the right place of the picture.
+#[test]
+fn an_overlay_lies_on_the_picture() {
+    let pixel = |x: u32, y: u32| [x as u8 * 20, y as u8 * 30, 0, 255];
+    let overlay = Overlay {
+        // The picture is drawn from 20 to 80, with 60 by 40 pixels.
+        place: [6.0 / 60.0, 4.0 / 40.0, 10.0 / 60.0, 5.0 / 40.0],
+        width: 10,
+        height: 5,
+        pixels: image(10, 5, pixel).pixels,
+    };
+    let expected = image(100, 40, |x, y| match (x, y) {
+        (26..36, 4..9) => pixel(x - 26, y - 4),
+        (20..80, _) => [0, 0, 255, 255],
+        _ => [0, 0, 0, 255],
+    });
+    for gpu in gpus() {
+        let mut compositor = Compositor::new(&gpu, FORMAT);
+        let blue = Content::Image(image(30, 20, |_, _| [0, 0, 255, 255]));
+        let over = (Some(&overlay), None);
+        // Small pictures don't grow by themselves.
+        let mut lens = Lens::default();
+        let room = Room {
+            shape: Shape::image(30, 20),
+            window: (100, 40),
+        };
+        lens.zoom_to(&room, 2.0, None);
+        // An earlier one must leave nothing behind.
+        compositor.prepare_overlay(&Overlay {
+            place: [0.0; 4],
+            width: 60,
+            height: 40,
+            pixels: vec![255; 60 * 40 * 4],
+        });
+        let drawn = draw_covered(&gpu, &mut compositor, blue, &lens, over, (100, 40));
+        assert!(bytes(&drawn.unwrap()) == expected.pixels, "{}", gpu.name());
     }
 }
 

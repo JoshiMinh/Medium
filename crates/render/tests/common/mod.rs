@@ -5,7 +5,7 @@
 use std::sync::mpsc::channel;
 
 use medium_media::{Chroma, Frame, GpuDevice, Input, Output, Pixels, Plane, VideoDecoder};
-use medium_render::{Compositor, Content, Gpu, GpuChoice, Layer, Lens};
+use medium_render::{Compositor, Content, Gpu, GpuChoice, Layer, Lens, Overlay};
 use test_media::Recipe;
 
 /// Precise enough to see a tenth of a step in 10-bit video.
@@ -93,7 +93,14 @@ pub fn draw(
     content: Content,
     size: (u32, u32),
 ) -> Result<Vec<f32>, String> {
-    draw_covered(gpu, compositor, content, &Lens::default(), None, size)
+    draw_covered(
+        gpu,
+        compositor,
+        content,
+        &Lens::default(),
+        (None, None),
+        size,
+    )
 }
 
 pub fn draw_covered(
@@ -101,7 +108,7 @@ pub fn draw_covered(
     compositor: &mut Compositor,
     content: Content,
     lens: &Lens,
-    layer: Option<&Layer>,
+    (overlay, layer): (Option<&Overlay>, Option<&Layer>),
     (width, height): (u32, u32),
 ) -> Result<Vec<f32>, String> {
     let size = wgpu::Extent3d {
@@ -134,12 +141,14 @@ pub fn draw_covered(
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     let view = target.create_view(&Default::default());
     let layer = layer.map(|layer| compositor.prepare_layer(layer));
+    let overlay = overlay.map(|overlay| compositor.prepare_overlay(overlay));
     let size_drawn = (width, height);
     compositor.draw(
         &mut encoder,
         &view,
         size_drawn,
         Some((&picture, lens)),
+        overlay.as_ref(),
         layer.as_ref(),
     );
     encoder.copy_texture_to_buffer(

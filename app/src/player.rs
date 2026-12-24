@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 
 use medium_audio::Volume;
 use medium_media::{
-    Error, Frame, Input, Message, Output, Reader, Seek, Stream, StreamDetails, VideoDecoder,
+    Error, Frame, Input, Message, Output, Reader, Seek, Size, Stream, StreamDetails, VideoDecoder,
 };
 use medium_platform::{Os, Platform};
 use medium_render::{Content, Gpu};
@@ -45,8 +45,7 @@ pub struct Player {
     pub duration: Option<f64>,
     pub has_video: bool,
     pub has_sound: bool,
-    /// The width of the picture divided by its height.
-    pub shape: Option<f64>,
+    pub size: Option<Size>,
     /// The subtitles inside the file.
     pub subtitles: Vec<StreamDetails>,
     sounds: Vec<SoundTrack>,
@@ -98,7 +97,7 @@ impl Player {
             duration,
             has_video: video.is_some(),
             has_sound: sound.is_some(),
-            shape: video.as_ref().and_then(|stream| stream.shape()),
+            size: video.as_ref().and_then(|stream| stream.size()),
             subtitles,
             sounds,
             sound: chosen,

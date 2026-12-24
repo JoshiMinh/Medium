@@ -95,6 +95,74 @@ pub fn drawn() -> Vec<u8> {
     file
 }
 
+/// Styled subtitles for a picture of 320 by 180: first a red box at `STYLED_BOX`, then a green one
+/// that moves to the right the whole time.
+pub const STYLED: &str = "\
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 320
+PlayResY: 180
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, \
+Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, \
+Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,\
+0,0,0,0,100,100,0,0,1,0,0,2,10,10,10,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:01.80,Default,,0,0,0,,\
+{\\an7\\pos(60,40)\\1c&H0000FF&\\p1}m 0 0 l 100 0 100 20 0 20
+Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,\
+{\\an7\\move(20,100,220,100)\\1c&H00FF00&\\p1}m 0 0 l 50 0 50 20 0 20
+";
+
+/// Left, top, width and height of the first box of `STYLED`.
+pub const STYLED_BOX: [u32; 4] = [60, 40, 100, 20];
+
+/// The name of the font that `font` returns. No system has one of that name.
+pub const FONT: &str = "Qmpact";
+
+/// A font for tests that is much narrower than others, or nothing if this system has none. It is
+/// the Impact of the system with another name.
+pub fn font() -> Option<Vec<u8>> {
+    let places = [
+        "C:/Windows/Fonts/impact.ttf",
+        "/System/Library/Fonts/Supplemental/Impact.ttf",
+        "/usr/share/fonts/truetype/msttcorefonts/Impact.ttf",
+    ];
+    let mut font = places.iter().find_map(|place| fs::read(place).ok())?;
+    // Names are stored with one or two bytes for each letter.
+    let wide = |name: &str| name.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let names: [(Vec<u8>, Vec<u8>); 2] =
+        [("Impact".into(), FONT.into()), (wide("Impact"), wide(FONT))];
+    for (old, new) in names {
+        let places = font.windows(old.len()).enumerate();
+        let places = places.filter(|(_, bytes)| *bytes == old).map(|(at, _)| at);
+        for at in places.collect::<Vec<_>>() {
+            font[at..at + new.len()].copy_from_slice(&new);
+        }
+    }
+    Some(font)
+}
+
+/// A video of four seconds with `STYLED`, and with `font` if there is one.
+pub fn styled_file() -> Result<PathBuf, String> {
+    let text = |path: PathBuf| path.to_string_lossy().into_owned();
+    let video = text(SEEKING[0].file()?);
+    let styled = text(write("styled.ass", STYLED.as_bytes())?);
+    let font = font().map(|font| write("font.ttf", &font)).transpose()?;
+    let mut arguments = vec!["-i", &video, "-i", &styled];
+    arguments.extend("-map 0 -map 1 -c copy -disposition:s:0 default".split_whitespace());
+    let font = font.map(text);
+    if let Some(font) = &font {
+        let kind = "mimetype=application/x-truetype-font";
+        arguments.extend(["-attach", font, "-metadata:s:t:0", kind]);
+    }
+    make("subtitles-styled.mkv", arguments)
+}
+
 /// Writes a file into the folder with all test files.
 fn write(name: &str, data: &[u8]) -> Result<PathBuf, String> {
     let path = media().join(name);

@@ -6,7 +6,9 @@ use std::path::Path;
 
 use medium_media::{Input, SubtitleReader};
 use medium_subtitles::{Content, Cues, Image};
-use test_media::subtitles::{BOX, WITH_SUBTITLES, drawn_file, dvd_files, with_subtitles};
+use test_media::subtitles::{
+    BOX, WITH_SUBTITLES, drawn_file, dvd_files, font, styled_file, with_subtitles,
+};
 
 /// Reads on to the end of the file.
 fn finish(reader: &mut SubtitleReader) -> Cues {
@@ -99,6 +101,37 @@ fn a_jump_finds_what_is_already_visible() {
         reader.seek(0.0).unwrap();
         assert_ne!(text_at(&finish(&mut reader), 1.5), "", "{}", recipe.name);
     }
+}
+
+#[test]
+fn styled_subtitles_keep_everything() {
+    let path = styled_file().unwrap();
+    let index = Input::open(&path).unwrap().subtitles()[0].index;
+    let mut reader = SubtitleReader::open(&path, index, false).unwrap();
+    assert!(reader.script().unwrap().contains("PlayResX: 320"));
+    let fonts: Vec<_> = reader
+        .fonts()
+        .iter()
+        .map(|(_, data)| data.to_vec())
+        .collect();
+    assert_eq!(fonts, Vec::from_iter(font()));
+    let mut events = Vec::new();
+    while let Some(progress) = reader.read().unwrap() {
+        events.extend(progress.events);
+    }
+    let times: Vec<_> = events
+        .iter()
+        .map(|event| (event.start, event.end))
+        .collect();
+    assert_eq!(times, [(1.0, 1.8), (2.0, 3.0)]);
+    let start = r"0,0,Default,,0,0,0,,{\an7\pos(60,40)";
+    assert!(events[0].text.starts_with(start), "{}", events[0].text);
+
+    // FFmpeg makes up styles for all other texts.
+    let path = with_subtitles(&WITH_SUBTITLES[1]).unwrap();
+    let index = Input::open(&path).unwrap().subtitles()[0].index;
+    let reader = SubtitleReader::open(&path, index, false).unwrap();
+    assert_eq!(reader.script(), None);
 }
 
 #[test]

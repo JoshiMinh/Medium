@@ -1,0 +1,20 @@
+[package]
+name = "medium-styled"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The version that wgpu uses too.
+libloading = "0.8"
+
+[dev-dependencies]
+test-media.workspace = true
+
+[lints.rust]
+# libass is a C library. Unsafe code stays inside this crate.
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

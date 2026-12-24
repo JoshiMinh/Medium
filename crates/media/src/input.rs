@@ -73,14 +73,28 @@ impl Stream {
         Ok(copy)
     }
 
-    /// The width of the picture divided by its height.
-    pub fn shape(&self) -> Option<f64> {
+    /// How large the picture is, if this is video.
+    pub fn size(&self) -> Option<Size> {
         let parameters = unsafe { &*self.parameters };
-        let (width, height) = (parameters.width, parameters.height);
-        let shape = width as f64 * self.pixel_shape / height as f64;
+        let positive = |side| u32::try_from(side).ok().filter(|side| *side > 0);
+        let (width, height) = (positive(parameters.width)?, positive(parameters.height)?);
+        let shown = (f64::from(width) * self.pixel_shape, f64::from(height));
         // From 5 on, width and height change places.
-        let is_upright = self.orientation() < 5;
-        (width > 0 && height > 0).then(|| if is_upright { shape } else { 1.0 / shape })
+        Some(match self.orientation() {
+            0..5 => Size {
+                pixels: (width, height),
+                shown,
+            },
+            _ => Size {
+                pixels: (height, width),
+                shown: (shown.1, shown.0),
+            },
+        })
+    }
+
+    /// Whether these are SubStation subtitles.
+    pub(crate) fn is_styled(&self) -> bool {
+        unsafe { (*self.parameters).codec_id == ff::AV_CODEC_ID_ASS }
     }
 
     /// How the camera was held, as the Exif standard numbers it.
@@ -93,6 +107,14 @@ impl Drop for Stream {
     fn drop(&mut self) {
         unsafe { ff::avcodec_parameters_free(&mut self.parameters) };
     }
+}
+
+/// Width and height of a video, turned as people should see it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Size {
+    pub pixels: (u32, u32),
+    /// With the right proportions, if the pixels are not square.
+    pub shown: (f64, f64),
 }
 
 /// A stream of a picture file.

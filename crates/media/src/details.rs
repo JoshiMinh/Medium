@@ -38,11 +38,7 @@ impl Input {
             let is_readable = parameters.codec_type == kind
                 && !is_empty
                 && !ff::avcodec_find_decoder(parameters.codec_id).is_null();
-            let detail = |name: &CStr| {
-                let entry = ff::av_dict_get(stream.metadata, name.as_ptr(), std::ptr::null(), 0);
-                let value = entry.as_ref().map(|entry| CStr::from_ptr(entry.value));
-                value.map_or(String::new(), |value| value.to_string_lossy().into_owned())
-            };
+            let detail = |name| detail(stream, name);
             let wanted = ff::AV_DISPOSITION_DEFAULT | ff::AV_DISPOSITION_FORCED;
             is_readable.then(|| StreamDetails {
                 index,
@@ -52,5 +48,42 @@ impl Input {
             })
         };
         (0..self.count()).filter_map(describe).collect()
+    }
+
+    /// The fonts that this file brings for its subtitles, with the names of their files.
+    pub(crate) fn fonts(&self) -> Vec<(String, &[u8])> {
+        let find = |index| unsafe {
+            let stream = &*self.source(index);
+            let parameters = &*stream.codecpar;
+            let name = detail(stream, c"filename");
+            let is_font = parameters.codec_type == ff::AVMEDIA_TYPE_ATTACHMENT
+                && (detail(stream, c"mimetype").contains("font") || has_name_of_font(&name));
+            let length = usize::try_from(parameters.extradata_size).unwrap_or(0);
+            if !is_font || length == 0 || parameters.extradata.is_null() {
+                return None;
+            }
+            let data = std::slice::from_raw_parts(parameters.extradata, length);
+            Some((name, data))
+        };
+        (0..self.count()).filter_map(find).collect()
+    }
+}
+
+fn has_name_of_font(name: &str) -> bool {
+    let end = name.rsplit('.').next().unwrap_or_default();
+    ["ttf", "otf", "ttc", "otc"]
+        .iter()
+        .any(|font| font.eq_ignore_ascii_case(end))
+}
+
+/// What the file says about a stream. Empty if it says nothing.
+///
+/// # Safety
+/// The stream must come from FFmpeg.
+unsafe fn detail(stream: &ff::AVStream, name: &CStr) -> String {
+    unsafe {
+        let entry = ff::av_dict_get(stream.metadata, name.as_ptr(), std::ptr::null(), 0);
+        let value = entry.as_ref().map(|entry| CStr::from_ptr(entry.value));
+        value.map_or(String::new(), |value| value.to_string_lossy().into_owned())
     }
 }

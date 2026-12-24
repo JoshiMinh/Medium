@@ -18,6 +18,7 @@ medium-images = { path = "crates/images" }
 medium-media = { path = "crates/media" }
 medium-platform = { path = "crates/platform" }
 medium-render = { path = "crates/render" }
+medium-styled = { path = "crates/styled" }
 medium-subtitles = { path = "crates/subtitles" }
 medium-ui = { path = "crates/ui" }
 test-media = { path = "tools/test-media" }

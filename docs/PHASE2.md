@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks and zoom for pictures work, but styled ASS subtitles only in part. The filmstrip for pictures, playlists and settings have not been started.
+Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks and zoom for pictures work. The filmstrip for pictures, playlists and settings have not been started.
 
 ## Basic controls
 
@@ -96,10 +96,27 @@ Videos show subtitles from inside the file, from files beside it, and from files
 
 Limits:
 
-- **ASS files lose much of their design:** fonts, sizes, exact positions, movement, karaoke and drawings. That needs `libass`, which the plan names. It is not installed yet.
 - **Closed captions inside the picture stream are not shown,** although the plan lists them.
 - **A `sub` file without its `idx` can't be read.** That includes MicroDVD, a text format with the same ending.
 - **After a jump, a text inside a video that began more than about 10 s earlier can be missing.**
+
+### ASS subtitles
+
+ASS files, and ASS subtitles inside MKV files, appear with their own fonts, places, movement, karaoke and drawings. `libass` draws them.
+
+- **`crates/styled` is the only crate that uses libass.** It loads the library when the first such file opens. If it is missing or older than 0.17, these subtitles appear as simple text, as before.
+- **Each picture gets its own drawing.** A thread draws for the pictures that wait for their time, up to three ahead (`app/src/overlays.rs`). If it is late, the picture comes without waiting, and the drawing follows.
+- **Fonts inside the file are used,** both those attached to MKV files and those inside ASS files.
+- **Delay, size and room for the controls work too.** Text with an exact place stays there.
+- **Drawn for the size of the window,** so text stays sharp.
+- **Windows no longer looks for libraries in the current folder.** That can be the folder of the video, so a file named like a missing library could have run as part of Medium. This covers FFmpeg as well.
+
+Limits:
+
+- **Colours can differ slightly** in files whose colours were chosen for another colour matrix (`YCbCr Matrix`).
+- **Text jumps when the controls appear.** Simple text does the same.
+- **Very elaborate files lag behind the picture** in large windows. See the measurements.
+- **The libass files are not part of a package yet.** `ass-9.dll`, `harfbuzz.dll`, `freetype.dll`, `fribidi-0.dll` and what they need must ship with their licences. FriBidi is LGPL and stays a file of its own.
 
 ## Sound tracks
 
@@ -180,6 +197,25 @@ Measured later the same day with three photos of 24 megapixels. Times run from t
 - **The program has 24.7 MB,** 0.1 MB more than before.
 - **Not measured:** drawn subtitles with 4K60, long films, and network drives, where reading the file twice could matter.
 
+### ASS subtitles
+
+4K60 10-bit HEVC with sound for 11 s, in a hidden window of 1600x900. "Ordinary" has two lines that fade and a turned sign, new every second. "Extreme" has 12 blurred signs that move and turn the whole time, and karaoke. Release build on 2026-12-24. **Another program kept the processor 26 to 100% busy.**
+
+| | NVIDIA | Intel |
+|---|---|---|
+| Dropped: plain, ordinary, extreme | 0, **3**, 0 | 0, 0, **1** |
+| Drawings that came late: ordinary, extreme | 1 of 196, 33 of 630 | 0 of 200, 89 of 632 |
+| Slowest drawing: ordinary, extreme | 10 and 60 ms | 13 and 90 ms |
+| Private memory: plain, ordinary, extreme | 567, 641 and 703 MB | 626, 678 and 749 MB |
+| Processor time: plain, ordinary, extreme | 2.1, 2.2 and 8.2 s | 2.2, 2.8 and 10.4 s |
+
+- **The dropped pictures don't seem to come from the subtitles.** With ordinary styling on NVIDIA, 2 of the first 4 runs had one gap of about 70 ms. In 5 more runs of 13 s in turns with the plain video, styling dropped nothing, and the plain video once dropped 4 pictures. There, the time was lost while drawing the video itself. The cause is not known, and a calm computer was not available.
+- **Drawing alone,** without a video: the extreme file takes 12 ms in the middle and 60 ms at most for 1600x900, and 54 and 276 ms for 3840x2160. In a 4K window it can't keep up with 60 pictures a second. The video still does not wait for it.
+- **One texture is kept for all drawings.** With a new one each time, pictures came up to 9 to 12 ms after their time instead of 6 ms (extreme file, NVIDIA, 3 runs each).
+- **Starting shows no consistent change.** This version and the one before, in turns, middle of 6 runs on NVIDIA and Intel: start screen 516 and 719 ms against 792 and 579 ms, photo 499 and 668 ms against 414 and 990 ms, video 548 and 642 ms against 718 and 646 ms. The ranges overlap widely, and most of these starts are over target in both versions.
+- **Memory without ASS subtitles did not change,** and the program grew by 0.07 MB to 26.30 MB. The library files are not counted: 2.8 MB with those they need.
+- **Not measured:** a 4K window, and long films.
+
 ### Sound tracks
 
 20 s of 4K60 10-bit HEVC with two AAC tracks. Seven changes in 9 s, against none, in turns, two runs each. Release build on 2026-12-24, hidden window, computer mostly idle.
@@ -231,6 +267,7 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - **Not tested:** the real full screen, the file dialog, dropping a file, and how the volume sounds. They need a visible window or sound. On macOS and Linux nothing was run.
 - `crates/render/src/lens.rs` tests the geometry alone, and all 8 orientations of the Exif standard against the image library. `crates/render/tests/decoding.rs` compares enlarged and turned pictures pixel by pixel on both GPUs, and plays a video that was filmed upright.
 - The wheel and dragging were tried on 2026-12-24 with mouse messages to the hidden window, on both GPUs. The picture ended where the calculation puts it, within 0.001 of its size. That was a trial by hand too.
+- `crates/styled/tests/drawing.rs` checks places, colours, movement, size and embedded fonts of ASS subtitles, and draws 300 damaged files. `crates/render/tests/decoding.rs` compares the result over a picture pixel by pixel on both GPUs. `app/tests/window.rs` counts the drawings while the real program plays, and runs it without libass. The tests that need libass skip themselves if it is missing.
 - `crates/media/tests/tracks.rs` tells sound tracks apart by their tones, also when changes and jumps come at the same moment.
 
 ## Lessons
@@ -243,7 +280,7 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 ## Not done yet
 
 - Camera RAW and the extended picture formats.
-- `libass` for ASS subtitles, and closed captions.
+- Closed captions.
 - Screen readers can't read the interface. Slint supports them only through its own window code, which we do not use.
 - The volume is not remembered between starts.
 - The notice that Slint's licence asks for must be in the app or on the download page before a release.

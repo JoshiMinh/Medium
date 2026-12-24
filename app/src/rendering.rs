@@ -98,6 +98,7 @@ fn run(
                 clear,
                 cover,
                 lens,
+                overlay,
                 frame,
                 generation,
             } => {
@@ -109,6 +110,9 @@ fn run(
                 }
                 if let Some(lens) = lens {
                     screen.look(lens);
+                }
+                if let Some(overlay) = overlay {
+                    screen.lay_on(overlay.as_deref());
                 }
                 let time = frame.as_ref().map(|f| f.time);
                 if clear || frame.is_some() {

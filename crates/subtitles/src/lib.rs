@@ -97,15 +97,27 @@ pub struct Image {
     pub palette: Vec<[u8; 4]>,
 }
 
-/// Reads a subtitle file that consists of text. The content says which format it is, whatever the
-/// file is called.
-pub fn read(bytes: &[u8]) -> Result<Vec<Cue>, &'static str> {
-    let text = encoding::decode(bytes);
+/// The start of a file, where it shows its format, in lower case.
+fn head(text: &str) -> String {
     let mut end = text.len().min(4096);
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    let head = text[..end].to_ascii_lowercase();
+    text[..end].to_ascii_lowercase()
+}
+
+/// The whole text of a SubStation file, or nothing for any other file.
+pub fn script(bytes: &[u8]) -> Option<String> {
+    let text = encoding::decode(bytes);
+    let is_script = head(&text).contains("[script info]");
+    is_script.then(|| text.into())
+}
+
+/// Reads a subtitle file that consists of text. The content says which format it is, whatever the
+/// file is called.
+pub fn read(bytes: &[u8]) -> Result<Vec<Cue>, &'static str> {
+    let text = encoding::decode(bytes);
+    let head = head(&text);
     let mut cues = if head.contains("<sami") {
         sami::read(&text)
     } else if head.trim_start().starts_with('<') && head.contains("<tt") {
@@ -196,6 +208,14 @@ mod tests {
                 .collect();
             let expected = [(1.0, 2.5, first.into()), (3.0, 4.0, second.into())];
             assert_eq!(found, expected, "{sample}");
+        }
+    }
+
+    #[test]
+    fn only_substation_files_are_scripts() {
+        for (sample, ..) in SAMPLES {
+            let found = script(sample.as_bytes());
+            assert_eq!(found, (sample == ASS).then(|| sample.into()));
         }
     }
 

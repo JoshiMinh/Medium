@@ -19,6 +19,9 @@ pub enum Content {
 
 const IMAGE_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 
+/// The sides of a texture for overlays are a multiple of this.
+const OVERLAY_STEP: u32 = 256;
+
 pub struct Compositor {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -34,6 +37,9 @@ pub struct Compositor {
     uploads: Vec<wgpu::Texture>,
     /// The same for images.
     uploaded_image: Option<wgpu::Texture>,
+    /// The same for overlays. Moving ones change with every picture, and so does their size, so
+    /// this can be larger.
+    uploaded_overlay: Option<wgpu::Texture>,
     /// The parameters of an image that fills the target.
     whole: wgpu::Buffer,
 }
@@ -49,6 +55,24 @@ pub struct Picture {
     /// Kept while the GPU may still read it.
     frame: Option<Frame>,
     queue: wgpu::Queue,
+}
+
+/// Something in normal memory that lies on a part of the picture, such as styled subtitles.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Overlay {
+    /// Left, top, width and height, in parts of the picture.
+    pub place: [f64; 4],
+    /// The size in pixels. In a window of the size it was made for, each is one of the window.
+    pub width: u32,
+    pub height: u32,
+    /// Red, green, blue and opacity of each pixel. The colours are already multiplied by it.
+    pub pixels: Vec<u8>,
+}
+
+/// An overlay ready to draw.
+pub struct PreparedOverlay {
+    bind: wgpu::BindGroup,
+    place: [f64; 4],
 }
 
 impl Drop for Picture {
@@ -177,6 +201,7 @@ impl Compositor {
             sampler,
             uploads: Vec::new(),
             uploaded_image: None,
+            uploaded_overlay: None,
         }
     }
 
@@ -322,6 +347,69 @@ impl Compositor {
         }
     }
 
+    /// Makes an overlay drawable. It replaces the one before it.
+    pub fn prepare_overlay(&mut self, overlay: &Overlay) -> PreparedOverlay {
+        let (width, height) = (overlay.width, overlay.height);
+        let fits = |t: &wgpu::Texture| t.width() > width && t.height() > height;
+        let texture = self.uploaded_overlay.take().filter(fits);
+        let texture = texture.unwrap_or_else(|| {
+            self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("overlay"),
+                size: wgpu::Extent3d {
+                    width: (width + 1).next_multiple_of(OVERLAY_STEP),
+                    height: (height + 1).next_multiple_of(OVERLAY_STEP),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: IMAGE_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        });
+        let write = |x, y, pixels: &[u8], width, height| {
+            let mut place = texture.as_image_copy();
+            place.origin = wgpu::Origin3d { x, y, z: 0 };
+            let rows = wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: None,
+            };
+            let size = wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            };
+            self.queue.write_texture(place, pixels, rows, size);
+        };
+        write(0, 0, &overlay.pixels, width, height);
+        // Nothing of an earlier one may show at the edges while the size of the window changes.
+        let nothing = vec![0; (width.max(height) as usize + 1) * 4];
+        write(width, 0, &nothing[..height as usize * 4], 1, height);
+        write(
+            0,
+            height,
+            &nothing[..(width as usize + 1) * 4],
+            width + 1,
+            1,
+        );
+        let params = Params {
+            across: [width as f32 / texture.width() as f32, 0.0],
+            down: [0.0, height as f32 / texture.height() as f32],
+            ..Params::WHOLE
+        };
+        let buffer = params_buffer(&self.device);
+        self.queue
+            .write_buffer(&buffer, 0, bytemuck::bytes_of(&params));
+        let view = texture.create_view(&Default::default());
+        self.uploaded_overlay = Some(texture);
+        PreparedOverlay {
+            bind: self.bind(&buffer, &[view]),
+            place: overlay.place,
+        }
+    }
+
     /// Makes a layer drawable.
     pub fn prepare_layer(&self, layer: &Layer) -> wgpu::BindGroup {
         let view = layer.create_view(&Default::default());
@@ -407,7 +495,8 @@ impl Compositor {
         Ok(())
     }
 
-    /// Fills the target: the picture as the lens shows it, black around it, and the layer over both.
+    /// Fills the target: the picture as the lens shows it, black around it, the overlay on the
+    /// picture, and the layer over everything.
     /// The queue must get the encoder before the next call.
     pub fn draw(
         &self,
@@ -415,6 +504,7 @@ impl Compositor {
         target: &wgpu::TextureView,
         size: (u32, u32),
         picture: Option<(&Picture, &Lens)>,
+        overlay: Option<&PreparedOverlay>,
         layer: Option<&wgpu::BindGroup>,
     ) {
         let mut pass = begin(encoder, target);
@@ -442,6 +532,13 @@ impl Compositor {
             pass.set_pipeline(&picture.pipeline);
             pass.set_bind_group(0, &picture.bind, &[]);
             pass.draw(0..3, 0..1);
+            if let Some(overlay) = overlay {
+                let [x, y, width, height] = lens.place(&room, overlay.place);
+                pass.set_viewport(x, y, width, height, 0.0, 1.0);
+                pass.set_pipeline(&self.layer);
+                pass.set_bind_group(0, &overlay.bind, &[]);
+                pass.draw(0..3, 0..1);
+            }
         }
         if let Some(layer) = layer {
             pass.set_viewport(0.0, 0.0, size.0 as f32, size.1 as f32, 0.0, 1.0);
