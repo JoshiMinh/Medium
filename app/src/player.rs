@@ -27,6 +27,8 @@ pub struct Settings {
     pub volume: Arc<Volume>,
     /// The name of the sound track the user wants, if the file has it.
     pub sound_track: Option<String>,
+    /// Otherwise, a sound track in this language is best.
+    pub language: Option<&'static str>,
 }
 
 /// One of the sound tracks of a file.
@@ -74,6 +76,9 @@ impl Player {
         let sounds = sound_tracks(&input).map_err(|e| e.to_string())?;
         let named = |track: &SoundTrack| Some(&track.name) == settings.sound_track.as_ref();
         let chosen = sounds.iter().position(named);
+        let names = sounds.iter().map(|track| track.name.as_str());
+        let in_language = |language| names::best_in(language, names.clone());
+        let chosen = chosen.or_else(|| settings.language.and_then(in_language));
         // FFmpeg would take the one with the most data. The first is the main one.
         let chosen = chosen.or_else(|| sounds.iter().position(|track| track.is_wanted));
         let chosen = chosen.unwrap_or(0);

@@ -3,6 +3,8 @@
 //! Everything that differs between operating systems. Each one implements `Platform`, and the
 //! rest of the app only sees `Os`.
 
+use std::path::PathBuf;
+
 use medium_core::Look;
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
@@ -62,6 +64,9 @@ pub trait Platform {
         }
     }
 
+    /// The folder for the settings of this user. It may not exist yet.
+    fn settings_folder() -> Option<PathBuf>;
+
     /// Lets the calling thread run before those of other programs, so pictures are on time while
     /// the computer is busy. Only for threads that work in short moments.
     fn hurry_thread() {}
@@ -70,9 +75,22 @@ pub trait Platform {
     fn primary_key(keys: ModifiersState) -> bool;
 }
 
+/// A folder from the environment, if it is a usable one.
+fn folder(variable: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os(variable)?);
+    path.is_absolute().then_some(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_have_a_folder_of_their_own() {
+        let folder = Os::settings_folder().unwrap();
+        let name = folder.file_name().unwrap().to_string_lossy();
+        assert!(folder.is_absolute() && name.eq_ignore_ascii_case(medium_core::PRODUCT_NAME));
+    }
 
     #[test]
     fn exactly_one_key_is_primary() {

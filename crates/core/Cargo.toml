@@ -9,6 +9,8 @@ publish.workspace = true
 # What Firefox uses for text that does not say how it is encoded.
 chardetng = "1"
 encoding_rs = "0.8"
+# Changes the settings file without losing what the user wrote in it.
+toml_edit = "0.25"
 
 [lints]
 workspace = true

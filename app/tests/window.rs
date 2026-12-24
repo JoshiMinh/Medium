@@ -693,6 +693,200 @@ fn shows_the_subtitles_that_a_video_contains() {
     });
 }
 
+/// An empty place for a settings file.
+fn settings_file(name: &str) -> PathBuf {
+    let folder = test_media::folder("settings", &[]).unwrap();
+    let file = folder.join(format!("{name}.toml"));
+    let _ = std::fs::remove_file(&file);
+    file
+}
+
+/// Runs commands with a settings file, half a second apart.
+fn adjust(file: &Path, media: &Path, commands: &[&str]) -> (String, String) {
+    let times: Vec<_> = (1..=commands.len())
+        .map(|i| format!("{}", 0.5 * i as f64))
+        .collect();
+    let end = format!("{}", 0.5 * (commands.len() + 1) as f64);
+    let mut options = vec![media.to_str().unwrap(), "--stats", "--exit-after", &end];
+    options.extend(["--settings", file.to_str().unwrap()]);
+    for (time, command) in times.iter().zip(commands) {
+        options.extend(["--at", time, command]);
+    }
+    let output = run(&options);
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    (assert_clean(&output), errors)
+}
+
+#[test]
+fn volume_shuffle_and_repeat_are_remembered() {
+    let list = playlist("remember.m3u", "1.flac\n2.flac\n3.flac\n");
+    let file = settings_file("remember");
+    let names = ["volume", "shuffled", "repeat"];
+    let commands = ["Volume=0.4", "Louder", "Mute", "Shuffle", "Repeat"];
+    let (text, _) = adjust(&file, &list, &commands);
+    assert_eq!(values(&text, names), ["0.45, muted", "true", "All"]);
+    // A program that starts without sound would look broken.
+    let (text, _) = adjust(&file, &list, &[]);
+    assert_eq!(values(&text, names), ["0.45", "true", "All"]);
+    // One song again and again is nothing for tomorrow.
+    adjust(&file, &list, &["Shuffle", "Repeat"]);
+    let (text, _) = adjust(&file, &list, &[]);
+    assert_eq!(values(&text, names), ["0.45", "false", "All"]);
+    // Nor is anything, if the user doesn't want it.
+    adjust(&file, &list, &["Set=remember=off", "Volume=0.1"]);
+    let (text, _) = adjust(&file, &list, &[]);
+    assert_eq!(values(&text, names), ["1", "false", "Off"]);
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("remember = false") && text.contains("volume = 45"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_broken_settings_file_stays_as_it_is() {
+    let song = test_media::FLAC.file().unwrap();
+    let file = settings_file("broken");
+    std::fs::write(&file, "theme = \"dark\"\nskip-time 5\n").unwrap();
+    let (text, errors) = adjust(&file, &song, &["Set=skip-time=10"]);
+    assert_eq!(value(&text, "settings"), "skip-time=10");
+    assert!(
+        errors.contains("the settings can't be read: line 2 is not valid"),
+        "{errors}"
+    );
+    assert!(errors.contains("the settings can't be saved"), "{errors}");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(text, "theme = \"dark\"\nskip-time 5\n");
+    // A value that makes no sense doesn't spoil the others.
+    std::fs::write(&file, "theme = \"pink\"\nskip-time = 7\n").unwrap();
+    let (text, errors) = adjust(&file, &song, &[]);
+    assert_eq!(value(&text, "settings"), "skip-time=7");
+    assert!(errors.contains("wrong values: theme"), "{errors}");
+}
+
+#[test]
+fn tests_and_measurements_have_no_settings() {
+    let song = test_media::FLAC.file().unwrap();
+    let text = browse(&song, &["Set=theme=light"]);
+    assert_eq!(value(&text, "settings"), "theme=light");
+    assert_eq!(value(&browse(&song, &[]), "settings"), "");
+}
+
+#[test]
+fn a_video_waits_while_the_settings_are_open() {
+    let film = test_media::SEEKING[0].file().unwrap();
+    let text = browse(&film, &["Settings"]);
+    assert_eq!(value(&text, "page"), "Settings");
+    let paused = number(&text, "position");
+    assert!(paused < 1.4, "{paused}");
+    let text = browse(&film, &["Settings", "Settings"]);
+    assert_eq!(value(&text, "page"), "Video");
+    assert!(number(&text, "position") > 1.2);
+    // It was paused before, so it still is.
+    let text = browse(&film, &["Play or pause", "Settings", "Settings", "Mute"]);
+    assert!(number(&text, "position") < 1.4);
+    // Another file closes the page, and music doesn't wait at all.
+    let song = test_media::FLAC.file().unwrap();
+    let open = format!("Open={}", song.display());
+    let text = browse(&film, &["Settings", &open, "Settings"]);
+    assert_eq!(value(&text, "page"), "Settings");
+    assert!(number(&text, "position") > 0.6);
+}
+
+#[test]
+fn the_settings_page_stays_open_when_the_next_song_starts() {
+    let list = playlist("page.m3u", "1.flac\n2.flac\n");
+    let options = [list.to_str().unwrap(), "--stats", "--at", "1", "Settings"];
+    let text = assert_clean(&run(&[&options[..], &["--exit-after", "5"]].concat()));
+    assert_eq!(values(&text, ["file", "page"]), ["2 of 2", "Settings"]);
+}
+
+#[test]
+fn settings_change_what_the_keys_do() {
+    let film = test_media::SEEKING[0].file().unwrap();
+    let steps = ["Set=skip-time=2", "Set=volume-step=20"];
+    let keys = [
+        "Play or pause",
+        "Go to start",
+        "Forward",
+        "Quieter",
+        "Quieter",
+    ];
+    let text = browse(&film, &[&steps[..], &keys].concat());
+    assert_eq!(value(&text, "position"), "2.000 s");
+    assert_eq!(value(&text, "volume"), "0.6");
+    let text = browse(
+        &film,
+        &["Larger subtitles", "Set=skip-time=30", "Reset=skip-time"],
+    );
+    assert_eq!(value(&text, "settings"), "subtitle-size=110");
+}
+
+#[test]
+fn the_first_video_can_fill_the_screen() {
+    let film = test_media::SEEKING[0].file().unwrap();
+    let open = |set: &str, commands: &[&str]| {
+        let mut options = vec![film.to_str().unwrap(), "--stats", "--set", set];
+        options.extend(["--exit-after", "2"]);
+        commands
+            .iter()
+            .for_each(|c| options.extend(["--at", "1", c]));
+        value(&assert_clean(&run(&options)), "full screen").to_string()
+    };
+    assert_eq!(open("full-screen=on", &[]), "true");
+    assert_eq!(open("full-screen=off", &[]), "false");
+    // Someone who left it doesn't want it back with the next file.
+    let again = format!("Open={}", film.display());
+    let commands = ["Leave full screen", &again];
+    assert_eq!(open("full-screen=on", &commands), "false");
+}
+
+#[test]
+fn the_next_video_can_start_by_itself() {
+    let video = &test_media::SEEKING[0];
+    let picture = &test_media::STILLS[0];
+    let files = [("1.mp4", video), ("2.png", picture), ("3.mp4", video)];
+    let folder = test_media::folder("series", &files).unwrap();
+    let film = folder.join("1.mp4");
+    let watch = |set: &str| {
+        let skip = ["--at", "0.7", "Go to=3.5", "--exit-after", "3"];
+        let options = [film.to_str().unwrap(), "--stats", "--set", set];
+        assert_clean(&run(&[&options[..], &skip].concat()))
+    };
+    let text = watch("next-video=on");
+    assert_eq!(values(&text, ["file", "page"]), ["3 of 3", "Video"]);
+    assert_eq!(value(&watch("next-video=off"), "file"), "1 of 3");
+}
+
+#[test]
+fn the_preferred_languages_are_chosen() {
+    let film = test_media::TRACKS[0].file().unwrap();
+    let sound = |set: &str| {
+        let options = [
+            film.to_str().unwrap(),
+            "--stats",
+            "--set",
+            set,
+            "--exit-after",
+            "1",
+        ];
+        value(&assert_clean(&run(&options)), "sound track").to_string()
+    };
+    assert_eq!(sound("sound-language=de"), "German");
+    // Without that language, it is the same as without a wish.
+    assert_eq!(sound("sound-language=vi"), sound("sound-language=any"));
+
+    let files = [("film.de.srt", SRT), ("film.en.srt", SRT)];
+    let film = folder_with_subtitles("languages", &files).join("film.mp4");
+    for (settings, expected) in [
+        (&["Set=subtitle-language=any"][..], "German"),
+        (&["Set=subtitle-language=en"], "English"),
+        (&["Set=subtitle-language=en", "Set=subtitles=off"], "off"),
+    ] {
+        assert_eq!(value(&browse(&film, settings), "subtitles"), expected);
+    }
+}
+
 /// A folder with a video, and subtitles beside it.
 fn folder_with_subtitles(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let folder = test_media::folder(name, &[("film.mp4", &test_media::SEEKING[0])]).unwrap();

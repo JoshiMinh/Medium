@@ -29,9 +29,6 @@ const MOST_BYTES: usize = 32 << 20;
 /// The longest time until a thread notices that nobody needs it any more.
 const LONGEST_WAIT: Duration = Duration::from_secs(2);
 
-/// Limits for the size of the letters. 1 is the usual size.
-const SIZES: (f64, f64) = (0.5, 3.0);
-
 /// Subtitles this close to the current position, in seconds, may already be drawn without them.
 const NEAR: f64 = 1.0;
 
@@ -255,7 +252,7 @@ fn file_name(path: &Path, video: &Path) -> String {
 /// What the user last asked for. Also counts for the next videos.
 #[derive(Debug, Default, PartialEq)]
 enum Wanted {
-    /// Whatever the files suggest.
+    /// Whatever the settings and the files suggest.
     #[default]
     Automatic,
     Named(String),
@@ -271,9 +268,11 @@ pub struct Subtitles {
     choices: Vec<Choice>,
     chosen: Option<(usize, Arc<Track>)>,
     wanted: Wanted,
+    /// Whether any appear before the user asks for them.
+    shows: bool,
+    /// The language that is better than what the files suggest.
+    language: Option<&'static str>,
     delay: f64,
-    /// How large they are. 1 is the usual size.
-    pub size: f64,
 }
 
 impl Subtitles {
@@ -287,8 +286,19 @@ impl Subtitles {
             choices: Vec::new(),
             chosen: None,
             wanted: Wanted::Automatic,
+            shows: true,
+            language: None,
             delay: 0.0,
-            size: 1.0,
+        }
+    }
+
+    /// Says what to show while the user hasn't chosen anything. That counts from now on.
+    pub fn prefer(&mut self, shows: bool, language: Option<&'static str>) {
+        (self.shows, self.language) = (shows, language);
+        self.wanted = Wanted::Automatic;
+        let best = self.preferred();
+        if best != self.chosen.as_ref().map(|(at, _)| *at) {
+            self.choose(best);
         }
     }
 
@@ -323,7 +333,13 @@ impl Subtitles {
 
     fn preferred(&self) -> Option<usize> {
         let find = |wanted: &dyn Fn(&Choice) -> bool| self.choices.iter().position(wanted);
-        let best = || find(&|choice| choice.is_wanted);
+        let names = self.choices.iter().map(|choice| choice.name.as_str());
+        let in_language = |language| names::best_in(language, names.clone());
+        let best = || {
+            let best = self.language.and_then(in_language);
+            let best = best.or_else(|| find(&|choice| choice.is_wanted));
+            best.filter(|_| self.shows)
+        };
         match &self.wanted {
             Wanted::Nothing => None,
             Wanted::Automatic => best(),
@@ -390,10 +406,6 @@ impl Subtitles {
             self.stage.redo_overlays();
         }
         self.delay
-    }
-
-    pub fn set_size(&mut self, size: f64) {
-        self.size = (size.clamp(SIZES.0, SIZES.1) * 100.0).round() / 100.0;
     }
 }
 
@@ -653,15 +665,36 @@ mod tests {
     }
 
     #[test]
-    fn delay_and_size_stay_exact() {
+    fn the_settings_decide_until_the_user_chooses() {
+        let mut subtitles = subtitles(&[]);
+        let found = list(&[
+            ("English", true),
+            ("German (forced)", false),
+            ("German", false),
+        ]);
+        subtitles.offer(found.clone());
+        assert_eq!(subtitles.name(), Some("English"));
+        subtitles.prefer(true, Some("German"));
+        assert_eq!(subtitles.name(), Some("German"));
+        subtitles.prefer(true, Some("French"));
+        assert_eq!(subtitles.name(), Some("English"));
+        subtitles.prefer(false, Some("German"));
+        assert_eq!(subtitles.name(), None);
+        // The next video has none either, but the key still brings them.
+        subtitles.offer(found.clone());
+        assert_eq!(subtitles.name(), None);
+        subtitles.next();
+        assert_eq!(subtitles.name(), Some("English"));
+        subtitles.offer(found);
+        assert_eq!(subtitles.name(), Some("English"));
+    }
+
+    #[test]
+    fn the_delay_stays_exact() {
         let mut subtitles = subtitles(&[]);
         for _ in 0..3 {
             subtitles.shift(0.1);
         }
         assert_eq!(subtitles.shift(0.0), 0.3);
-        subtitles.set_size(1.1 + 0.1);
-        assert_eq!(subtitles.size, 1.2);
-        subtitles.set_size(9.0);
-        assert_eq!(subtitles.size, 3.0);
     }
 }

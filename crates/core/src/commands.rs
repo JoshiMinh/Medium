@@ -6,6 +6,8 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use crate::settings::{self, Id, Level, Value};
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Open(PathBuf),
@@ -22,14 +24,14 @@ pub enum Command {
     Repeat,
     /// Pauses, continues, or plays again from the start after the end.
     PlayOrPause,
-    /// Jumps by a number of seconds, backwards if negative. A picture has no time, so there it
-    /// opens the next or previous file.
+    /// Jumps by a number of steps, backwards if negative. The user sets how long they are. A picture
+    /// has no time, so there it opens the next or previous file.
     Skip(f64),
     /// Jumps to a time in seconds.
     GoTo(f64),
     /// Sets the volume, from 0 to 1.
     SetVolume(f64),
-    /// Makes it louder, or quieter if negative.
+    /// Makes it louder by a number of steps, or quieter if negative. The user sets their size.
     ChangeVolume(f64),
     /// Turns sound off or on.
     Mute,
@@ -56,6 +58,10 @@ pub enum Command {
     /// Fills the screen, or returns to the window.
     FullScreen,
     LeaveFullScreen,
+    /// Opens or closes the settings.
+    Settings,
+    /// Changes a setting.
+    Set(Id, Value),
     Quit,
 }
 
@@ -84,6 +90,8 @@ pub enum Make {
     WithPath(fn(PathBuf) -> Command),
     /// Needs a number, for example a time in seconds.
     WithNumber(fn(f64) -> Command),
+    /// Needs a text, and may not understand it.
+    WithText(fn(&str) -> Option<Command>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -211,12 +219,12 @@ pub const COMMANDS: &[Entry] = &[
     Entry {
         name: "Back",
         shortcuts: &[plain(Key::Left)],
-        make: Make::Plain(|| Command::Skip(-5.0)),
+        make: Make::Plain(|| Command::Skip(-1.0)),
     },
     Entry {
         name: "Forward",
         shortcuts: &[plain(Key::Right)],
-        make: Make::Plain(|| Command::Skip(5.0)),
+        make: Make::Plain(|| Command::Skip(1.0)),
     },
     Entry {
         name: "Go to start",
@@ -236,12 +244,12 @@ pub const COMMANDS: &[Entry] = &[
     Entry {
         name: "Louder",
         shortcuts: &[plain(Key::Up)],
-        make: Make::Plain(|| Command::ChangeVolume(0.05)),
+        make: Make::Plain(|| Command::ChangeVolume(1.0)),
     },
     Entry {
         name: "Quieter",
         shortcuts: &[plain(Key::Down)],
-        make: Make::Plain(|| Command::ChangeVolume(-0.05)),
+        make: Make::Plain(|| Command::ChangeVolume(-1.0)),
     },
     Entry {
         name: "Mute",
@@ -354,6 +362,28 @@ pub const COMMANDS: &[Entry] = &[
         make: Make::Plain(|| Command::LeaveFullScreen),
     },
     Entry {
+        name: "Settings",
+        shortcuts: &[primary(Key::Letter(','))],
+        make: Make::Plain(|| Command::Settings),
+    },
+    Entry {
+        name: "Set",
+        shortcuts: &[],
+        make: Make::WithText(|text| {
+            let (id, value) = settings::from_text(text)?;
+            // What the app only remembers has commands of its own.
+            let is_hidden = settings::Entry::of(id).level == Level::Hidden;
+            (!is_hidden).then_some(Command::Set(id, value))
+        }),
+    },
+    Entry {
+        name: "Reset",
+        shortcuts: &[],
+        make: Make::WithText(|key| {
+            settings::find(key).map(|entry| Command::Set(entry.id, entry.usual()))
+        }),
+    },
+    Entry {
         name: "Quit",
         shortcuts: &[primary(Key::Letter('q'))],
         make: Make::Plain(|| Command::Quit),
@@ -378,7 +408,7 @@ pub fn from_shortcut(pressed: Shortcut) -> Option<Command> {
 pub fn from_argument(argument: OsString) -> Option<Command> {
     COMMANDS.iter().find_map(|entry| match entry.make {
         Make::WithPath(make) => Some(make(PathBuf::from(&argument))),
-        Make::Plain(_) | Make::WithNumber(_) => None,
+        Make::Plain(_) | Make::WithNumber(_) | Make::WithText(_) => None,
     })
 }
 
@@ -405,6 +435,7 @@ pub fn from_text(text: &str) -> Option<Command> {
             let number = number.parse().ok();
             number.filter(|n: &f64| n.is_finite()).map(make)
         }
+        (Make::WithText(make), Some(text)) => make(text),
         _ => None,
     }
 }
@@ -444,7 +475,7 @@ mod tests {
 
     #[test]
     fn arrow_keys_look_around_in_an_enlarged_picture() {
-        assert_eq!(from_shortcut(plain(Key::Left)), Some(Command::Skip(-5.0)));
+        assert_eq!(from_shortcut(plain(Key::Left)), Some(Command::Skip(-1.0)));
         let look = Some(Command::Look(-LOOK_STEP, 0.0));
         assert_eq!(from_shortcut(zoomed(Key::Left)), look);
         // Every other key does what it always does.
@@ -459,6 +490,12 @@ mod tests {
         assert_eq!(from_text("Play entry=-1"), Some(Command::PlayEntry(0)));
         let path = Some(Command::Open("a=b.mkv".into()));
         assert_eq!(from_text("Open=a=b.mkv"), path);
+        let set = |value| Some(Command::Set(Id::SkipTime, Value::Number(value)));
+        assert_eq!(from_text("Set=skip-time=10"), set(10.0));
+        assert_eq!(from_text("Reset=skip-time"), set(5.0));
+        for bad in ["Set=skip-time", "Set=volume=50", "Reset=nothing"] {
+            assert_eq!(from_text(bad), None, "{bad}");
+        }
         for bad in ["", "Dance", "Go to", "Go to=", "Go to=NaN", "Quit=1"] {
             assert_eq!(from_text(bad), None, "{bad}");
         }

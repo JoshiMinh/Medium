@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures and playlists work. The filmstrip for pictures and settings have not been started.
+Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures, playlists and settings work. The filmstrip for pictures has not been started.
 
 ## Basic controls
 
@@ -27,7 +27,7 @@ Opening one file makes the rest of its folder reachable, with buttons, Page Up a
 - **Order:** by name, as a person would sort: capitals don't matter and 2 comes before 10. It does not follow how a File Explorer window is sorted.
 - **What belongs together:** pictures and videos, as cameras store them. Music stays apart, because albums often come with a cover. Hidden files that start with a dot are left out.
 - **Both ends stop.** Only music can start again from the other side, if one asks for that. See [Playlists](#playlists).
-- **Music goes on with the next song by itself.** Videos and pictures don't.
+- **Music goes on with the next song by itself.** Pictures don't, and videos only if a setting says so.
 - **The next and previous pictures are decoded in advance,** first the one in the direction of travel, one at a time (`app/src/preloads.rs`). Together they may take 200 MB. Videos are not prepared.
 - **The folder is read again with every file,** in the background, so new and deleted files are noticed.
 - **A file that can't be opened shows a message,** and one can go on from there.
@@ -139,7 +139,7 @@ Medium opens m3u, m3u8, pls, xspf, cue, wpl, asx and zpl files like any other fi
 
 - **Music shows the list beside the title,** as in the mock-ups, for a folder with music too. A click plays a song, and the wheel moves the list. Beside the list, the wheel still changes the volume. Below 880 px of width there is no room for it.
 - **What goes on by itself:** everything in a playlist, videos included, and folders with music. Videos and pictures in a folder still stop.
-- **Shuffle and repeat** have buttons and the keys of Windows Media Player, Ctrl+H and Ctrl+T. Repeat goes from off to all, to only this one, and back. Both stay until the program closes. Shuffling plays everything once, and the previous button goes back the same way.
+- **Shuffle and repeat** have buttons and the keys of Windows Media Player, Ctrl+H and Ctrl+T. Repeat goes from off to all, to only this one, and back. The next start remembers both. See [Settings](#settings). Shuffling plays everything once, and the previous button goes back the same way.
 - **A cue sheet divides one file into songs.** Each has its own title, time and seek bar. Songs that follow each other in the file play on without a jump, so there is no gap. If the sheet names a `wav` file that is gone, a file with the same name and another music extension takes its place.
 - **Missing or broken files are passed over** when they come next by themselves. Someone who asks for one sees what is wrong. If nothing opens, the last problem is shown, so a repeating list comes to an end.
 - **The content decides the format,** except for cue sheets. The readers (`crates/core/src/playlist.rs`) accept what other programs write wrongly: tags in any case, a lone `&`, paths written like addresses, and old encodings.
@@ -155,6 +155,32 @@ Limits:
 - **The list shows lengths only if the playlist gives them,** and file names for folders. Cover art, titles from the files themselves and the waveform of the mock-up are missing.
 - **Videos and pictures don't show the list,** as in the mock-ups. The buttons and keys work.
 - **A playlist can name a file on another computer.** Windows then contacts that computer, as it does for every other program. Be careful with playlists from strangers.
+
+## Settings
+
+A page opens with its button or Ctrl+comma, and closes with "Done", Escape or the same keys. The mock-ups have no such page, so its design is new and follows their style.
+
+- **Two levels,** as planned: nine settings that many people need, and three more behind "Show all settings". The search looks through all of them, by title, description and section.
+- **Everything counts at once.** There is no button for saving. What is not as usual has a button that sets it back.
+- **A video pauses while the page is open,** because nobody sees it, and then goes on. Music plays on.
+- **Volume, shuffle and repeat are remembered,** unless one turns that off. Muting and the repeating of one song are not, because both would surprise the next day.
+- **The preferred languages** decide which sound track and which subtitles come first. A choice in the player still wins.
+- **Everything works with the keyboard:** Tab, Enter, Space and the arrow keys. While the page is open, letters only write into the search and never control what plays behind it.
+
+The file is `settings.toml` in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux.
+
+- **It may be edited by hand.** Only values that changed are written, one second after the last change and when closing. Comments and unknown names stay.
+- **A file that can't be read is never overwritten.** Medium then says which line is wrong and uses the usual settings. One wrong value does not spoil the others.
+- **Two windows don't undo each other's changes.** Each reads the file again before it writes. The new file is complete before it replaces the old one.
+- **One list for all:** `crates/core/src/settings.rs` describes every setting once. The page, the file and `--set` follow from it.
+- **`--set NAME=VALUE` counts for one run,** and `--settings FILE` uses another file. In the background Medium has no file unless one is named, so tests can't change what the user has set.
+
+Limits:
+
+- **Another open window notices changes only after a new start.**
+- **Keyboard shortcuts can't be changed yet,** and the GPU can only be chosen with `--gpu`.
+- **There is no portable version** that keeps its settings beside the program.
+- **The size and place of the window are not remembered.**
 
 ## Zoom, moving and turning
 
@@ -272,6 +298,22 @@ Release build on 2026-12-24, on the reference laptop, off-screen.
 - **The program grew by 0.38 MB,** from 26.30 to 26.68 MB.
 - **Not measured:** the pause between two separate files. The next file is opened only when the last one has ended, so albums without pauses have one.
 
+### Settings
+
+Release build on 2026-12-24, off-screen and on a calm computer, in turns with the version before. Middle of 7 starts, with the fastest and slowest.
+
+| | NVIDIA | Before | Intel | Before |
+|---|---|---|---|---|
+| Window with the start screen | 304 ms (290 to 319) | 320 ms (292 to 422) | 272 ms (268 to 359) | 277 ms (272 to 320) |
+| 1080p video, app closed | 331 ms (315 to 381) | 327 ms (311 to 362) | 299 ms (290 to 317) | 328 ms (293 to 365) |
+| Private memory, start screen | 157 MB | 157 MB | 205 MB | 206 MB |
+
+- **Reading the file costs no time that these runs could show.** With and without a file, 6 starts each took 286 to 328 ms and 293 to 316 ms. One earlier start with a file took 990 ms, and none of these 24 starts did. The cause is not known.
+- **4K60 10-bit HEVC on NVIDIA:** 0 dropped in 2 runs of 6 s, as before.
+- **On Intel, both versions drop a few pictures now and then.** In 6 runs each, this version dropped 3 pictures in one run, and the version before 1 and 4 in two runs. All the others dropped nothing.
+- **The open page takes 6 MB** and about 1% of one processor core, because the text cursor blinks. The start screen takes 0.3%.
+- **The program grew by 1.41 MB,** from 26.68 to 28.09 MB. That includes the library that reads and writes TOML files, and the parts of Slint for writing text.
+
 ### Zoom
 
 A photo of 24 megapixels, with mouse messages to a hidden window. Release build on 2026-12-24.
@@ -312,6 +354,9 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - The wheel and a click in the list were tried with mouse messages to the hidden window, on both GPUs. The right song played. That was a trial by hand.
 - **Tests that depend on time can fail on an overloaded computer.** With the tests of the renderer running beside them, 2 of the 48 window tests failed on 2026-12-24. Alone, all 48 passed. The version before starts the next song just as late.
 - **No playlists of real programs were tested.** The test files follow the descriptions of the formats and known habits of Windows Media Player, Winamp and VLC.
+- `crates/ui/tests/pages.rs` changes settings with the pointer and the keyboard, and `app/tests/window.rs` with real files: broken ones, what is remembered, and what most settings do. `crates/core/src/settings.rs` checks that comments and unknown names stay.
+- **The settings page was tried with key and mouse messages to the hidden window,** on both GPUs. That was a trial by hand. It found that the space bar could start the paused video behind the page, and that keys pressed quickly after a search could get lost. Both are fixed.
+- **The usual place of the settings file was not used in any run,** because background windows have no file of their own. A test only checks that the folder is a sensible one.
 - `crates/media/tests/tracks.rs` tells sound tracks apart by their tones, also when changes and jumps come at the same moment.
 
 ## Lessons
@@ -326,6 +371,6 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - Camera RAW and the extended picture formats.
 - Closed captions.
 - Screen readers can't read the interface. Slint supports them only through its own window code, which we do not use.
-- The volume, shuffle and repeat are not remembered between starts.
+- History, and going on where one stopped.
 - Playlists can't be made or changed.
 - The notice that Slint's licence asks for must be in the app or on the download page before a release.

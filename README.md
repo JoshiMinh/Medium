@@ -8,14 +8,14 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
+Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
 
 Open a file with the button, with Ctrl+O, or by dropping it on the window.
 
 | Key | Action |
 |---|---|
 | Space | Play or pause |
-| Left, Right | Skip five seconds. With a picture: previous or next file, or look around if it is enlarged |
+| Left, Right | Skip five seconds, or as far as the settings say. With a picture: previous or next file, or look around if it is enlarged |
 | Page Up, Page Down | Previous or next file in the folder or playlist |
 | Ctrl+H, Ctrl+T | Shuffle or repeat music and playlists |
 | Home | Go to the start |
@@ -29,7 +29,10 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Ctrl+Up, Ctrl+Down | Larger or smaller subtitles |
 | F, F11, double click | Full screen |
 | Escape | Leave full screen |
+| Ctrl+comma | Settings |
 | Tab, Enter | Move between buttons and press one |
+
+The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
 
 Phase 0 results, on Windows:
 
@@ -64,7 +67,7 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | Path | Contents |
 |---|---|
 | `app/` | The program |
-| `crates/core/` | Format and command registries, folders, playlists, clock |
+| `crates/core/` | Format, command and settings registries, folders, playlists, clock |
 | `crates/images/` | Decoding of picture files |
 | `crates/subtitles/` | Reading of subtitle files and their simple styles |
 | `crates/styled/` | Drawing of ASS subtitles with all their styles. The only crate that uses libass |
@@ -94,7 +97,7 @@ You need:
 cargo run --release -- FILE
 ```
 
-`--background` keeps the window off the desktop and never takes focus or makes a sound. `--mute` only silences it. `--exit-after SECONDS` and `--exit-at-end` close it again. `--gpu NAME` picks a GPU by part of its name, and `--stats` prints measurements when the app closes.
+`--background` keeps the window off the desktop and never takes focus or makes a sound. `--mute` only silences it. `--exit-after SECONDS` and `--exit-at-end` close it again. `--gpu NAME` picks a GPU by part of its name, `--set NAME=VALUE` changes a setting for this run, `--settings FILE` uses another settings file, and `--stats` prints measurements when the app closes.
 
 Checks before each commit. The tests use background windows only, and need an `ffmpeg` program with x264, x265 and SVT-AV1 to make their videos:
 

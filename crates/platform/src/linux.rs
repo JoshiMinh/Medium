@@ -1,5 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+use std::path::PathBuf;
+
 use medium_core::PRODUCT_NAME;
 use winit::dpi::PhysicalPosition;
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
@@ -7,7 +9,7 @@ use winit::keyboard::ModifiersState;
 use winit::platform::wayland::WindowAttributesExtWayland;
 use winit::window::WindowAttributes;
 
-use crate::{Place, Platform};
+use crate::{Place, Platform, folder};
 
 pub struct Os;
 
@@ -28,6 +30,12 @@ impl Platform for Os {
                 .with_position(PhysicalPosition::new(-20_000, -20_000))
                 .with_active(false),
         }
+    }
+
+    fn settings_folder() -> Option<PathBuf> {
+        let usual = || Some(folder("HOME")?.join(".config"));
+        let folder = folder("XDG_CONFIG_HOME").or_else(usual)?;
+        Some(folder.join(PRODUCT_NAME.to_lowercase()))
     }
 
     fn primary_key(keys: ModifiersState) -> bool {

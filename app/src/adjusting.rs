@@ -1,0 +1,95 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+//! The settings page, and what happens when a setting changes. Most of them are only read when
+//! they are needed.
+
+use medium_core::queue::Repeat;
+use medium_core::settings::{Id, Value};
+use medium_ui::Page;
+use winit::window::Theme;
+
+use crate::App;
+
+impl App {
+    pub fn are_settings_open(&self) -> bool {
+        self.settings_page.is_some()
+    }
+
+    /// Opens the page, or closes it. A video waits meanwhile, because nobody sees it.
+    pub fn toggle_settings(&mut self) {
+        match self.settings_page.take() {
+            Some(paused_video) => {
+                if paused_video {
+                    self.stage.set_paused(false);
+                }
+            }
+            None => {
+                let is_playing = !self.stage.is_paused() && !self.stage.is_at_end();
+                let pauses = self.shown.page == Some(Page::Video) && is_playing;
+                if pauses {
+                    self.stage.set_paused(true);
+                }
+                self.settings_page = Some(pauses);
+            }
+        }
+    }
+
+    /// The user changed a setting.
+    pub fn set(&mut self, id: Id, value: Value) {
+        if !self.settings.set(id, value) {
+            return;
+        }
+        self.memory.note(id);
+        match id {
+            Id::Theme => {
+                if let Some(window) = &self.window {
+                    window.set_theme(self.theme());
+                }
+                self.refresh_look();
+            }
+            Id::Subtitles | Id::SubtitleLanguage => self.prefer_subtitles(),
+            Id::Remember => {
+                self.remember_volume();
+                self.remember_order();
+            }
+            _ => {}
+        }
+    }
+
+    pub fn prefer_subtitles(&mut self) {
+        let language = self.settings.language(Id::SubtitleLanguage);
+        let shows = self.settings.is_on(Id::Subtitles);
+        self.subtitles.prefer(shows, language);
+    }
+
+    /// For the frame of the window. The interface asks the settings itself.
+    pub fn theme(&self) -> Option<Theme> {
+        let dark = self.settings.dark()?;
+        Some(if dark { Theme::Dark } else { Theme::Light })
+    }
+
+    fn remember(&mut self, id: Id, value: Value) {
+        if self.settings.is_on(Id::Remember) && self.settings.set(id, value) {
+            self.memory.note(id);
+        }
+    }
+
+    pub fn remember_volume(&mut self) {
+        self.remember(Id::Volume, Value::Number(self.level * 100.0));
+    }
+
+    /// Remembers shuffle and repeat.
+    pub fn remember_order(&mut self) {
+        // Elsewhere, neither has any effect, so nothing is known about the wishes of the user.
+        if !self.queue.goes_on() {
+            return;
+        }
+        self.remember(Id::Shuffle, Value::Switch(self.queue.is_shuffled()));
+        match self.queue.repeat() {
+            Repeat::Off => self.remember(Id::RepeatAll, Value::Switch(false)),
+            Repeat::All => self.remember(Id::RepeatAll, Value::Switch(true)),
+            // This is about one song. Tomorrow it would only surprise.
+            Repeat::One => {}
+        }
+    }
+}

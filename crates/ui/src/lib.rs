@@ -6,6 +6,7 @@
 //! The app describes what to show in a `View`. The interface draws it into a texture, which the
 //! render thread lays over the picture. What the user asked for waits in `take_actions`.
 
+mod settings;
 mod songs;
 mod subtitles;
 mod window;
@@ -18,10 +19,11 @@ use std::time::Duration;
 use medium_core::Look;
 use medium_core::commands::{self, Command};
 use medium_core::queue::{Entries, Queue, Repeat};
+use medium_core::settings::Settings;
 use medium_render::{Gpu, Layer};
 use medium_subtitles::Content;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel};
+use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, SharedString, VecModel};
 
 #[allow(clippy::all, unsafe_code)]
 mod generated {
@@ -93,6 +95,8 @@ pub struct View<'a> {
     pub shape: f64,
     /// How a picture is looked at.
     pub zoom: Option<Zoom>,
+    /// For the page that changes them.
+    pub settings: Option<&'a Settings>,
     /// What a command just did. Empty if there is nothing to say.
     pub note: &'a str,
 }
@@ -143,6 +147,22 @@ pub enum Pointer {
     Left,
 }
 
+/// Keys for writing and moving, where the app has no use for them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Typed {
+    Text(String),
+    Backspace,
+    Delete,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+}
+
 /// Belongs to one thread, and each thread can have only one in its life. If the GPU is lost while
 /// it draws, it panics, and then the thread must end: Slint leaves its memory in disorder.
 pub struct Interface {
@@ -154,6 +174,7 @@ pub struct Interface {
     subtitles: RefCell<Vec<Arc<Content>>>,
     /// The songs in the list, and which one plays.
     songs: RefCell<(Entries, usize)>,
+    settings: settings::Page,
 }
 
 impl Interface {
@@ -222,6 +243,7 @@ impl Interface {
             duration,
             subtitles: RefCell::default(),
             songs: RefCell::default(),
+            settings: settings::Page::default(),
         };
         interface.resize(size, scale);
         interface.send(WindowEvent::WindowActiveChanged(true));
@@ -256,6 +278,10 @@ impl Interface {
         colors.set_accent(slint::Color::from_rgb_u8(red, green, blue));
         colors.set_motion(look.motion);
 
+        match view.settings.filter(|_| view.page == Page::Settings) {
+            Some(settings) => self.settings.show(main, settings),
+            None => self.settings.close(),
+        }
         main.set_page(view.page);
         main.set_awake(view.awake);
         main.set_name(view.name.into());
@@ -369,9 +395,27 @@ impl Interface {
         });
     }
 
-    fn press(&self, key: Key) {
-        self.send(WindowEvent::KeyPressed { text: key.into() });
-        self.send(WindowEvent::KeyReleased { text: key.into() });
+    fn press(&self, key: impl Into<SharedString>) {
+        let text = key.into();
+        self.send(WindowEvent::KeyPressed { text: text.clone() });
+        self.send(WindowEvent::KeyReleased { text });
+    }
+
+    /// Writes where the keyboard is, or moves there.
+    pub fn write(&self, typed: Typed) {
+        self.press(match typed {
+            Typed::Text(text) => return self.press(text),
+            Typed::Backspace => Key::Backspace,
+            Typed::Delete => Key::Delete,
+            Typed::Left => Key::LeftArrow,
+            Typed::Right => Key::RightArrow,
+            Typed::Up => Key::UpArrow,
+            Typed::Down => Key::DownArrow,
+            Typed::Home => Key::Home,
+            Typed::End => Key::End,
+            Typed::PageUp => Key::PageUp,
+            Typed::PageDown => Key::PageDown,
+        });
     }
 
     /// Moves the keyboard to the next or previous button.

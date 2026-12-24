@@ -4,8 +4,11 @@
 
 use std::time::{Duration, Instant};
 
+use medium_core::formats::{self, Kind};
 use medium_core::playlist::{Entry, Playlist};
 use medium_core::queue::Repeat;
+use medium_core::settings::Id;
+use medium_ui::Page;
 
 use crate::opening::Opened;
 use crate::{App, name};
@@ -83,7 +86,7 @@ impl App {
     /// there is one.
     pub fn go_on(&mut self) -> bool {
         if !self.queue.goes_on() {
-            return false;
+            return self.go_on_with_video();
         }
         let end = self.queue.current().and_then(|entry| entry.end);
         let Some(entry) = self.queue.step(true).cloned() else {
@@ -97,6 +100,25 @@ impl App {
         } else {
             self.play(entry);
         }
+        if let Some(current) = &mut self.current {
+            current.automatic = true;
+        }
+        true
+    }
+
+    /// Opens the next video of the folder, if the user wants that. Pictures between them are left
+    /// out, because nothing would end them.
+    fn go_on_with_video(&mut self) -> bool {
+        if self.shown.page != Some(Page::Video) || !self.settings.is_on(Id::NextVideo) {
+            return false;
+        }
+        let is_video = |entry: &Entry| formats::kind_of(&entry.path) == Some(Kind::Video);
+        let next = self.queue.next_where(is_video);
+        let Some(entry) = next.and_then(|number| self.queue.go_to(number)).cloned() else {
+            return false;
+        };
+        self.forward = true;
+        self.play(entry);
         if let Some(current) = &mut self.current {
             current.automatic = true;
         }

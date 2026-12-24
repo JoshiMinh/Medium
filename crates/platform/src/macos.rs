@@ -1,12 +1,15 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+use std::path::PathBuf;
+
+use medium_core::PRODUCT_NAME;
 use winit::dpi::PhysicalPosition;
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
 use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
 use winit::window::WindowAttributes;
 
-use crate::{Place, Platform};
+use crate::{Place, Platform, folder};
 
 pub struct Os;
 
@@ -30,6 +33,11 @@ impl Platform for Os {
                 .with_position(PhysicalPosition::new(-20_000, -20_000))
                 .with_active(false),
         }
+    }
+
+    fn settings_folder() -> Option<PathBuf> {
+        let library = folder("HOME")?.join("Library/Application Support");
+        Some(library.join(PRODUCT_NAME))
     }
 
     fn primary_key(keys: ModifiersState) -> bool {

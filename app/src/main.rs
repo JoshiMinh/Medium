@@ -3,9 +3,11 @@
 // Without this, Windows opens a console beside the window. Output still reaches a pipe or file.
 #![windows_subsystem = "windows"]
 
+mod adjusting;
 mod browsing;
 mod controls;
 mod keys;
+mod memory;
 mod messages;
 mod names;
 mod opening;
@@ -32,6 +34,7 @@ use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
 use medium_core::playlist::{self, Entry, Playlist};
 use medium_core::queue::{Queue, Repeat};
+use medium_core::settings::{Id, Settings, Value};
 use medium_media::Size;
 use medium_platform::{Os, Place, Platform, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
@@ -44,10 +47,10 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
 use controls::{Controls, State};
+use memory::Memory;
 use messages::{say, warn};
 use opening::{GpuPlace, Opened, Turns};
 use options::Options;
-use player::Settings;
 use preloads::Preloads;
 use rendering::{Rendering, Report};
 use stage::Stage;
@@ -65,9 +68,6 @@ const GPU_PATIENCE: Duration = Duration::from_secs(5);
 /// How often to look whether the picture of the last seek has arrived while someone drags the seek
 /// bar.
 const DRAG_STEP: Duration = Duration::from_millis(8);
-
-/// How much one step of the mouse wheel changes the volume.
-const WHEEL_STEP: f64 = 0.05;
 
 /// A touchpad scrolls by pixels. This many are one step.
 const WHEEL_PIXELS: f64 = 100.0;
@@ -190,6 +190,12 @@ struct App {
     muted: bool,
     volume: Arc<Volume>,
     full_screen: bool,
+    /// The first video is open and wants the whole screen, but the window isn't visible yet.
+    wants_full_screen: bool,
+    settings: Settings,
+    memory: Memory,
+    /// Whether the settings page is open, and whether a video was paused for it.
+    settings_page: Option<bool>,
     /// The name of the sound track that the user chose last. Also counts for the next files.
     sound_track: Option<String>,
     subtitles: Subtitles,
@@ -208,6 +214,9 @@ struct App {
 impl App {
     fn run(&mut self, events: &ActiveEventLoop, command: Command) {
         self.controls.wake();
+        if matches!(command, Command::Open(_)) && self.are_settings_open() {
+            self.toggle_settings();
+        }
         match command {
             Command::Open(path) if formats::is_subtitles(&path) && self.has_video() => {
                 self.add_subtitles(path);
@@ -228,6 +237,7 @@ impl App {
             }
             Command::Shuffle => {
                 self.queue.toggle_shuffle();
+                self.remember_order();
                 let state = if self.queue.is_shuffled() {
                     "on"
                 } else {
@@ -237,6 +247,7 @@ impl App {
             }
             Command::Repeat => {
                 self.queue.change_repeat();
+                self.remember_order();
                 let state = match self.queue.repeat() {
                     Repeat::Off => "off",
                     Repeat::All => "all",
@@ -246,20 +257,25 @@ impl App {
             }
             Command::PlayOrPause if self.is_at_end() => self.restart(),
             Command::PlayOrPause => self.stage.set_paused(!self.stage.is_paused()),
-            Command::Skip(seconds) => match self.shown.page {
-                Some(Page::Video | Page::Sound) => self.seek(self.position() + seconds),
-                _ => self.browse(seconds > 0.0),
+            Command::Skip(steps) => match self.shown.page {
+                Some(Page::Video | Page::Sound) => {
+                    let seconds = steps * self.settings.number(Id::SkipTime);
+                    self.seek(self.position() + seconds);
+                }
+                _ => self.browse(steps > 0.0),
             },
             Command::GoTo(time) => self.seek(time),
             Command::ChooseFile => self.choose_file(),
             Command::SetVolume(level) => self.set_volume(level, false),
-            Command::ChangeVolume(change) => self.set_volume(self.level + change, false),
+            Command::ChangeVolume(steps) => self.change_volume(steps),
             Command::Mute => self.set_volume(self.level, !self.muted),
             Command::NextSoundTrack => self.next_sound_track(),
             Command::NextSubtitles => self.next_subtitles(),
             Command::ShiftSubtitles(seconds) => self.shift_subtitles(seconds),
             Command::SizeSubtitles(size) => self.size_subtitles(size),
-            Command::GrowSubtitles(change) => self.size_subtitles(self.subtitles.size + change),
+            Command::GrowSubtitles(change) => {
+                self.size_subtitles(self.settings.part(Id::SubtitleSize) + change);
+            }
             Command::ZoomBy(factor) => self.look(|lens, room| lens.zoom_by(room, factor, None)),
             Command::ZoomTo(scale) => self.look(|lens, room| lens.zoom_to(room, scale, None)),
             Command::Fit => self.look(|lens, room| lens.zoom_to(room, 0.0, None)),
@@ -270,6 +286,8 @@ impl App {
             }),
             Command::FullScreen => self.fill_screen(!self.full_screen),
             Command::LeaveFullScreen => self.fill_screen(false),
+            Command::Settings => self.toggle_settings(),
+            Command::Set(id, value) => self.set(id, value),
             Command::Quit => events.exit(),
         }
     }
@@ -333,7 +351,7 @@ impl App {
 
     /// Says what a command just did.
     fn note(&mut self, text: String) {
-        self.note = Some((text, Instant::now() + controls::REST));
+        self.note = Some((text, Instant::now() + controls::NOTE));
     }
 
     /// Reads a subtitle file for the open video.
@@ -400,11 +418,9 @@ impl App {
 
     fn size_subtitles(&mut self, size: f64) {
         if self.has_video() {
-            self.subtitles.set_size(size);
-            self.note(format!(
-                "Subtitle size: {:.0}%",
-                self.subtitles.size * 100.0
-            ));
+            self.set(Id::SubtitleSize, Value::Number(size * 100.0));
+            let size = self.settings.number(Id::SubtitleSize);
+            self.note(format!("Subtitle size: {size}%"));
         }
     }
 
@@ -458,6 +474,12 @@ impl App {
         // Tests run in the background and must not be heard either.
         let is_silent = muted || self.options.place == Place::Background;
         self.volume.set(if is_silent { 0.0 } else { self.level });
+        self.remember_volume();
+    }
+
+    fn change_volume(&mut self, steps: f64) {
+        let change = steps * self.settings.part(Id::VolumeStep);
+        self.set_volume(self.level + change, false);
     }
 
     fn fill_screen(&mut self, full_screen: bool) {
@@ -467,6 +489,13 @@ impl App {
             && let Some(window) = &self.window
         {
             window.set_fullscreen(full_screen.then_some(Fullscreen::Borderless(None)));
+        }
+    }
+
+    /// A hidden window can't fill the screen, so this waits until it is visible.
+    fn fill_screen_if_wanted(&mut self) {
+        if self.ready.is_some() && std::mem::take(&mut self.wants_full_screen) {
+            self.fill_screen(true);
         }
     }
 
@@ -526,12 +555,13 @@ impl App {
         let (path, forward) = (current.path.clone(), self.forward);
         let added = current.subtitles.clone();
         let (preloads, mut queue) = (self.preloads.clone(), self.queue.clone());
-        let settings = Settings {
+        let settings = player::Settings {
             time: current.time,
             // After a loss, decode apart from the renderer, so it can't happen again.
             share_gpu: self.gpu_losses == 0,
             volume: self.volume.clone(),
             sound_track: self.sound_track.clone(),
+            language: self.settings.language(Id::SoundLanguage),
         };
         std::thread::spawn(move || {
             drop(old);
@@ -622,7 +652,10 @@ impl App {
         let (dragging, shown) = (self.dragging.as_ref(), &self.shown);
         let is_paused = dragging.map_or_else(|| self.stage.is_paused(), |d| d.was_paused);
         State {
-            page: shown.page.unwrap_or(Page::Opening),
+            page: match self.are_settings_open() {
+                true => Page::Settings,
+                false => shown.page.unwrap_or(Page::Opening),
+            },
             name: shown.name.clone(),
             problem: shown.problem.clone(),
             start: self.start(),
@@ -640,9 +673,9 @@ impl App {
             has_subtitles: self.subtitles.has_any(),
             subtitles_name: self.subtitles.name().unwrap_or_default().into(),
             subtitles: self.subtitles.track(),
-            subtitle_size: self.subtitles.size,
             video_size: shown.video_size,
             zoom: self.zoom(),
+            settings: self.settings,
             note: self.note.clone(),
         }
     }
@@ -740,7 +773,7 @@ impl App {
         };
         let start = Some(self.started);
         let asked = self.current.as_ref().map(|current| current.asked);
-        let page = self.shown.page.unwrap_or(Page::Opening);
+        let page = self.interface_state().page;
         let muted = if self.muted { ", muted" } else { "" };
         let place = self.queue.place();
         let place = place.map_or("-".into(), |(number, count)| format!("{number} of {count}"));
@@ -787,7 +820,10 @@ impl App {
             ("full screen", self.full_screen.to_string()),
             ("sound track", self.sound_track_name().into()),
             ("subtitles", self.subtitles.name().unwrap_or("off").into()),
-            ("subtitle size", self.subtitles.size.to_string()),
+            (
+                "subtitle size",
+                self.settings.part(Id::SubtitleSize).to_string(),
+            ),
             ("subtitle text", text),
             ("subtitle changes", stats.subtitle_changes.to_string()),
             (
@@ -797,6 +833,7 @@ impl App {
             ("styled subtitles", stats.overlays.to_string()),
             ("late styled subtitles", stats.late_overlays.to_string()),
             ("slowest styled subtitle", ms(stats.slowest_overlay)),
+            ("settings", self.settings.describe()),
             (
                 "note",
                 self.note.as_ref().map_or("", |(text, _)| text).into(),
@@ -818,7 +855,7 @@ impl App {
     fn turn_wheel(&mut self, steps: f64) {
         self.controls.wake();
         if self.shown.has_sound {
-            self.set_volume(self.level + steps * WHEEL_STEP, false);
+            self.change_volume(steps);
         } else if self.shown.page == Some(Page::Picture) {
             let at = self.pointer.map(|at| [at.x, at.y]);
             self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
@@ -827,7 +864,21 @@ impl App {
 
     fn press_key(&mut self, events: &ActiveEventLoop, event: &KeyEvent) {
         let primary = Os::primary_key(self.keys);
+        // Alt and Ctrl together write some characters.
+        if self.are_settings_open() && (!primary || self.keys.alt_key()) {
+            if event.logical_key == Key::Named(NamedKey::Escape) {
+                return self.toggle_settings();
+            }
+            if let Some(typed) = keys::typed(event) {
+                return self.controls.write(typed);
+            }
+        }
         let key = keys::translate(&event.logical_key);
+        // Nothing that one can write may control what plays behind the page.
+        let is_function = matches!(key, None | Some(commands::Key::Function(_)));
+        if self.are_settings_open() && !primary && !is_function {
+            return;
+        }
         let zoomed = self.is_zoomed();
         let shortcut = key.map(|key| Shortcut {
             primary,
@@ -853,6 +904,7 @@ impl ApplicationHandler<Event> for App {
             .with_title(PRODUCT_NAME)
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_min_inner_size(LogicalSize::new(360.0, 240.0))
+            .with_theme(self.theme())
             .with_visible(false);
         let attributes = Os::window(events, attributes, self.options.place);
         match events.create_window(attributes) {
@@ -878,6 +930,9 @@ impl ApplicationHandler<Event> for App {
                 std::thread::spawn(move || drop(result));
             }
             Event::Opened(_, Ok(file)) => {
+                let is_first = matches!(self.shown.page, None | Some(Page::Start));
+                self.wants_full_screen =
+                    is_first && file.page() == Page::Video && self.settings.is_on(Id::FullScreen);
                 let current = self.current.as_ref();
                 self.shown = Shown {
                     page: Some(file.page()),
@@ -896,6 +951,7 @@ impl ApplicationHandler<Event> for App {
                 if let Some(lens) = lens.filter(|lens| *lens != Lens::default()) {
                     self.stage.look(lens);
                 }
+                self.fill_screen_if_wanted();
             }
             Event::Opened(_, Err(problem)) => self.show_file_problem(&problem),
             Event::Playlist(number, result) => {
@@ -946,6 +1002,7 @@ impl ApplicationHandler<Event> for App {
                 if let Some(window) = &self.window {
                     Os::show(window, self.options.place);
                 }
+                self.fill_screen_if_wanted();
                 if !self.controls.is_open() {
                     self.open_interface();
                 }
@@ -1029,10 +1086,10 @@ impl ApplicationHandler<Event> for App {
                     MouseScrollDelta::LineDelta(_, y) => f64::from(y),
                     MouseScrollDelta::PixelDelta(to) => to.y / WHEEL_PIXELS,
                 };
-                match self.shown.page {
-                    // Over the list of songs, it moves the list. Only the interface knows.
-                    Some(Page::Sound) => self.controls.turn_wheel(steps),
-                    _ => self.turn_wheel(steps),
+                // It may move a list. Only the interface knows.
+                match self.shown.page == Some(Page::Sound) || self.are_settings_open() {
+                    true => self.controls.turn_wheel(steps),
+                    false => self.turn_wheel(steps),
                 }
             }
             WindowEvent::Focused(true) if self.options.place == Place::Background => {
@@ -1050,8 +1107,14 @@ impl ApplicationHandler<Event> for App {
         while let Some((_, command)) = self.later.pop_front_if(|(time, _)| *time <= now) {
             self.run(events, command);
         }
+        if self.memory.due().is_some_and(|due| due <= now)
+            && let Some(problem) = self.memory.save(&self.settings)
+        {
+            self.note(sentence(&problem));
+        }
         let next = [
             self.close_at,
+            self.memory.due(),
             self.later.front().map(|(time, _)| *time),
             self.follow_drag(now),
             self.follow_songs(now),
@@ -1087,6 +1150,17 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let subtitles = Subtitles::new(stage.clone(), move |result| {
         let _ = proxy.send_event(Event::Subtitles(result));
     });
+    let usual_file = || Some(Os::settings_folder()?.join("settings.toml"));
+    let file = match options.place {
+        Place::Desktop => options.settings_file.take().or_else(usual_file),
+        Place::Background => options.settings_file.take(),
+    };
+    let (memory, mut settings, problem) = Memory::open(file);
+    for (id, value) in options.settings.drain(..) {
+        settings.set(id, value);
+    }
+    let remembers = settings.is_on(Id::Remember);
+    let remembered = |id| remembers && settings.is_on(id);
     let mut app = App {
         started,
         ready: None,
@@ -1098,7 +1172,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         later: VecDeque::new(),
         problem: None,
         current: None,
-        queue: Queue::default(),
+        queue: Queue::new(remembered(Id::Shuffle), remembered(Id::RepeatAll)),
         forward: true,
         passed_over: 0,
         preloads: Arc::default(),
@@ -1108,10 +1182,18 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         pointer: None,
         dropping: false,
         choosing: false,
-        level: 1.0,
+        level: if remembers {
+            settings.part(Id::Volume)
+        } else {
+            1.0
+        },
         muted: false,
         volume: Arc::new(Volume::new(0.0)),
         full_screen: false,
+        wants_full_screen: false,
+        settings,
+        memory,
+        settings_page: None,
         sound_track: None,
         subtitles,
         note: None,
@@ -1124,6 +1206,11 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         window: None,
     };
     app.set_volume(app.level, app.options.muted);
+    app.prefer_subtitles();
+    if let Some(problem) = problem {
+        warn(&problem);
+        app.note(sentence(&problem));
+    }
     // Opening the GPU takes longest, so it starts before the window.
     app.open_gpu(Weak::new());
     if let Some(Command::Open(path)) = command {
@@ -1133,6 +1220,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         app.shown.page = Some(Page::Start);
     }
     events.run_app(&mut app).map_err(|e| e.to_string())?;
+    app.memory.save(&app.settings);
     if app.options.stats {
         app.print_stats();
     }

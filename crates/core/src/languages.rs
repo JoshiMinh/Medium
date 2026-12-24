@@ -64,6 +64,11 @@ pub fn name(code: &str) -> Option<&'static str> {
     LANGUAGES.iter().find(is_it).map(|(_, _, name)| *name)
 }
 
+/// The code with two letters and the name of every language.
+pub fn all() -> impl Iterator<Item = (&'static str, &'static str)> {
+    LANGUAGES.iter().map(|(code, _, name)| (*code, *name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,6 +1,8 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-use medium_core::Look;
+use std::path::PathBuf;
+
+use medium_core::{Look, PRODUCT_NAME};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
@@ -17,7 +19,7 @@ use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Icon, Theme, Window, WindowAttributes};
 
-use crate::{Place, Platform};
+use crate::{Place, Platform, folder};
 
 pub struct Os;
 
@@ -88,6 +90,10 @@ impl Platform for Os {
             accents: accents.map(|(dark, light)| [dark, light]),
             motion: motion.unwrap_or(true),
         }
+    }
+
+    fn settings_folder() -> Option<PathBuf> {
+        Some(folder("APPDATA")?.join(PRODUCT_NAME))
     }
 
     #[allow(unsafe_code)] // A direct call to Windows.

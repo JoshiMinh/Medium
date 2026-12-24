@@ -6,12 +6,13 @@ mod common;
 
 use std::time::Duration;
 
-use common::{BOX, Drawing, PICTURE, SIZE, VIDEO, WORDS, album, folder, views};
+use common::{BOX, Drawing, PICTURE, SETTINGS, SIZE, VIDEO, WORDS, album, folder, views};
 use medium_core::Look;
 use medium_core::commands::{self, Command, ZOOM_STEP};
 use medium_core::queue::Queue;
+use medium_core::settings::{self, Settings};
 use medium_render::compiled_shaders;
-use medium_ui::{Action, Page, Pointer, Step, View, Zoom};
+use medium_ui::{Action, Page, Pointer, Step, Typed, View, Zoom};
 
 const LOOK: Look = Look {
     dark: true,
@@ -47,7 +48,8 @@ fn buttons_run_their_commands() {
     for (x, command) in [
         (LEFT + 24.0, Command::PlayOrPause),
         (right, Command::FullScreen),
-        (right - 48.0, Command::ChooseFile),
+        (right - 48.0, Command::Settings),
+        (right - 2.0 * 48.0, Command::ChooseFile),
     ] {
         assert_eq!(click(&drawing, x, ROW), [Action::Run(command)]);
     }
@@ -113,8 +115,8 @@ fn the_seek_bar_follows_the_pointer() {
 #[test]
 fn the_volume_slider_sets_the_volume() {
     let drawing = open(&VIDEO);
-    // Its middle: 88 wide, with 16 and two buttons of 44 and gaps of 4 to its right.
-    let x = SIZE.0 as f64 - LEFT - 2.0 * 48.0 - 16.0 - 44.0;
+    // Its middle: 88 wide, with 16 and three buttons of 44 and gaps of 4 to its right.
+    let x = SIZE.0 as f64 - LEFT - 3.0 * 48.0 - 16.0 - 44.0;
     let actions = click(&drawing, x, ROW);
     let Some(Action::Run(Command::SetVolume(volume))) = actions.first() else {
         panic!("{actions:?}");
@@ -126,7 +128,7 @@ fn the_volume_slider_sets_the_volume() {
 fn the_keyboard_reaches_every_button() {
     let drawing = open(&VIDEO);
     let mut found = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
@@ -135,13 +137,14 @@ fn the_keyboard_reaches_every_button() {
         Command::PlayOrPause,
         Command::Mute,
         Command::ChooseFile,
+        Command::Settings,
         Command::FullScreen,
     ];
     assert_eq!(found, expected.map(Action::Run));
     drawing.interface.move_focus(true);
     drawing.interface.press_focused();
     let back = drawing.interface.take_actions();
-    assert_eq!(back, [Action::Run(Command::ChooseFile)]);
+    assert_eq!(back, [Action::Run(Command::Settings)]);
 }
 
 /// The names are plain text in the .slint files.
@@ -203,8 +206,8 @@ fn sound_tracks_and_subtitles_have_buttons() {
     });
     let right = SIZE.0 as f64 - LEFT - 22.0;
     for (number, command) in [
-        (2.0, Command::NextSoundTrack),
-        (3.0, Command::NextSubtitles),
+        (3.0, Command::NextSoundTrack),
+        (4.0, Command::NextSubtitles),
     ] {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
@@ -258,7 +261,7 @@ fn music_can_be_shuffled_and_repeated() {
     let mut queue = album(3);
     let drawing = open(&playing(&queue));
     let right = SIZE.0 as f64 - LEFT - 22.0;
-    for (number, command) in [(2.0, Command::Repeat), (3.0, Command::Shuffle)] {
+    for (number, command) in [(3.0, Command::Repeat), (4.0, Command::Shuffle)] {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
     }
@@ -270,6 +273,156 @@ fn music_can_be_shuffled_and_repeated() {
     drawing.interface.show(&playing(&queue), &LOOK);
     let action = [Action::Run(Command::Previous)];
     assert_eq!(click(&drawing, LEFT + 22.0, ROW), action);
+}
+
+fn adjusting(settings: &Settings) -> View<'_> {
+    View {
+        page: Page::Settings,
+        settings: Some(settings),
+        ..VIDEO
+    }
+}
+
+/// Runs what the page asks for, like the app, and returns it.
+fn follow(drawing: &Drawing, settings: &mut Settings) -> Vec<Action> {
+    let actions = drawing.interface.take_actions();
+    for action in &actions {
+        if let Action::Run(Command::Set(id, value)) = action {
+            settings.set(*id, *value);
+        }
+    }
+    drawing.interface.show(&adjusting(settings), &LOOK);
+    actions
+}
+
+fn set(text: &str) -> Vec<Action> {
+    let (id, value) = settings::from_text(text).unwrap();
+    vec![Action::Run(Command::Set(id, value))]
+}
+
+#[test]
+fn settings_change_with_the_pointer() {
+    let mut settings = *SETTINGS;
+    let mut drawing = open(&adjusting(&settings));
+    drawing.draw();
+    // Everything that a click anywhere at the right of the rows does.
+    let mut found = Vec::new();
+    for y in (100..700).step_by(20) {
+        for x in (640..1040).step_by(20) {
+            let point = |pointer: fn(f64, f64) -> Pointer| {
+                drawing.interface.point(pointer(x.into(), y.into()));
+            };
+            point(Pointer::Moved);
+            point(Pointer::Pressed);
+            point(Pointer::Released);
+            found.extend(follow(&drawing, &mut settings));
+        }
+    }
+    for text in [
+        "theme=light",
+        "theme=dark",
+        "theme=system",
+        "full-screen=off",
+        "full-screen=on",
+        "next-video=on",
+        "remember=off",
+        "skip-time=54",
+        "skip-time=5",
+    ] {
+        assert!(found.contains(&set(text)[0]), "{text}: {found:?}");
+    }
+    // Above the list, only the button that closes the page.
+    let done = [Action::Run(Command::Settings)];
+    assert_eq!(click(&drawing, 990.0, 46.0), done);
+    assert_eq!(click(&drawing, 300.0, 46.0), []);
+}
+
+#[test]
+fn settings_change_with_the_keyboard() {
+    let mut settings = *SETTINGS;
+    let drawing = open(&adjusting(&settings));
+    let interface = &drawing.interface;
+    let write = |text: &str| interface.write(Typed::Text(text.into()));
+    // The search has the keyboard at first.
+    write("arrow keys gi");
+    interface.write(Typed::Backspace);
+    interface.write(Typed::Backspace);
+    write("g");
+    assert_eq!(follow(&drawing, &mut settings), []);
+    // Done, then back to the usual value, then the number itself.
+    interface.move_focus(false);
+    write(" ");
+    let done = [Action::Run(Command::Settings)];
+    assert_eq!(follow(&drawing, &mut settings), done);
+    interface.move_focus(false);
+    interface.move_focus(false);
+    // The row stays the same while its value changes, so it keeps the keyboard.
+    for number in 11..=13 {
+        interface.write(Typed::Right);
+        let expected = set(&format!("skip-time={number}"));
+        assert_eq!(follow(&drawing, &mut settings), expected);
+    }
+    interface.write(Typed::Left);
+    assert_eq!(follow(&drawing, &mut settings), set("skip-time=12"));
+    interface.move_focus(true);
+    interface.press_focused();
+    assert_eq!(follow(&drawing, &mut settings), set("skip-time=5"));
+}
+
+#[test]
+fn a_language_can_be_chosen() {
+    let mut settings = Settings::default();
+    let mut drawing = open(&adjusting(&settings));
+    let interface = &drawing.interface;
+    interface.write(Typed::Text("subtitles language".into()));
+    follow(&drawing, &mut settings);
+    // Done, and the button that opens the list.
+    interface.move_focus(false);
+    interface.move_focus(false);
+    interface.press_focused();
+    assert_eq!(follow(&drawing, &mut settings), []);
+    // Any, Arabic, Basque.
+    for _ in 0..3 {
+        interface.move_focus(false);
+    }
+    interface.press_focused();
+    let basque = set("subtitle-language=eu");
+    assert_eq!(follow(&drawing, &mut settings), basque);
+    // The page starts from the beginning when it opens again.
+    for view in [VIDEO, adjusting(&settings)] {
+        drawing.interface.show(&view, &LOOK);
+        drawing.draw();
+    }
+    let interface = &drawing.interface;
+    interface.move_focus(false);
+    interface.move_focus(false);
+    interface.press_focused();
+    assert_eq!(follow(&drawing, &mut settings), set("theme=system"));
+}
+
+#[test]
+fn the_settings_scroll_to_what_has_the_keyboard() {
+    let settings = Settings::default();
+    let mut drawing = open(&adjusting(&settings));
+    drawing.draw();
+    let top = drawing.pixels();
+    // More than there are.
+    for _ in 0..13 {
+        drawing.interface.move_focus(false);
+    }
+    assert!(drawing.draw());
+    let blue = |pixels: &[u8]| {
+        // The frame around it has the colour of the accent, and nothing else down there does.
+        let rows = pixels.chunks(SIZE.0 as usize * 4).skip(600);
+        rows.flat_map(|row| row.chunks(4))
+            .filter(|pixel| pixel[0] < 110 && pixel[1] > 190 && pixel[2] > 240)
+            .count()
+    };
+    assert_eq!(blue(&top), 0);
+    assert!(blue(&drawing.pixels()) > 50);
+    // The wheel moves the list, and nobody else hears of it.
+    drawing.interface.point(Pointer::Wheel(640.0, 400.0, 50.0));
+    assert_eq!(drawing.interface.take_actions(), []);
 }
 
 #[test]
@@ -286,7 +439,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
     let drawing = open(&enlarged);
     let mut found = Vec::new();
     // Past the buttons of the folder.
-    for _ in 0..8 {
+    for _ in 0..9 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
@@ -299,6 +452,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
         Command::Fit,
         Command::Rotate(1),
         Command::ChooseFile,
+        Command::Settings,
         Command::FullScreen,
     ];
     assert_eq!(found, expected.map(Action::Run));
@@ -439,7 +593,7 @@ fn every_page_shows_something() {
                 let is_empty = pixels.chunks(4).all(|pixel| pixel == &pixels[..4]);
                 assert!(!is_empty, "{:?} at {width} by {height}", view.page);
                 // Pages without a picture hide what lies behind them.
-                let covers = matches!(view.page, Page::Start | Page::Sound | Page::Problem);
+                let covers = !matches!(view.page, Page::Video | Page::Picture);
                 assert_eq!(pixels.chunks(4).all(|pixel| pixel[3] == 255), covers);
             }
         };

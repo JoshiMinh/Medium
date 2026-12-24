@@ -3,7 +3,30 @@
 //! Translates keys from the window system to those of the command registry.
 
 use medium_core::commands::Key;
+use medium_ui::Typed;
+use winit::event::KeyEvent;
 use winit::keyboard::{Key as Pressed, NamedKey};
+
+/// What a key does where one can write. Nothing for those that have another use there.
+pub fn typed(event: &KeyEvent) -> Option<Typed> {
+    match &event.logical_key {
+        Pressed::Named(NamedKey::Backspace) => Some(Typed::Backspace),
+        Pressed::Named(NamedKey::Delete) => Some(Typed::Delete),
+        Pressed::Named(NamedKey::ArrowLeft) => Some(Typed::Left),
+        Pressed::Named(NamedKey::ArrowRight) => Some(Typed::Right),
+        Pressed::Named(NamedKey::ArrowUp) => Some(Typed::Up),
+        Pressed::Named(NamedKey::ArrowDown) => Some(Typed::Down),
+        Pressed::Named(NamedKey::Home) => Some(Typed::Home),
+        Pressed::Named(NamedKey::End) => Some(Typed::End),
+        Pressed::Named(NamedKey::PageUp) => Some(Typed::PageUp),
+        Pressed::Named(NamedKey::PageDown) => Some(Typed::PageDown),
+        _ => {
+            let text = event.text.as_ref()?;
+            let is_text = !text.chars().any(char::is_control);
+            is_text.then(|| Typed::Text(text.to_string()))
+        }
+    }
+}
 
 pub fn translate(key: &Pressed) -> Option<Key> {
     match key {

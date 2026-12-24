@@ -1,0 +1,429 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+import { App, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Slider, TextButton } from "parts.slint";
+
+export enum Control {
+    switch,
+    /// A few choices side by side.
+    choice,
+    /// Many choices, which open below.
+    list,
+    number,
+}
+
+export struct Option {
+    label: string,
+    command: string,
+}
+
+/// A setting as the page shows it.
+export struct Setting {
+    key: string,
+    /// Only if it is the first of its section.
+    section: string,
+    title: string,
+    detail: string,
+    control: Control,
+    on: bool,
+    options: [Option],
+    chosen: int,
+    number: float,
+    least: float,
+    most: float,
+    step: float,
+    /// How to write the value for the user.
+    value: string,
+    /// It is not as usual.
+    changed: bool,
+}
+
+component Centred inherits VerticalLayout {
+    alignment: center;
+}
+
+component Switch inherits Pressable {
+    in property <bool> on;
+    width: 48px;
+    height: 28px;
+    border-radius: self.height / 2;
+    border-width: root.on ? 0px : 2px;
+    border-color: Look.quiet;
+    background: root.on ? Look.accent : root.usual-background;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+
+    Rectangle {
+        x: root.on ? root.width - self.width - 5px : 6px;
+        width: root.on ? 18px : 14px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? Look.back : Look.quiet;
+        animate x { duration: Look.fade; }
+    }
+}
+
+component Choice inherits Pressable {
+    in property <bool> chosen;
+    /// All in a list have the same width.
+    in property <bool> fills;
+    width: words.preferred-width + 28px;
+    height: 36px;
+    border-radius: 7px;
+    background: root.chosen ? Look.ink : root.usual-background;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+
+    words := Text {
+        x: root.fills ? 14px : (root.width - self.width) / 2;
+        width: min(self.preferred-width, root.width - 20px);
+        text: root.label;
+        color: root.chosen ? Look.back : Look.ink;
+        font-size: Look.body;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+/// Shows the choice, and opens the list of all others.
+component Opener inherits Pressable {
+    in property <bool> is-open;
+    width: content.preferred-width;
+    height: 44px;
+    border-radius: 8px;
+    background: root.has-hover ? Look.hover : Look.panel;
+
+    content := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: root.label;
+            color: Look.ink;
+            font-size: Look.body;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Centred {
+            Icon { width: 18px; shape: root.is-open ? Icons.up : Icons.down; }
+        }
+    }
+}
+
+component Number {
+    in property <Setting> setting;
+    out property <bool> has-focus: focus.has-focus;
+    width: 264px;
+    height: 36px;
+
+    function set(value: float) {
+        App.run("Set=" + root.setting.key + "=" + value);
+    }
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) {
+                root.set(root.setting.number - root.setting.step);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.set(root.setting.number + root.setting.step);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if focus.has-focus: Rectangle {
+        x: -10px;
+        width: parent.width + 20px;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: Look.accent;
+    }
+
+    HorizontalLayout {
+        spacing: 16px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.setting.value;
+            color: Look.ink;
+            font-size: Look.body;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Centred {
+            Slider {
+                width: 184px;
+                label: root.setting.title;
+                value: (root.setting.number - root.setting.least) / (root.setting.most - root.setting.least);
+                value-text: root.setting.value;
+                changed(part, step) => {
+                    root.set(root.setting.least + part * (root.setting.most - root.setting.least));
+                }
+            }
+        }
+    }
+}
+
+/// What changes a setting, at the right of its row.
+component Changer inherits HorizontalLayout {
+    in property <Setting> setting;
+    in-out property <bool> is-open;
+    callback reached;
+    alignment: start;
+    spacing: 12px;
+
+    if root.setting.changed: Centred {
+        IconButton {
+            command: "Reset=" + root.setting.key;
+            label: "Reset " + root.setting.title;
+            hint: "As usual";
+            shape: Icons.undo;
+            changed has-focus => { if (self.has-focus) { root.reached(); } }
+        }
+    }
+    if root.setting.control == Control.switch: Centred {
+        Switch {
+            command: "Set=" + root.setting.key + (root.setting.on ? "=off" : "=on");
+            label: root.setting.title;
+            on: root.setting.on;
+            changed has-focus => { if (self.has-focus) { root.reached(); } }
+        }
+    }
+    if root.setting.control == Control.choice: Centred {
+        Rectangle {
+            border-radius: 10px;
+            background: Look.panel;
+            HorizontalLayout {
+                padding: 3px;
+                spacing: 2px;
+                for option[i] in root.setting.options: Choice {
+                    command: option.command;
+                    label: option.label;
+                    chosen: i == root.setting.chosen;
+                    changed has-focus => { if (self.has-focus) { root.reached(); } }
+                }
+            }
+        }
+    }
+    if root.setting.control == Control.list: Centred {
+        Opener {
+            label: root.setting.value;
+            is-open: root.is-open;
+            pressed => { root.is-open = !root.is-open; }
+            changed has-focus => { if (self.has-focus) { root.reached(); } }
+        }
+    }
+    if root.setting.control == Control.number: Centred {
+        Number {
+            setting: root.setting;
+            changed has-focus => { if (self.has-focus) { root.reached(); } }
+        }
+    }
+}
+
+component Row {
+    in property <Setting> setting;
+    in property <bool> narrow;
+    /// The keyboard came here, so this must be visible.
+    callback reached;
+    property <bool> is-open;
+
+    VerticalLayout {
+        if root.setting.section != "": VerticalLayout {
+            padding-top: 28px;
+            padding-bottom: 6px;
+            Text {
+                text: root.setting.section;
+                color: Look.ink;
+                font-size: Look.heading;
+                font-weight: 600;
+            }
+        }
+        HorizontalLayout {
+            padding-top: 12px;
+            padding-bottom: root.narrow ? 6px : 12px;
+            spacing: 24px;
+            Centred {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                Text {
+                    text: root.setting.title;
+                    color: Look.ink;
+                    font-size: Look.body;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.setting.detail;
+                    color: Look.quiet;
+                    font-size: Look.small;
+                    wrap: word-wrap;
+                }
+            }
+            if !root.narrow: Changer {
+                horizontal-stretch: 0;
+                setting: root.setting;
+                is-open <=> root.is-open;
+                reached => { root.reached(); }
+            }
+        }
+        if root.narrow: HorizontalLayout {
+            padding-bottom: 12px;
+            Changer {
+                setting: root.setting;
+                is-open <=> root.is-open;
+                reached => { root.reached(); }
+            }
+        }
+        if root.is-open: Rectangle {
+            property <int> columns: max(2, floor(self.width / 150px));
+            property <length> cell: self.width / self.columns;
+            height: ceil(root.setting.options.length / self.columns) * 40px + 12px;
+            for option[i] in root.setting.options: Choice {
+                x: mod(i, parent.columns) * parent.cell;
+                y: floor(i / parent.columns) * 40px;
+                width: parent.cell - 4px;
+                fills: true;
+                command: option.command;
+                label: option.label;
+                chosen: i == root.setting.chosen;
+                changed has-focus => { if (self.has-focus) { root.reached(); } }
+            }
+        }
+        Rectangle { height: 1px; background: Look.line; }
+    }
+}
+
+export component Settings {
+    in property <[Setting]> settings;
+    in-out property <string> search <=> input.text;
+    /// Shows those that few people need, too.
+    in-out property <bool> all;
+
+    property <length> margin: root.width < 640px ? 20px : 48px;
+    property <length> inner: min(800px, root.width - 2 * root.margin);
+    property <length> left: (root.width - root.inner) / 2;
+    property <bool> narrow: root.inner < 620px;
+    property <length> top: 88px;
+
+    /// Moves the list so that a part of it is visible.
+    function reveal(y: length, height: length) {
+        rows.content-y = clamp(rows.content-y, min(rows.height - y - height, 0px), -y);
+    }
+
+    function scroll(by: length) {
+        rows.content-y = clamp(rows.content-y + by, min(rows.height - rows.content-height, 0px), 0px);
+    }
+
+    init => { input.focus(); }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        // What nothing inside it needs.
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) { root.scroll(60px); return accept; }
+            if (event.text == Key.DownArrow) { root.scroll(-60px); return accept; }
+            if (event.text == Key.PageUp) { root.scroll(rows.height * 0.9); return accept; }
+            if (event.text == Key.PageDown) { root.scroll(rows.height * -0.9); return accept; }
+            return reject;
+        }
+
+        HorizontalLayout {
+            x: root.left;
+            y: 24px;
+            width: root.inner;
+            height: 44px;
+            spacing: 16px;
+            if !root.narrow: Text {
+                text: "Settings";
+                color: Look.ink;
+                font-size: 28px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if !root.narrow: Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                horizontal-stretch: root.narrow ? 1 : 0;
+                preferred-width: 280px;
+                border-radius: 8px;
+                border-width: input.has-focus ? 2px : 1px;
+                border-color: input.has-focus ? Look.accent : Look.line;
+                background: Look.panel;
+                input := TextInput {
+                    x: 14px;
+                    width: parent.width - 28px;
+                    height: 100%;
+                    color: Look.ink;
+                    font-size: Look.body;
+                    vertical-alignment: center;
+                    single-line: true;
+                    selection-background-color: Look.accent;
+                    selection-foreground-color: Look.back;
+                    accessible-role: text-input;
+                    accessible-label: "Search settings";
+                }
+                if input.text == "": Text {
+                    x: 14px;
+                    text: "Search settings";
+                    color: Look.quiet;
+                    font-size: Look.body;
+                    accessible-role: none;
+                }
+            }
+            PlainButton {
+                command: "Settings";
+                label: "Done";
+                background: self.has-hover ? Look.hover : Look.panel;
+            }
+        }
+
+        rows := Flickable {
+            // Room for the frames around what has the keyboard.
+            x: root.left - 12px;
+            y: root.top;
+            width: root.inner + 24px;
+            height: root.height - root.top;
+            content-width: self.width;
+            content-height: list.preferred-height;
+
+            list := VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 24px;
+                width: rows.width;
+                for setting in root.settings: row := Row {
+                    setting: setting;
+                    narrow: root.narrow;
+                    reached => { root.reveal(row.y, row.height); }
+                }
+                if root.settings.length == 0: VerticalLayout {
+                    padding-top: 32px;
+                    Text {
+                        text: "No setting has these words.";
+                        color: Look.quiet;
+                        font-size: Look.large;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.search == "": HorizontalLayout {
+                    alignment: start;
+                    padding-top: 20px;
+                    more := PlainButton {
+                        label: root.all ? "Show fewer settings" : "Show all settings";
+                        background: self.has-hover ? Look.hover : Look.panel;
+                        pressed => { root.all = !root.all; }
+                        changed has-focus => {
+                            if (self.has-focus) { root.reveal(rows.content-height - 80px, 80px); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

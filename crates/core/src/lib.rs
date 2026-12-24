@@ -9,6 +9,7 @@ pub mod formats;
 pub mod languages;
 pub mod playlist;
 pub mod queue;
+pub mod settings;
 pub mod text;
 
 /// The only place the product name is written. It may change before release.

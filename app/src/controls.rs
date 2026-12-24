@@ -13,11 +13,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use medium_core::queue::Queue;
+use medium_core::settings::{Id, Settings};
 use medium_core::{Look, PRODUCT_NAME};
 use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
-use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, View, Zoom, covered};
+use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, Typed, View, Zoom, covered};
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
@@ -25,8 +26,8 @@ use crate::messages::warn;
 use crate::stage::Stage;
 use crate::subtitles::Track;
 
-/// How long the controls stay after the last movement, and notes after their command.
-pub const REST: Duration = Duration::from_millis(2500);
+/// How long notes stay after their command.
+pub const NOTE: Duration = Duration::from_millis(2500);
 
 /// The least time between two drawings, about 60 a second.
 const SHORTEST_STEP: Duration = Duration::from_millis(16);
@@ -67,11 +68,11 @@ pub struct State {
     /// The name of the visible ones. Empty if they are off.
     pub subtitles_name: String,
     pub subtitles: Option<Arc<Track>>,
-    pub subtitle_size: f64,
     /// Width and height of the video.
     pub video_size: Option<Size>,
     /// How a picture is looked at.
     pub zoom: Option<Zoom>,
+    pub settings: Settings,
     /// What a command just did, and until when to show it.
     pub note: Option<(String, Instant)>,
 }
@@ -97,6 +98,8 @@ enum Message {
     /// Moves the keyboard to the next button, or back.
     MoveFocus(bool),
     PressFocused,
+    /// Goes to where the keyboard is.
+    Write(Typed),
     /// Someone did something, so the controls appear.
     Wake,
     /// The position jumped, or more subtitles are known.
@@ -225,6 +228,10 @@ impl Controls {
     pub fn press_focused(&self) {
         self.send(Message::PressFocused);
     }
+
+    pub fn write(&self, typed: Typed) {
+        self.send(Message::Write(typed));
+    }
 }
 
 impl Drop for Controls {
@@ -304,7 +311,15 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
                 if matches!(message, Message::Quit) {
                     return Ok(());
                 }
+                // A key may bring something new, which the next one is meant for.
+                let is_key = matches!(
+                    message,
+                    Message::Write(_) | Message::MoveFocus(_) | Message::PressFocused
+                );
                 self.receive(message);
+                if is_key {
+                    break;
+                }
             }
             for action in self.interface.take_actions() {
                 (self.report)(Report::Act(action));
@@ -344,6 +359,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
                 self.used = Instant::now();
                 self.interface.press_focused();
             }
+            Message::Write(typed) => self.interface.write(typed),
             Message::Wake => self.used = Instant::now(),
             // After a jump, nothing is late.
             Message::Refresh => self.subtitles_due = None,
@@ -401,7 +417,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         let view = medium_styled::View {
             size: (width as u32, height as u32),
             video: size.pixels,
-            letters: state.subtitle_size,
+            letters: state.settings.part(Id::SubtitleSize),
             raised: (covered * self.scale - below).max(0.0) / height,
         };
         if track.set_view(view) {
@@ -418,7 +434,8 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             Page::Picture => true,
             _ => false,
         };
-        (hides && !is_used && !self.state.dropping).then(|| self.used + REST)
+        let rest = Duration::from_secs_f64(self.state.settings.number(Id::HideAfter));
+        (hides && !is_used && !self.state.dropping).then(|| self.used + rest)
     }
 
     /// Draws the interface if needed. Returns when to do that again.
@@ -461,14 +478,16 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             has_subtitles: state.has_subtitles,
             subtitles_name: &state.subtitles_name,
             subtitles: &subtitles,
-            subtitle_size: state.subtitle_size,
+            subtitle_size: state.settings.part(Id::SubtitleSize),
             shape: state
                 .video_size
                 .map_or(16.0 / 9.0, |size| size.shown.0 / size.shown.1),
             zoom: state.zoom,
+            settings: Some(&state.settings),
             note: note.map_or("", |(text, _)| text),
         };
-        self.interface.show(&view, &self.look);
+        let look = state.settings.look(self.look);
+        self.interface.show(&view, &look);
         let layer = self.interface.draw()?;
         if layer.is_some() && self.drawn.replace(now).is_none() {
             (self.report)(Report::Drawn(Instant::now()));

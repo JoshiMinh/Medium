@@ -8,6 +8,7 @@ use std::sync::{Arc, LazyLock};
 use medium_core::folder::Folder;
 use medium_core::playlist::{Entry, Playlist};
 use medium_core::queue::Queue;
+use medium_core::settings::{Id, Settings, Value};
 use medium_render::{Gpu, GpuChoice, Layer};
 use medium_subtitles::{Content, Image, Place, Side, Span, Style, Text};
 use medium_ui::{Interface, Page, View, Zoom};
@@ -38,6 +39,7 @@ pub const VIDEO: View = View {
     subtitle_size: 1.0,
     shape: 16.0 / 9.0,
     zoom: None,
+    settings: None,
     note: "",
 };
 
@@ -75,6 +77,14 @@ pub fn album(count: usize) -> Queue {
     queue.go_to(2);
     queue
 }
+
+/// Some as usual and some not.
+pub static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
+    let mut settings = Settings::default();
+    settings.set(Id::FullScreen, Value::Switch(true));
+    settings.set(Id::SkipTime, Value::Number(10.0));
+    settings
+});
 
 static PICTURES: LazyLock<Queue> = LazyLock::new(|| folder(7, 48));
 static VIDEOS: LazyLock<Queue> = LazyLock::new(|| folder(2, 3));
@@ -208,6 +218,11 @@ pub fn views() -> Vec<View<'static>> {
         },
         start,
         problem,
+        View {
+            page: Page::Settings,
+            settings: Some(&SETTINGS),
+            ..VIDEO
+        },
         View {
             has_subtitles: true,
             subtitles_name: "English",

@@ -57,6 +57,15 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// An empty one that will shuffle its entries or start again after the last.
+    pub fn new(shuffles: bool, repeats: bool) -> Self {
+        Self {
+            shuffles,
+            repeat: if repeats { Repeat::All } else { Repeat::Off },
+            ..Self::default()
+        }
+    }
+
     /// Lists the folder of the open file.
     pub fn show_folder(&mut self, folder: Folder) {
         let entries = folder.files.into_iter().map(Entry::file).collect();
@@ -127,6 +136,14 @@ impl Queue {
     /// Whether the next entry starts by itself. That is so in playlists and folders with music.
     pub fn goes_on(&self) -> bool {
         self.goes_on
+    }
+
+    /// The number of the next entry that is wanted, counted from 1.
+    pub fn next_where(&self, is_wanted: impl Fn(&Entry) -> bool) -> Option<usize> {
+        let mut later = self.entries.iter().enumerate().skip(self.at + 1);
+        later
+            .find(|(_, entry)| is_wanted(entry))
+            .map(|(at, _)| at + 1)
     }
 
     pub fn is_shuffled(&self) -> bool {

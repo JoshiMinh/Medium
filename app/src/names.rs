@@ -43,9 +43,29 @@ pub fn of_streams(streams: &[StreamDetails]) -> Vec<String> {
     names
 }
 
+/// Which of some names is best for a language: the language alone, or else with something added,
+/// such as "English (SDH)".
+pub fn best_in<'a>(language: &str, names: impl Iterator<Item = &'a str> + Clone) -> Option<usize> {
+    let has_it = |name: &str| {
+        let rest = name.strip_prefix(language);
+        rest.is_some_and(|rest| rest.starts_with(' '))
+    };
+    let alone = names.clone().position(|name| name == language);
+    alone.or_else(|| names.clone().position(has_it))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_best_name_for_a_language() {
+        let names = ["English (SDH)", "German (forced)", "English", "Germanic"];
+        let best = |language| best_in(language, names.into_iter());
+        assert_eq!(best("English"), Some(2));
+        assert_eq!(best("German"), Some(1));
+        assert_eq!(best("French"), None);
+    }
 
     #[test]
     fn every_stream_has_its_own_name() {

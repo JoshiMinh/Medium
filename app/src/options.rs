@@ -3,17 +3,23 @@
 //! The command line:
 //!
 //! ```text
-//! medium [FILE] [--gpu NAME] [--mute] [--stats]
+//! medium [FILE] [--gpu NAME] [--mute] [--stats] [--set NAME=VALUE]... [--settings FILE]
 //!        [--at SECONDS COMMAND]... [--background] [--exit-after SECONDS] [--exit-at-end]
 //! ```
+//!
+//! `--set` changes a setting for this run, for example `--set theme=light`. `--settings` names
+//! another file for them. In the background there is none unless this names one, so that tests don't
+//! change what the user has set.
 //!
 //! `--at` runs a command from the registry some time after the window became visible, for example
 //! `--at 2 "Go to=60"`.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use medium_core::commands::{self, Command};
+use medium_core::settings::{self, Id, Value};
 use medium_platform::Place;
 use medium_render::GpuChoice;
 
@@ -31,6 +37,10 @@ pub struct Options {
     pub muted: bool,
     /// Print measurements when closing.
     pub stats: bool,
+    /// Settings that count only for this run.
+    pub settings: Vec<(Id, Value)>,
+    /// Another file for the settings.
+    pub settings_file: Option<PathBuf>,
 }
 
 impl Options {
@@ -44,6 +54,8 @@ impl Options {
             gpu: GpuChoice::Display,
             muted: false,
             stats: false,
+            settings: Vec::new(),
+            settings_file: None,
         };
         let mut arguments = arguments.into_iter();
         while let Some(argument) = arguments.next() {
@@ -55,6 +67,16 @@ impl Options {
                 Some("--gpu") => {
                     let name = arguments.next().and_then(|name| name.into_string().ok());
                     options.gpu = GpuChoice::Named(name.ok_or("--gpu needs part of a name")?);
+                }
+                Some("--set") => {
+                    let text = arguments.next().and_then(|text| text.into_string().ok());
+                    let setting = text.as_deref().and_then(settings::from_text);
+                    let setting = setting.ok_or("--set needs a setting and its value")?;
+                    options.settings.push(setting);
+                }
+                Some("--settings") => {
+                    let file = arguments.next().ok_or("--settings needs a file")?;
+                    options.settings_file = Some(file.into());
                 }
                 Some("--exit-after") => {
                     let time = seconds(arguments.next());
@@ -107,6 +129,8 @@ mod tests {
             gpu: GpuChoice::Named("Intel".into()),
             muted: true,
             stats: true,
+            settings: vec![(Id::SkipTime, Value::Number(10.0))],
+            settings_file: Some("my settings.toml".into()),
         };
         let parsed = parse(&[
             "--exit-after",
@@ -120,6 +144,10 @@ mod tests {
             "2",
             "Go to=3.5",
             "--stats",
+            "--set",
+            "skip-time=10",
+            "--settings",
+            "my settings.toml",
             "--at",
             "1",
             "Play or pause",
@@ -135,6 +163,9 @@ mod tests {
             &["--unknown"][..],
             &["--exit-after"],
             &["--gpu"],
+            &["--set"],
+            &["--set", "theme=pink"],
+            &["--settings"],
             &["--exit-after", "-1"],
             &["--exit-after", "soon"],
             &["--at", "1"],
