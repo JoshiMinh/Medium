@@ -3,9 +3,9 @@
   "private": true,
   "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "dev": "pnpm --filter site dev",
-    "build": "pnpm --filter site build",
-    "check": "pnpm --filter site check",
-    "preview": "pnpm --filter site preview"
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "check": "pnpm --filter web check",
+    "preview": "pnpm --filter web preview"
   }
 }

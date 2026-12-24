@@ -57,6 +57,9 @@ import Lighthouse from './Lighthouse.astro';
     position: relative;
     overflow: hidden;
     aspect-ratio: 16 / 9;
+    /* The whole player fits on a phone that lies on its side. */
+    width: 100%;
+    max-height: max(240px, 100svh - 60px);
     background: #000;
     color: #fafafa;
     font-size: 15px;
@@ -155,6 +158,9 @@ import Lighthouse from './Lighthouse.astro';
     color: inherit;
     cursor: pointer;
   }
+  button[hidden] {
+    display: none;
+  }
   button:hover {
     background: #fafafa24;
   }
@@ -233,6 +239,23 @@ import Lighthouse from './Lighthouse.astro';
     background: #fafafa;
   }
 
+  .demo:fullscreen {
+    max-height: none;
+  }
+  @media (pointer: coarse) {
+    input {
+      height: 36px;
+    }
+    input::-webkit-slider-thumb {
+      width: 20px;
+      height: 20px;
+      margin-top: -8px;
+    }
+    input::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+    }
+  }
   @media (max-width: 640px) {
     .demo {
       aspect-ratio: 4 / 3;
@@ -479,13 +502,17 @@ import Lighthouse from './Lighthouse.astro';
   seek.addEventListener('input', () => goTo(Number(seek.value)));
   zoomer.addEventListener('input', () => zoomTo(2 ** Number(zoomer.value)));
 
+  // Not movementX: browsers on phones disagree about its unit.
+  let held = { x: 0, y: 0 };
   picture.addEventListener('pointerdown', (event) => {
+    held = { x: event.clientX, y: event.clientY };
     if (zoom > 1) picture.setPointerCapture(event.pointerId);
   });
   picture.addEventListener('pointermove', (event) => {
     if (!picture.hasPointerCapture(event.pointerId)) return;
-    x += event.movementX;
-    y += event.movementY;
+    x += event.clientX - held.x;
+    y += event.clientY - held.y;
+    held = { x: event.clientX, y: event.clientY };
     showPicture();
   });
 
@@ -495,6 +522,8 @@ import Lighthouse from './Lighthouse.astro';
     resume();
   }).observe(demo);
 
+  // iPhones allow full screen only for real videos.
+  get('full').hidden = !document.fullscreenEnabled;
   showEnds();
   showFilm();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(true);

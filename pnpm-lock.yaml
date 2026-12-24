@@ -185,7 +185,7 @@ importers:
 
   .: {}
 
-  site:
+  web:
     dependencies:
       '@astrojs/markdown-remark':
         specifier: ^7.4.0

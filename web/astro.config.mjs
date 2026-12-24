@@ -27,7 +27,7 @@ function addSlash({ middlewares }) {
 
 export default defineConfig({
   site: origin,
-  // GitHub Pages serves a project under the name of its repository. The Site workflow sets this.
+  // GitHub Pages serves a project under the name of its repository. The Web workflow sets this.
   base: process.env.SITE_BASE ?? '/',
   trailingSlash: 'always',
   devToolbar: { enabled: false },
@@ -37,7 +37,7 @@ export default defineConfig({
       description: summary,
       favicon: '/favicon.svg',
       disable404Route: true,
-      editLink: { baseUrl: `${repo}/edit/main/site/` },
+      editLink: { baseUrl: `${repo}/edit/main/web/` },
       customCss: [
         '@fontsource-variable/schibsted-grotesk',
         './src/styles/tokens.css',

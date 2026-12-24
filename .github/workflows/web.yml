@@ -1,20 +1,20 @@
 # Checks the website on every change to it. It is published only when someone starts this workflow by
-# hand, on the Actions tab or with `gh workflow run site.yml`. That also needs GitHub Pages to be
+# hand, on the Actions tab or with `gh workflow run web.yml`. That also needs GitHub Pages to be
 # turned on, under Settings > Pages > Source: GitHub Actions.
-name: Site
+name: Web
 
 on:
   push:
     branches: [main]
     paths: &paths
-      - site/**
+      - web/**
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - assets/logo.svg
       - crates/core/src/commands.rs
       - crates/core/src/formats.rs
-      - .github/workflows/site.yml
+      - .github/workflows/web.yml
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v5
         with:
-          path: site/dist
+          path: web/dist
 
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

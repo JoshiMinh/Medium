@@ -75,7 +75,7 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | `crates/platform/` | Everything specific to one operating system |
 | `assets/` | Logo, app icons and the icon build script |
 | `docs/` | Technical plan and findings of each phase |
-| `site/` | The website: landing page and user documentation |
+| `web/` | The website: landing page and user documentation |
 | `tools/bench/` | Measures the app against the targets of the plan |
 | `tools/test-media/` | Makes the videos that tests play |
 | `prototypes/` | Phase 0 experiments, not reused by the app |
@@ -140,7 +140,7 @@ cargo run --release -p hw-decode -- verify FILE
 
 ## Website
 
-The website in `site/` uses Astro with Starlight and needs Node.js 22.23.4 or later and pnpm. It reads the format and shortcut lists from `crates/core`, so they never need copying. The name and address are in `site/src/site.mjs`.
+The website in `web/` uses Astro with Starlight and needs Node.js 22.23.4 or later and pnpm. It reads the format and shortcut lists from `crates/core`, so they never need copying. The name and address are in `web/src/site.mjs`.
 
 ```powershell
 pnpm install
@@ -154,7 +154,7 @@ pnpm check
 pnpm build
 ```
 
-GitHub checks the same. Nothing is published until GitHub Pages is turned on in the settings of the repository and someone starts the `Site` workflow by hand on `main`.
+GitHub checks the same. Nothing is published until GitHub Pages is turned on in the settings of the repository and someone starts the `Web` workflow by hand on `main`.
 
 ## Icons
 

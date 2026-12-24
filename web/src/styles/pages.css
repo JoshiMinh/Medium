@@ -37,7 +37,7 @@ h2 {
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(40px, 6.6vw, 84px);
+  font-size: clamp(36px, 6.6vw, 84px);
 }
 h2 {
   font-size: clamp(32px, 4.4vw, 54px);
@@ -165,6 +165,28 @@ kbd {
   .top,
   .top nav {
     gap: 14px;
+  }
+  .actions {
+    width: 100%;
+  }
+  .button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: 13px;
+  }
+  .foot nav {
+    gap: 0 24px;
+  }
+  .foot nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+/* A phone on its side has little height to spare. */
+@media (max-height: 480px) {
+  .top {
+    position: static;
   }
 }
 @media (max-width: 359px) {
