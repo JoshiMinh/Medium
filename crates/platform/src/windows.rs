@@ -1,5 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+mod title_bar;
+
 use std::path::PathBuf;
 
 use medium_core::{Look, PRODUCT_NAME};
@@ -19,7 +21,7 @@ use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Icon, Theme, Window, WindowAttributes};
 
-use crate::{Place, Platform, folder};
+use crate::{Place, Platform, TitleBar, folder};
 
 pub struct Os;
 
@@ -30,7 +32,15 @@ fn icon(events: &ActiveEventLoop, size: f64) -> Option<Icon> {
     Icon::from_resource(1, Some(PhysicalSize::new(pixels, pixels))).ok()
 }
 
+fn handle(window: &Window) -> Option<HWND> {
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as *mut _)),
+        _ => None,
+    }
+}
+
 impl Platform for Os {
+    const DRAWS_TITLE_BAR: bool = true;
     const PRIMARY_KEY: &'static str = "Ctrl";
 
     #[allow(unsafe_code)] // A direct call to Windows.
@@ -48,6 +58,7 @@ impl Platform for Os {
         place: Place,
     ) -> WindowAttributes {
         let attributes = attributes
+            .with_decorations(false)
             .with_window_icon(icon(events, 16.0))
             .with_taskbar_icon(icon(events, 32.0));
         match place {
@@ -61,11 +72,9 @@ impl Platform for Os {
 
     #[allow(unsafe_code)] // Direct calls to Windows, which winit doesn't offer.
     fn show(window: &Window, place: Place) {
-        let handle = window.window_handle().map(|h| h.as_raw());
-        let (Place::Background, Ok(RawWindowHandle::Win32(handle))) = (place, handle) else {
+        let (Place::Background, Some(handle)) = (place, handle(window)) else {
             return window.set_visible(true);
         };
-        let handle = HWND(handle.hwnd.get() as *mut _);
         // When the active window closes, Windows activates the next one, wherever it is. This style
         // prevents that. winit can't set it, and would remove it if it showed the window.
         unsafe {
@@ -74,6 +83,10 @@ impl Platform for Os {
             let how = SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
             let _ = SetWindowPos(handle, Some(HWND_BOTTOM), 0, 0, 0, 0, how);
         }
+    }
+
+    fn add_title_bar(window: &Window, bar: TitleBar) {
+        title_bar::install(window, bar);
     }
 
     fn look(window: &Window) -> Look {

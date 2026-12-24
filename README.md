@@ -27,7 +27,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | S | Next subtitles, or none |
 | G, H | Subtitles 0.1 seconds earlier or later |
 | Ctrl+Up, Ctrl+Down | Larger or smaller subtitles |
-| F, F11, double click | Full screen |
+| F, F11, double click | Full screen. On the title bar, a double click maximises the window |
 | Escape | Leave full screen |
 | Ctrl+comma | Settings |
 | Tab, Enter | Move between buttons and press one |

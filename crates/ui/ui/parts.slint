@@ -45,6 +45,10 @@ export global Icons {
     out property <Shape> settings: { lines: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM9 14.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4z" };
     out property <Shape> down: { lines: "M6 9.5l6 6 6-6" };
     out property <Shape> up: { lines: "M6 14.5l6-6 6 6" };
+    out property <Shape> minimise: { lines: "M4.5 12h15" };
+    out property <Shape> maximise: { lines: "M6.5 4.5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z" };
+    out property <Shape> restore: { lines: "M6.5 8h7.500a2 2 0 0 1 2 2v7.500a2 2 0 0 1-2 2h-7.500a2 2 0 0 1-2-2v-7.500a2 2 0 0 1 2-2zM8.500 4.500h8a3 3 0 0 1 3 3v8" };
+    out property <Shape> close: { lines: "M4.500 4.500l15 15M19.500 4.500l-15 15" };
     out property <Shape> undo: { lines: "M5 9h9.5a4.5 4.5 0 0 1 0 9H9M8.5 5L4.5 9l4 4" };
     out property <Shape> folder: { lines: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" };
 }
@@ -97,6 +101,8 @@ export component Pressable inherits Rectangle {
     in property <string> label: root.command;
     in property <bool> filled;
     in property <bool> enabled: true;
+    /// How far the frame that shows the keyboard lies outside.
+    in property <length> frame: 3px;
     /// Only then the pointer changes how it looks.
     out property <bool> has-hover: touch.has-hover && root.enabled;
     out property <bool> has-focus: focus.has-focus;
@@ -143,11 +149,11 @@ export component Pressable inherits Rectangle {
     }
 
     if focus.has-focus: Rectangle {
-        x: -3px;
-        y: -3px;
-        width: parent.width + 6px;
-        height: parent.height + 6px;
-        border-radius: root.border-radius + 3px;
+        x: -root.frame;
+        y: -root.frame;
+        width: parent.width + 2 * root.frame;
+        height: parent.height + 2 * root.frame;
+        border-radius: root.border-radius + max(root.frame, 0px);
         border-width: 2px;
         border-color: Look.accent;
     }

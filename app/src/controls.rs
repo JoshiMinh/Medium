@@ -18,7 +18,9 @@ use medium_core::{Look, PRODUCT_NAME};
 use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
-use medium_ui::{Action, CONTROLS_HEIGHT, Interface, Page, Pointer, Typed, View, Zoom, covered};
+use medium_ui::{
+    Action, CONTROLS_HEIGHT, Interface, Page, Pointer, TITLE_BAR_HEIGHT, Typed, View, Zoom, covered,
+};
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
@@ -57,6 +59,9 @@ pub struct State {
     pub level: f64,
     pub muted: bool,
     pub full_screen: bool,
+    pub maximised: bool,
+    /// Whether the window has the keyboard.
+    pub active: bool,
     /// The folder or playlist of the open file.
     pub queue: Queue,
     /// Someone holds a file over the window.
@@ -428,7 +433,10 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
     /// When the controls hide, if they do.
     fn hides_at(&self) -> Option<Instant> {
         let bar = self.size.height - CONTROLS_HEIGHT;
-        let is_used = self.pressed || self.pointer.is_some_and(|at| at.y >= bar);
+        let has_title_bar = Os::DRAWS_TITLE_BAR && !self.state.full_screen;
+        let title_bar = if has_title_bar { TITLE_BAR_HEIGHT } else { 0.0 };
+        let is_over = |at: LogicalPosition<f64>| at.y >= bar || at.y < title_bar;
+        let is_used = self.pressed || self.pointer.is_some_and(is_over);
         let hides = match self.state.page {
             Page::Video => self.state.playing,
             Page::Picture => true,
@@ -472,6 +480,9 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             volume: state.level,
             muted: state.muted,
             full_screen: state.full_screen,
+            title_bar: Os::DRAWS_TITLE_BAR,
+            maximised: state.maximised,
+            active: state.active,
             queue: Some(&state.queue),
             dropping: state.dropping,
             sound_track: &state.sound_track,

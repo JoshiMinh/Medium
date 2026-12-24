@@ -1,0 +1,85 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+import { Icon, Icons, Pressable, Shape } from "parts.slint";
+
+/// The three panels, each fainter than the one before.
+component Logo {
+    in property <color> colour: Look.ink;
+    width: 18px;
+    height: 18px;
+
+    for panel in [
+        { opacity: 1.0, commands: "M215 381L524 222C553 207 590 228 590 261V911C590 944 553 965 524 950L215 799C198 790 188 774 188 755V425C188 406 198 390 215 381ZM306 505V662C306 679 324 689 339 680L477 598C488 591 488 576 477 569L339 487C324 479 306 488 306 505Z" },
+        { opacity: 0.75, commands: "M652 325L735 278C763 263 797 283 797 315V858C797 890 763 910 735 896L652 852C635 843 625 827 625 808V369C625 350 635 334 652 325Z" },
+        { opacity: 0.5, commands: "M857 380L903 353C930 337 962 355 962 386V778C962 808 929 825 902 811L857 784C841 775 831 760 831 741V423C831 405 841 389 857 380Z" },
+    ]: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 188;
+        viewbox-y: 200;
+        viewbox-width: 776;
+        viewbox-height: 770;
+        commands: panel.commands;
+        fill: root.colour;
+        fill-rule: evenodd;
+        opacity: panel.opacity;
+    }
+}
+
+component WindowButton inherits Pressable {
+    in property <Shape> shape;
+    /// Closing is red, as everywhere in Windows.
+    in property <bool> closes;
+    // It touches the edges of the window, so the frame must lie inside.
+    frame: -3px;
+    background: root.closes && root.has-hover ? #c42b1c : root.usual-background;
+
+    Icon {
+        width: 16px;
+        shape: root.shape;
+        colour: root.closes && root.has-hover ? white : Look.ink;
+    }
+}
+
+/// Lies over the content. Windows treats the free part of it like any title bar, so what is below
+/// can't be clicked.
+export component TitleBar {
+    in property <string> title;
+    in property <length> button-width;
+    in property <bool> maximised;
+    /// The window has the keyboard.
+    in property <bool> active: true;
+
+    TouchArea { }
+
+    HorizontalLayout {
+        opacity: root.active ? 1 : 0.6;
+        animate opacity { duration: Look.fade; }
+        padding-left: 16px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+            Logo { }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.title;
+            color: Look.ink;
+            font-size: Look.small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            WindowButton { width: root.button-width; command: "Minimise"; shape: Icons.minimise; }
+            WindowButton {
+                width: root.button-width;
+                command: "Maximise";
+                label: root.maximised ? "Restore" : "Maximise";
+                shape: root.maximised ? Icons.restore : Icons.maximise;
+            }
+            WindowButton { width: root.button-width; command: "Quit"; label: "Close"; shape: Icons.close; closes: true; }
+        }
+    }
+}

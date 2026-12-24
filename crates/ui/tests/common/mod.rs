@@ -30,6 +30,9 @@ pub const VIDEO: View = View {
     volume: 0.72,
     muted: false,
     full_screen: false,
+    title_bar: false,
+    maximised: false,
+    active: true,
     queue: None,
     dropping: false,
     sound_track: "",
@@ -177,7 +180,7 @@ pub fn views() -> Vec<View<'static>> {
         page: Page::Start,
         ..VIDEO
     };
-    vec![
+    let views = vec![
         VIDEO,
         View {
             playing: false,
@@ -245,7 +248,17 @@ pub fn views() -> Vec<View<'static>> {
             subtitles: &BOX,
             ..VIDEO
         },
-    ]
+        View {
+            maximised: true,
+            active: false,
+            ..VIDEO
+        },
+    ];
+    let with_title_bar = |view| View {
+        title_bar: true,
+        ..view
+    };
+    views.into_iter().map(with_title_bar).collect()
 }
 
 /// The interface on its own, and what it drew last.

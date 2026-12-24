@@ -66,6 +66,8 @@ export component Subtitles {
     in property <float> shape: 1.7778;
     /// What the controls at the bottom cover.
     in property <length> covered;
+    /// The same at the top.
+    in property <length> covered-top;
 
     // Where the video is.
     property <length> picture-width: min(root.width, root.height * root.shape);
@@ -79,7 +81,7 @@ export component Subtitles {
         x: root.width * 5%;
         width: root.width * 90%;
         height: self.preferred-height;
-        y: words.down == 0 ? self.margin
+        y: words.down == 0 ? max(self.margin, root.covered-top)
             : words.down == 1 ? (root.height - self.height) / 2
             : root.height - self.height - max(self.margin, root.covered);
         animate y { duration: Look.fade; }

@@ -85,6 +85,79 @@ fn a_double_click_on_the_picture_fills_the_screen() {
 }
 
 #[test]
+fn the_title_bar_has_the_buttons_of_the_window() {
+    let settings = Settings::default();
+    let queue = album(40);
+    let with_bar = |view| View {
+        title_bar: true,
+        ..view
+    };
+    let start = View {
+        page: Page::Start,
+        ..VIDEO
+    };
+    let opening = View {
+        page: Page::Opening,
+        ..VIDEO
+    };
+    let pages = [VIDEO, start, opening, playing(&queue), adjusting(&settings)];
+    let mut drawing = open(&VIDEO);
+    let right = SIZE.0 as f64;
+    for view in pages.map(with_bar) {
+        drawing.interface.show(&view, &LOOK);
+        drawing.draw();
+        assert!(!drawing.interface.is_invisible());
+        for (x, command) in [
+            (right - 1.0, Command::Quit),
+            (right - 23.0, Command::Quit),
+            (right - 69.0, Command::Maximise),
+            (right - 115.0, Command::Minimise),
+        ] {
+            let found = click(&drawing, x, 20.0);
+            assert_eq!(found, [Action::Run(command)], "{:?}", view.page);
+        }
+        // Nothing lies below the rest of it, not even the picture.
+        for x in (4..1140).step_by(16) {
+            for y in [2.0, 20.0, 38.0] {
+                assert_eq!(click(&drawing, x.into(), y), [], "{:?} {x}", view.page);
+            }
+        }
+    }
+    // Full screen has none, and neither has a system that draws its own.
+    let full_screen = View {
+        full_screen: true,
+        ..with_bar(VIDEO)
+    };
+    // At two places, because two clicks at one would fill the screen.
+    for (view, x) in [(full_screen, right - 23.0), (VIDEO, right - 69.0)] {
+        drawing.interface.show(&view, &LOOK);
+        drawing.draw();
+        assert_eq!(click(&drawing, x, 20.0), []);
+    }
+}
+
+#[test]
+fn the_keyboard_reaches_the_window_buttons_last() {
+    let drawing = open(&View {
+        title_bar: true,
+        ..VIDEO
+    });
+    let commands = (0..8).flat_map(|_| {
+        drawing.interface.move_focus(false);
+        drawing.interface.press_focused();
+        drawing.interface.take_actions()
+    });
+    let commands: Vec<_> = commands.collect();
+    let last = [
+        Command::FullScreen,
+        Command::Minimise,
+        Command::Maximise,
+        Command::Quit,
+    ];
+    assert_eq!(commands[4..], last.map(Action::Run));
+}
+
+#[test]
 fn the_seek_bar_follows_the_pointer() {
     let drawing = open(&VIDEO);
     let point = |pointer| drawing.interface.point(pointer);
@@ -154,6 +227,7 @@ fn every_command_in_the_interface_exists() {
     for text in [
         include_str!("../ui/main.slint"),
         include_str!("../ui/parts.slint"),
+        include_str!("../ui/title-bar.slint"),
         // "Play entry" gets its number there, and the test of the list presses it.
     ] {
         for start in ["command: \"", "App.run(\""] {

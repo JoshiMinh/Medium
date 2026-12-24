@@ -1,12 +1,11 @@
 # Phase 2 findings
 
-Status: the basic controls, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures, playlists and settings work. The filmstrip for pictures has not been started.
+Status: the basic controls, our own title bar on Windows, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures, playlists and settings work. The filmstrip for pictures has not been started.
 
 ## Basic controls
 
-The design follows the approved mock-ups. Four things differ for now:
+The design follows the approved mock-ups. Three things differ for now:
 
-- **The title bar is the one of the system.** The mock-ups draw our own. In full screen the file name appears at the top.
 - **An "Open file" button is among the controls,** because the command palette does not exist yet.
 - **Buttons for missing functions are left out:** speed, night mode, picture details and more.
 - **Dragging the seek bar shows exact pictures,** one after the other as fast as they can be decoded. In long 4K videos that is slow; keyframes first would be faster.
@@ -19,6 +18,21 @@ The design follows the approved mock-ups. Four things differ for now:
 - When the controls have faded out, there is no layer at all.
 - The window appears only when the interface is drawn, so the start screen never flashes black. With a file, the window does not wait.
 - Volume follows a cubic curve and changes over at most 20 ms, so it does not click.
+
+## Title bar
+
+On Windows the interface draws the title bar, as in the mock-ups. The content fills the whole window, and over videos and pictures the bar fades out with the controls. In full screen only the file name is left.
+
+- **Windows still does the work.** Medium tells it which part of the window is the bar, a button or an edge (`crates/platform/src/windows/title_bar.rs`). Moving, snapping, the double click, the window menu and the layouts at the maximise button then come from Windows itself.
+- **The interface and Windows use the same measures,** so what one sees is what one hits.
+- **Windows rounds the corners and draws the shadow.** Content reaches the top edge without the dark line that winit's own way leaves there.
+- **The edges lie inside the window:** 6 units wide, and 2 over the buttons. A maximised window has none, so the corner of the display closes it.
+
+Limits:
+
+- **macOS and Linux keep the title bar of the system.** The interface can already leave out its own.
+- **ASS subtitles at the top can lie under the bar** while it is visible. Simple subtitles move below it.
+- **A taskbar that hides itself may not come up** while the window is maximised, because the content covers the whole display. That was not tried.
 
 ## Folder browsing
 
@@ -314,6 +328,20 @@ Release build on 2026-12-24, off-screen and on a calm computer, in turns with th
 - **The open page takes 6 MB** and about 1% of one processor core, because the text cursor blinks. The start screen takes 0.3%.
 - **The program grew by 1.41 MB,** from 26.68 to 28.09 MB. That includes the library that reads and writes TOML files, and the parts of Slint for writing text.
 
+### Title bar
+
+Release build on 2026-12-24, off-screen and on a calm computer, in turns with the version before. Middle of 7 starts, with the fastest and slowest.
+
+| | NVIDIA | Before | Intel | Before |
+|---|---|---|---|---|
+| Window with the start screen | 304 ms (294 to **472**) | 325 ms (292 to 354) | 269 ms (255 to **900**) | 274 ms (266 to 340) |
+| 1080p video, app closed | 325 ms (305 to 363) | 336 ms (328 to 345) | 289 ms (282 to 339) | 298 ms (290 to 332) |
+| Private memory, start screen | 158 MB | 157 MB | 206 MB | 204 MB |
+
+- **One start took 900 ms and one 472 ms,** both with the start screen. The settings step also had a single start of 990 ms, before the title bar existed. The cause is not known.
+- **4K60 10-bit HEVC:** 0 dropped in 3 runs of 6 s on each GPU, in both versions.
+- **The program grew by 0.19 MB,** from 28.09 to 28.28 MB.
+
 ### Zoom
 
 A photo of 24 megapixels, with mouse messages to a hidden window. Release build on 2026-12-24.
@@ -356,6 +384,9 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - **No playlists of real programs were tested.** The test files follow the descriptions of the formats and known habits of Windows Media Player, Winamp and VLC.
 - `crates/ui/tests/pages.rs` changes settings with the pointer and the keyboard, and `app/tests/window.rs` with real files: broken ones, what is remembered, and what most settings do. `crates/core/src/settings.rs` checks that comments and unknown names stay.
 - **The settings page was tried with key and mouse messages to the hidden window,** on both GPUs. That was a trial by hand. It found that the space bar could start the paused video behind the page, and that keys pressed quickly after a search could get lost. Both are fixed.
+- `crates/platform/src/windows/title_bar.rs` tests every part of the window alone, and `crates/ui/tests/pages.rs` the bar on five pages, also that nothing below it can be clicked.
+- **The buttons of the title bar were tried with mouse messages to the hidden window,** on both GPUs. Close ended the program, maximise switched, and letting go beside a button did nothing. That was a trial by hand.
+- **Not tested for the title bar:** really maximising and minimising, moving, snapping, the layouts at the maximise button, the double click, the shadow, hovering, and displays with different scales. All of them would appear on the screen.
 - **The usual place of the settings file was not used in any run,** because background windows have no file of their own. A test only checks that the folder is a sensible one.
 - `crates/media/tests/tracks.rs` tells sound tracks apart by their tones, also when changes and jumps come at the same moment.
 

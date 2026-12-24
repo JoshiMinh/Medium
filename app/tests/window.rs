@@ -823,6 +823,21 @@ fn settings_change_what_the_keys_do() {
 }
 
 #[test]
+fn the_window_can_be_maximised() {
+    let film = test_media::SEEKING[0].file().unwrap();
+    let names = ["maximised", "full screen"];
+    let look = |commands: &[&str]| browse(&film, commands);
+    let text = look(&[]);
+    assert_eq!(values(&text, names), ["false", "false"]);
+    assert_eq!(values(&look(&["Maximise"]), names), ["true", "false"]);
+    let twice = look(&["Maximise", "Minimise", "Maximise"]);
+    assert_eq!(values(&twice, names), ["false", "false"]);
+    // Both at once make no sense.
+    let text = look(&["Full screen", "Maximise"]);
+    assert_eq!(values(&text, names), ["true", "false"]);
+}
+
+#[test]
 fn the_first_video_can_fill_the_screen() {
     let film = test_media::SEEKING[0].file().unwrap();
     let open = |set: &str, commands: &[&str]| {

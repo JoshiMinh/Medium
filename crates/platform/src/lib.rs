@@ -37,7 +37,18 @@ pub enum Place {
     Background,
 }
 
+/// The measures of a title bar that the interface draws, in units that don't depend on the scale of
+/// the display. At its right are three buttons: minimise, maximise and close.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TitleBar {
+    pub height: f64,
+    pub button_width: f64,
+}
+
 pub trait Platform {
+    /// Whether the interface draws the title bar. Otherwise the window has that of the system.
+    const DRAWS_TITLE_BAR: bool = false;
+
     /// The name of the main shortcut key.
     const PRIMARY_KEY: &'static str;
 
@@ -55,6 +66,10 @@ pub trait Platform {
     fn show(window: &Window, _: Place) {
         window.set_visible(true);
     }
+
+    /// Makes the title bar of the interface work like that of the system. Must be called on the
+    /// window's thread, right after the window was created.
+    fn add_title_bar(_: &Window, _: TitleBar) {}
 
     /// How the user wants programs to look. Must be called on the window's thread.
     fn look(window: &Window) -> Look {

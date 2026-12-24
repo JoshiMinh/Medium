@@ -36,7 +36,7 @@ use medium_core::playlist::{self, Entry, Playlist};
 use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
 use medium_media::Size;
-use medium_platform::{Os, Place, Platform, choose_file};
+use medium_platform::{Os, Place, Platform, TitleBar, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
 use medium_ui::{Action, Page, Step, Zoom};
 use winit::application::ApplicationHandler;
@@ -190,6 +190,9 @@ struct App {
     muted: bool,
     volume: Arc<Volume>,
     full_screen: bool,
+    maximised: bool,
+    /// Whether the window has the keyboard.
+    active: bool,
     /// The first video is open and wants the whole screen, but the window isn't visible yet.
     wants_full_screen: bool,
     settings: Settings,
@@ -286,6 +289,8 @@ impl App {
             }),
             Command::FullScreen => self.fill_screen(!self.full_screen),
             Command::LeaveFullScreen => self.fill_screen(false),
+            Command::Minimise => self.minimise(),
+            Command::Maximise => self.maximise(),
             Command::Settings => self.toggle_settings(),
             Command::Set(id, value) => self.set(id, value),
             Command::Quit => events.exit(),
@@ -492,6 +497,29 @@ impl App {
         }
     }
 
+    /// A window in the background must stay where nobody sees it, and minimising may show a part
+    /// of it.
+    fn minimise(&self) {
+        if self.options.place == Place::Desktop
+            && let Some(window) = &self.window
+        {
+            window.set_minimized(true);
+        }
+    }
+
+    /// Makes the window as large as the display allows, or as large as before.
+    fn maximise(&mut self) {
+        if self.full_screen {
+            self.fill_screen(false);
+        }
+        self.maximised = !self.maximised;
+        if self.options.place == Place::Desktop
+            && let Some(window) = &self.window
+        {
+            window.set_maximized(self.maximised);
+        }
+    }
+
     /// A hidden window can't fill the screen, so this waits until it is visible.
     fn fill_screen_if_wanted(&mut self) {
         if self.ready.is_some() && std::mem::take(&mut self.wants_full_screen) {
@@ -667,6 +695,8 @@ impl App {
             level: self.level,
             muted: self.muted,
             full_screen: self.full_screen,
+            maximised: self.maximised,
+            active: self.active,
             queue: self.queue.clone(),
             dropping: self.dropping,
             sound_track: self.sound_track_name().into(),
@@ -766,6 +796,10 @@ impl App {
         let gpu = self.gpu.get().map_or("none".into(), |gpu| gpu.name());
         let file = self.file.as_ref();
         let decoder = file.map_or("none".into(), Opened::decoder);
+        let window_size = self.window.as_ref().map_or(String::new(), |window| {
+            let size = window.inner_size();
+            format!("{} x {}", size.width, size.height)
+        });
         let ms = |time: Duration| format!("{:.1} ms", time.as_secs_f64() * 1e3);
         let between = |from: Option<Instant>, to: Option<Instant>| match (from, to) {
             (Some(from), Some(to)) => ms(to.saturating_duration_since(from)),
@@ -818,6 +852,8 @@ impl App {
             ("repeat", format!("{:?}", self.queue.repeat())),
             ("volume", format!("{}{muted}", self.level)),
             ("full screen", self.full_screen.to_string()),
+            ("maximised", self.maximised.to_string()),
+            ("window size", window_size),
             ("sound track", self.sound_track_name().into()),
             ("subtitles", self.subtitles.name().unwrap_or("off").into()),
             (
@@ -908,7 +944,14 @@ impl ApplicationHandler<Event> for App {
             .with_visible(false);
         let attributes = Os::window(events, attributes, self.options.place);
         match events.create_window(attributes) {
-            Ok(window) => self.window = Some(Arc::new(window)),
+            Ok(window) => {
+                let bar = TitleBar {
+                    height: medium_ui::TITLE_BAR_HEIGHT,
+                    button_width: medium_ui::WINDOW_BUTTON_WIDTH,
+                };
+                Os::add_title_bar(&window, bar);
+                self.window = Some(Arc::new(window));
+            }
             Err(error) => {
                 self.problem = Some(format!("can't open a window: {error}"));
                 return events.exit();
@@ -1053,6 +1096,10 @@ impl ApplicationHandler<Event> for App {
                 self.stage.resize(size.into());
                 if let Some(window) = &self.window {
                     self.controls.resize(window);
+                    // Windows does this too, for example with a double click on the title bar.
+                    if self.options.place == Place::Desktop && !self.full_screen {
+                        self.maximised = window.is_maximized();
+                    }
                 }
             }
             WindowEvent::ScaleFactorChanged { .. } => {
@@ -1097,7 +1144,12 @@ impl ApplicationHandler<Event> for App {
                 events.exit();
             }
             // The colours may have changed in the settings meanwhile.
-            WindowEvent::Focused(true) => self.refresh_look(),
+            WindowEvent::Focused(active) => {
+                self.active = active;
+                if active {
+                    self.refresh_look();
+                }
+            }
             _ => {}
         }
     }
@@ -1190,6 +1242,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         muted: false,
         volume: Arc::new(Volume::new(0.0)),
         full_screen: false,
+        maximised: false,
+        active: true,
         wants_full_screen: false,
         settings,
         memory,

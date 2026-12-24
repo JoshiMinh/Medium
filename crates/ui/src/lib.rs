@@ -16,10 +16,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use medium_core::Look;
 use medium_core::commands::{self, Command};
 use medium_core::queue::{Entries, Queue, Repeat};
 use medium_core::settings::Settings;
+use medium_core::{Look, PRODUCT_NAME};
 use medium_render::{Gpu, Layer};
 use medium_subtitles::Content;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -47,6 +47,10 @@ const WHEEL_STEP: f32 = 100.0;
 
 /// The height of the area at the bottom where the controls are.
 pub const CONTROLS_HEIGHT: f64 = 120.0;
+
+/// The title bar, where we draw one.
+pub const TITLE_BAR_HEIGHT: f64 = 40.0;
+pub const WINDOW_BUTTON_WIDTH: f64 = 46.0;
 
 /// How much of a window of this height subtitles leave free for the controls at the bottom. In a
 /// very low window, all of them would leave no room for subtitles.
@@ -77,6 +81,11 @@ pub struct View<'a> {
     pub volume: f64,
     pub muted: bool,
     pub full_screen: bool,
+    /// Whether to draw a title bar. In full screen there is none.
+    pub title_bar: bool,
+    pub maximised: bool,
+    /// Whether the window has the keyboard.
+    pub active: bool,
     /// The folder or playlist of the open file.
     pub queue: Option<&'a Queue>,
     /// Someone holds a file over the window.
@@ -270,7 +279,8 @@ impl Interface {
     pub fn show(&self, view: &View, look: &Look) {
         let main = &self.main;
         // Pictures are bright or dark whatever the system prefers, so what lies on them is dark.
-        let over_picture = matches!(view.page, Page::Video | Page::Picture);
+        // While a file opens, there is the picture before it, or black.
+        let over_picture = matches!(view.page, Page::Video | Page::Picture | Page::Opening);
         let dark = look.dark || over_picture;
         let [red, green, blue] = look.accents.unwrap_or(ACCENTS)[usize::from(!dark)];
         let colors = main.global::<generated::Look>();
@@ -293,6 +303,19 @@ impl Interface {
         main.set_volume(view.volume as f32);
         main.set_muted(view.muted);
         main.set_fills_screen(view.full_screen);
+        let has_bar = view.title_bar && !view.full_screen;
+        main.set_bar(if has_bar {
+            TITLE_BAR_HEIGHT as f32
+        } else {
+            0.0
+        });
+        main.set_bar_button(WINDOW_BUTTON_WIDTH as f32);
+        main.set_bar_title(match (view.page, view.name) {
+            (Page::Start | Page::Settings, _) | (_, "") => PRODUCT_NAME.into(),
+            (_, name) => name.into(),
+        });
+        main.set_maximised(view.maximised);
+        main.set_active(view.active);
         main.set_dropping(view.dropping);
         self.show_queue(view);
         main.set_sound_track(view.sound_track.into());
@@ -443,7 +466,7 @@ impl Interface {
     pub fn is_invisible(&self) -> bool {
         let main = &self.main;
         let hides = matches!(main.get_page(), Page::Video | Page::Picture) && !main.get_awake();
-        let nothing = hides || main.get_page() == Page::Opening;
+        let nothing = hides || main.get_page() == Page::Opening && main.get_bar() == 0.0;
         // An animation starts only when it is drawn for the first time.
         let is_settled = !self.canvas.has_changed() && !main.window().has_active_animations();
         let has_more = !self.subtitles.borrow().is_empty() || !main.get_note().is_empty();

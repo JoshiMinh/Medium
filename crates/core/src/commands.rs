@@ -58,6 +58,10 @@ pub enum Command {
     /// Fills the screen, or returns to the window.
     FullScreen,
     LeaveFullScreen,
+    /// Puts the window into the taskbar.
+    Minimise,
+    /// Makes the window as large as the display allows, or as large as before.
+    Maximise,
     /// Opens or closes the settings.
     Settings,
     /// Changes a setting.
@@ -360,6 +364,16 @@ pub const COMMANDS: &[Entry] = &[
         name: "Leave full screen",
         shortcuts: &[plain(Key::Escape)],
         make: Make::Plain(|| Command::LeaveFullScreen),
+    },
+    Entry {
+        name: "Minimise",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::Minimise),
+    },
+    Entry {
+        name: "Maximise",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::Maximise),
     },
     Entry {
         name: "Settings",
