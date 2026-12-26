@@ -6,6 +6,8 @@
 mod adjusting;
 mod browsing;
 mod controls;
+mod files;
+mod history;
 mod keys;
 mod memory;
 mod messages;
@@ -15,6 +17,7 @@ mod options;
 mod overlays;
 mod player;
 mod preloads;
+mod remembering;
 mod rendering;
 mod sound;
 mod stage;
@@ -29,16 +32,18 @@ use std::time::{Duration, Instant};
 
 use medium_audio::Volume;
 use medium_core::PRODUCT_NAME;
+use medium_core::clock;
 use medium_core::commands::{self, Command, Shortcut, ZOOM_STEP};
 use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
+use medium_core::history::{Card, Change};
 use medium_core::playlist::{self, Entry, Playlist};
 use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
 use medium_media::Size;
 use medium_platform::{Os, Place, Platform, TitleBar, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
-use medium_ui::{Action, Page, Step, Zoom};
+use medium_ui::{Action, Page, Recent, Step, Zoom};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
@@ -92,6 +97,12 @@ enum Event {
     Interface(controls::Report),
     /// The file dialog has closed, with a file or without.
     Chosen(Option<PathBuf>),
+    /// Why the history can't be saved.
+    History(String),
+    /// A file on a card of the start page is not there.
+    Missing(PathBuf),
+    /// A file that could not be opened was moved or deleted.
+    Gone(PathBuf),
 }
 
 /// The file that is open or being opened.
@@ -101,6 +112,13 @@ struct Current {
     asked: Instant,
     /// Where to start, in seconds.
     time: f64,
+    /// Where in the file the entry starts and, if it is only a part, ends.
+    start: f64,
+    end: Option<f64>,
+    /// Where the user once stopped, if it goes on there.
+    resumed: Option<f64>,
+    /// It is in the history.
+    kept: bool,
     /// Files with subtitles that the user opened for it.
     subtitles: Vec<PathBuf>,
     /// How the user looks at it, if it is a picture.
@@ -138,6 +156,10 @@ impl Current {
             name: name(&entry),
             asked: Instant::now(),
             time: entry.start,
+            start: entry.start,
+            end: entry.end,
+            resumed: None,
+            kept: false,
             path: entry.path,
             subtitles: Vec::new(),
             lens: Lens::default(),
@@ -197,6 +219,17 @@ struct App {
     wants_full_screen: bool,
     settings: Settings,
     memory: Memory,
+    history: history::Store,
+    /// Nothing is recorded and nothing of the past is shown.
+    private: bool,
+    /// Until when a second "Clear history" counts.
+    confirm_clear: Option<Instant>,
+    /// Files of the start page that are not there.
+    missing: Vec<PathBuf>,
+    /// The playlist that was opened last.
+    list: Option<PathBuf>,
+    /// Since when the place in the playing file is not saved. Nothing while nothing plays.
+    kept_at: Option<Instant>,
     /// Whether the settings page is open, and whether a video was paused for it.
     settings_page: Option<bool>,
     /// The name of the sound track that the user chose last. Also counts for the next files.
@@ -226,13 +259,20 @@ impl App {
             }
             Command::Open(path) => {
                 let entry = self.queue.find(&path).cloned();
-                self.open_new(entry.unwrap_or_else(|| Entry::file(path)));
+                self.open_new(entry.unwrap_or_else(|| Entry::file(path)), true);
             }
+            Command::OpenRecent(kind) => {
+                if let Some(path) = self.recent_path(kind) {
+                    self.run(events, Command::Open(path));
+                }
+            }
+            Command::PrivateMode => self.toggle_private(),
+            Command::ClearHistory => self.clear_history(),
             Command::Previous => self.browse(false),
             Command::Next => self.browse(true),
             Command::PlayEntry(number) => {
                 if let Some(entry) = self.queue.go_to(number).cloned() {
-                    self.play(entry);
+                    self.play(entry, true);
                 }
             }
             Command::Shuffle if !self.queue.goes_on() => {
@@ -338,8 +378,14 @@ impl App {
         both.is_some_and(|(lens, room)| lens.can_move(&room))
     }
 
-    fn open_new(&mut self, entry: Entry) {
-        self.current = Some(Current::new(entry));
+    fn open_new(&mut self, entry: Entry, resume: bool) {
+        self.keep_position();
+        self.kept_at = None;
+        let mut current = Current::new(entry);
+        if resume {
+            self.resume(&mut current);
+        }
+        self.current = Some(current);
         self.gpu_losses = 0;
         self.dragging = None;
         self.subtitles.close();
@@ -593,8 +639,15 @@ impl App {
         };
         std::thread::spawn(move || {
             drop(old);
+            let report_if_gone = |failed: bool| {
+                if failed && remembering::is_gone(&path) {
+                    let _ = events.send_event(Event::Gone(path.clone()));
+                }
+            };
             if formats::is_playlist(&path) {
-                let _ = events.send_event(Event::Playlist(number, playlist::read(&path)));
+                let list = playlist::read(&path);
+                report_if_gone(list.is_err());
+                let _ = events.send_event(Event::Playlist(number, list));
                 return;
             }
             let is_current = || turns.is_current(number);
@@ -612,6 +665,7 @@ impl App {
                 Ok(Some(file)) if file.page() == Page::Video => Some(file.subtitles()),
                 _ => None,
             };
+            report_if_gone(result.is_err());
             if let Some(result) = result.transpose() {
                 let _ = events.send_event(Event::Opened(number, result));
             }
@@ -707,6 +761,14 @@ impl App {
             zoom: self.zoom(),
             settings: self.settings,
             note: self.note.clone(),
+            // Only these pages show it, and it takes a moment to gather.
+            recent: match (self.are_settings_open(), shown.page) {
+                (false, Some(Page::Start)) | (true, _) => self.recent(),
+                _ => Recent {
+                    private: self.private,
+                    ..Recent::default()
+                },
+            },
         }
     }
 
@@ -784,7 +846,9 @@ impl App {
 
     fn set_title(&self, problem: Option<&str>) {
         let parts = [self.current.as_ref().map(|c| c.name.as_str()), problem];
-        let mut title: String = parts.iter().flatten().flat_map(|p| [*p, " - "]).collect();
+        let private = self.private.then_some("Private");
+        let parts = parts.into_iter().chain([private]).flatten();
+        let mut title: String = parts.flat_map(|p| [p, " - "]).collect();
         title += PRODUCT_NAME;
         if let Some(window) = &self.window {
             window.set_title(&title);
@@ -823,6 +887,9 @@ impl App {
             let [x, y] = lens.middle(&room);
             format!("{x:.3}, {y:.3}")
         });
+        let resumed = self.current.as_ref().and_then(|current| current.resumed);
+        let resumed = resumed.map_or("-".into(), |time| format!("{time:.3} s"));
+        let [video, music, pictures] = self.recent().cards.map(describe);
         for (name, value) in [
             ("gpu", gpu),
             ("decoder", decoder),
@@ -874,6 +941,11 @@ impl App {
                 "note",
                 self.note.as_ref().map_or("", |(text, _)| text).into(),
             ),
+            ("private", self.private.to_string()),
+            ("resumed", resumed),
+            ("recent video", video),
+            ("recent music", music),
+            ("recent pictures", pictures),
         ] {
             say(format_args!("{name}: {value}"));
         }
@@ -989,8 +1061,14 @@ impl ApplicationHandler<Event> for App {
                 self.file = Some(file);
                 self.passed_over = 0;
                 self.set_title(None);
+                self.record_shown();
+                let resumed = self.current.as_ref().and_then(|current| current.resumed);
+                if let Some(time) = resumed.filter(|_| self.gpu_losses == 0) {
+                    let time = clock::written(time);
+                    self.note(format!("Resumed at {time} \u{2014} Home starts over"));
+                }
                 // After a lost GPU, the picture looks as before.
-                let lens = current.map(|current| current.lens);
+                let lens = self.current.as_ref().map(|current| current.lens);
                 if let Some(lens) = lens.filter(|lens| *lens != Lens::default()) {
                     self.stage.look(lens);
                 }
@@ -1005,6 +1083,7 @@ impl ApplicationHandler<Event> for App {
             Event::Listed(number, folder) => {
                 if self.turns.is_current(number) {
                     self.queue.show_folder(folder);
+                    self.record_count();
                 }
             }
             Event::Found(number, choices) => {
@@ -1046,6 +1125,9 @@ impl ApplicationHandler<Event> for App {
                     Os::show(window, self.options.place);
                 }
                 self.fill_screen_if_wanted();
+                if self.shown.page == Some(Page::Start) {
+                    self.check_recent();
+                }
                 if !self.controls.is_open() {
                     self.open_interface();
                 }
@@ -1072,6 +1154,14 @@ impl ApplicationHandler<Event> for App {
                 self.choosing = false;
                 if let Some(path) = path {
                     self.run(events, Command::Open(path));
+                }
+            }
+            Event::History(problem) => self.note(sentence(&problem)),
+            Event::Missing(path) => self.missing.push(path),
+            Event::Gone(path) => {
+                if self.remembers() {
+                    let path = std::path::absolute(&path).unwrap_or(path);
+                    self.history.note(Change::Forget(path));
                 }
             }
             Event::Rendering(Report::End) if self.options.exit_at_end => events.exit(),
@@ -1164,9 +1254,17 @@ impl ApplicationHandler<Event> for App {
         {
             self.note(sentence(&problem));
         }
+        self.confirm_clear.take_if(|until| *until <= now);
+        let keeps_at = self.follow_position(now);
+        if self.history.due().is_some_and(|due| due <= now) {
+            self.history.save();
+        }
         let next = [
             self.close_at,
             self.memory.due(),
+            self.history.due(),
+            self.confirm_clear,
+            keeps_at,
             self.later.front().map(|(time, _)| *time),
             self.follow_drag(now),
             self.follow_songs(now),
@@ -1178,6 +1276,17 @@ impl ApplicationHandler<Event> for App {
             None => events.set_control_flow(ControlFlow::Wait),
         }
     }
+}
+
+/// A card of the start page in one line, for the measurements.
+fn describe(card: Option<Card>) -> String {
+    let Some(card) = card else {
+        return "-".into();
+    };
+    let part = |part: f64| format!(" | {:.0}%", part * 100.0);
+    let progress = card.progress.map_or(String::new(), part);
+    let missing = if card.is_missing { " | missing" } else { "" };
+    format!("{} | {}{progress}{missing}", card.title, card.detail)
 }
 
 /// Makes a sentence of a message that others may put behind a colon.
@@ -1211,12 +1320,23 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     for (id, value) in options.settings.drain(..) {
         settings.set(id, value);
     }
+    let usual_file = || Some(Os::history_folder()?.join("history.txt"));
+    let file = match options.place {
+        Place::Desktop => options.history_file.take().or_else(usual_file),
+        Place::Background => options.history_file.take(),
+    };
+    let proxy = events.create_proxy();
+    let report = move |problem| {
+        let _ = proxy.send_event(Event::History(problem));
+    };
+    let (history, history_problem) = history::Store::open(file, report);
     let remembers = settings.is_on(Id::Remember);
     let remembered = |id| remembers && settings.is_on(id);
     let mut app = App {
         started,
         ready: None,
         interface_drawn: None,
+        private: options.private,
         options,
         events: events.create_proxy(),
         keys: ModifiersState::empty(),
@@ -1247,6 +1367,11 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         wants_full_screen: false,
         settings,
         memory,
+        history,
+        confirm_clear: None,
+        missing: Vec::new(),
+        list: None,
+        kept_at: None,
         settings_page: None,
         sound_track: None,
         subtitles,
@@ -1261,19 +1386,20 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     };
     app.set_volume(app.level, app.options.muted);
     app.prefer_subtitles();
-    if let Some(problem) = problem {
+    for problem in [problem, history_problem].into_iter().flatten() {
         warn(&problem);
         app.note(sentence(&problem));
     }
     // Opening the GPU takes longest, so it starts before the window.
     app.open_gpu(Weak::new());
     if let Some(Command::Open(path)) = command {
-        app.current = Some(Current::new(Entry::file(path)));
-        app.open();
+        app.open_new(Entry::file(path), true);
     } else {
         app.shown.page = Some(Page::Start);
     }
     events.run_app(&mut app).map_err(|e| e.to_string())?;
+    app.keep_position();
+    app.history.close();
     app.memory.save(&app.settings);
     if app.options.stats {
         app.print_stats();

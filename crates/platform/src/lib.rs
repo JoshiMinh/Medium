@@ -82,6 +82,11 @@ pub trait Platform {
     /// The folder for the settings of this user. It may not exist yet.
     fn settings_folder() -> Option<PathBuf>;
 
+    /// The folder for what was opened before. Unlike the settings, it stays on this computer.
+    fn history_folder() -> Option<PathBuf> {
+        Self::settings_folder()
+    }
+
     /// Lets the calling thread run before those of other programs, so pictures are on time while
     /// the computer is busy. Only for threads that work in short moments.
     fn hurry_thread() {}
@@ -101,10 +106,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_have_a_folder_of_their_own() {
-        let folder = Os::settings_folder().unwrap();
-        let name = folder.file_name().unwrap().to_string_lossy();
-        assert!(folder.is_absolute() && name.eq_ignore_ascii_case(medium_core::PRODUCT_NAME));
+    fn settings_and_history_have_folders_of_their_own() {
+        for folder in [Os::settings_folder(), Os::history_folder()] {
+            let folder = folder.unwrap();
+            let name = folder.file_name().unwrap().to_string_lossy();
+            assert!(folder.is_absolute() && name.eq_ignore_ascii_case(medium_core::PRODUCT_NAME));
+        }
     }
 
     #[test]

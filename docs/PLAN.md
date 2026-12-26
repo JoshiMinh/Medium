@@ -48,7 +48,7 @@ Priorities, in order when they conflict: **speed, light weight, functionality**,
 | JPEG XL | `jxl`, a pure Rust decoder | BSD-3 |
 | SVG | `resvg` | MIT/Apache-2.0 |
 | Camera RAW | Embedded preview first, LibRaw (dynamic) for full decoding | LGPL-2.1 or CDDL |
-| Local data | SQLite for history, TOML for settings | public domain |
+| Local data | A text file of our own for history (SQLite if a library needs it), TOML for settings | MIT/Apache-2.0 (toml) |
 
 ### Interface framework
 

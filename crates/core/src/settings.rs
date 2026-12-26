@@ -21,6 +21,7 @@ pub enum Id {
     Motion,
     HideAfter,
     VolumeStep,
+    History,
     Volume,
     Shuffle,
     RepeatAll,
@@ -74,6 +75,7 @@ const LOOKS: &str = "Appearance";
 const PLAYBACK: &str = "Playback";
 const SOUND: &str = "Sound";
 const SUBTITLES: &str = "Subtitles";
+const PRIVACY: &str = "Privacy";
 
 /// In the order of the page. Each section stays together.
 pub const SETTINGS: &[Entry] = &[
@@ -208,6 +210,15 @@ pub const SETTINGS: &[Entry] = &[
             usual: 100.0,
             unit: Unit::Percent,
         },
+    },
+    Entry {
+        id: Id::History,
+        key: "history",
+        title: "Remember what I opened",
+        detail: "For the start page, and to go on where you stopped. It stays on this computer.",
+        section: PRIVACY,
+        level: Level::Short,
+        kind: Kind::Switch { usual: true },
     },
     Entry {
         id: Id::Volume,

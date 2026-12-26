@@ -6,13 +6,16 @@ mod common;
 
 use std::time::Duration;
 
-use common::{BOX, Drawing, PICTURE, SETTINGS, SIZE, VIDEO, WORDS, album, folder, views};
+use common::{
+    BOX, Drawing, NOTHING, PICTURE, RECENT, SETTINGS, SIZE, VIDEO, WORDS, album, folder, views,
+};
 use medium_core::Look;
 use medium_core::commands::{self, Command, ZOOM_STEP};
+use medium_core::formats::Kind;
 use medium_core::queue::Queue;
 use medium_core::settings::{self, Settings};
 use medium_render::compiled_shaders;
-use medium_ui::{Action, Page, Pointer, Step, Typed, View, Zoom};
+use medium_ui::{Action, Page, Pointer, Recent, Step, Typed, View, Zoom};
 
 const LOOK: Look = Look {
     dark: true,
@@ -218,6 +221,86 @@ fn the_keyboard_reaches_every_button() {
     drawing.interface.press_focused();
     let back = drawing.interface.take_actions();
     assert_eq!(back, [Action::Run(Command::Settings)]);
+}
+
+fn start(recent: &Recent) -> View<'_> {
+    View {
+        page: Page::Start,
+        recent,
+        ..VIDEO
+    }
+}
+
+/// The middle of the line at the bottom of the start page.
+const LINE: f64 = SIZE.1 as f64 - 34.0;
+
+#[test]
+fn the_start_page_opens_what_was_opened_before() {
+    let drawing = open(&start(&RECENT));
+    let cards = [
+        (760.0, Kind::Video),
+        (1016.0, Kind::Audio),
+        (1172.0, Kind::Picture),
+    ];
+    for (x, kind) in cards {
+        let action = [Action::Run(Command::OpenRecent(kind))];
+        assert_eq!(click(&drawing, x, 360.0), action);
+    }
+    for (x, action) in [
+        (879.0, vec![Action::Run(Command::PrivateMode)]),
+        (997.0, vec![Action::Run(Command::ClearHistory)]),
+        (1121.0, set("history=off")),
+    ] {
+        assert_eq!(click(&drawing, x, LINE), action);
+    }
+    // Empty panels are no buttons.
+    drawing.interface.show(&start(&NOTHING), &LOOK);
+    for (x, _) in cards {
+        assert_eq!(click(&drawing, x, 360.0), []);
+    }
+    // Where the history is off, the line offers to turn it on.
+    let off = Recent {
+        on: false,
+        ..NOTHING
+    };
+    drawing.interface.show(&start(&off), &LOOK);
+    assert_eq!(click(&drawing, 1121.0, LINE), set("history=on"));
+}
+
+#[test]
+fn the_keyboard_reaches_the_cards_and_the_line_below() {
+    let drawing = open(&start(&RECENT));
+    let mut found = Vec::new();
+    for _ in 0..8 {
+        drawing.interface.move_focus(false);
+        drawing.interface.press_focused();
+        found.extend(drawing.interface.take_actions());
+    }
+    let mut expected: Vec<Action> = [
+        Command::ChooseFile,
+        Command::Settings,
+        Command::OpenRecent(Kind::Video),
+        Command::OpenRecent(Kind::Audio),
+        Command::OpenRecent(Kind::Picture),
+        Command::PrivateMode,
+        Command::ClearHistory,
+    ]
+    .map(Action::Run)
+    .into();
+    expected.extend(set("history=off"));
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn the_settings_page_clears_the_history_and_starts_private_mode() {
+    let settings = Settings::default();
+    let drawing = open(&adjusting(&settings));
+    // The last two, backwards from the search.
+    for command in [Command::ClearHistory, Command::PrivateMode] {
+        drawing.interface.move_focus(true);
+        drawing.interface.press_focused();
+        assert_eq!(drawing.interface.take_actions(), [Action::Run(command)]);
+    }
 }
 
 /// The names are plain text in the .slint files.
@@ -480,10 +563,8 @@ fn the_settings_scroll_to_what_has_the_keyboard() {
     let mut drawing = open(&adjusting(&settings));
     drawing.draw();
     let top = drawing.pixels();
-    // More than there are.
-    for _ in 0..13 {
-        drawing.interface.move_focus(false);
-    }
+    // Backwards from the search is the last button, far below the window.
+    drawing.interface.move_focus(true);
     assert!(drawing.draw());
     let blue = |pixels: &[u8]| {
         // The frame around it has the colour of the accent, and nothing else down there does.

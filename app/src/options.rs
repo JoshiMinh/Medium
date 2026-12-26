@@ -4,12 +4,14 @@
 //!
 //! ```text
 //! medium [FILE] [--gpu NAME] [--mute] [--stats] [--set NAME=VALUE]... [--settings FILE]
-//!        [--at SECONDS COMMAND]... [--background] [--exit-after SECONDS] [--exit-at-end]
+//!        [--history FILE] [--private] [--at SECONDS COMMAND]... [--background]
+//!        [--exit-after SECONDS] [--exit-at-end]
 //! ```
 //!
-//! `--set` changes a setting for this run, for example `--set theme=light`. `--settings` names
-//! another file for them. In the background there is none unless this names one, so that tests don't
-//! change what the user has set.
+//! `--set` changes a setting for this run, for example `--set theme=light`. `--settings` and
+//! `--history` name other files for the settings and for what was opened. In the background there is
+//! none unless these name one, so that tests don't change what the user has set or see what the user
+//! has opened. `--private` starts in private mode.
 //!
 //! `--at` runs a command from the registry some time after the window became visible, for example
 //! `--at 2 "Go to=60"`.
@@ -41,6 +43,10 @@ pub struct Options {
     pub settings: Vec<(Id, Value)>,
     /// Another file for the settings.
     pub settings_file: Option<PathBuf>,
+    /// Another file for what was opened.
+    pub history_file: Option<PathBuf>,
+    /// Start in private mode.
+    pub private: bool,
 }
 
 impl Options {
@@ -56,6 +62,8 @@ impl Options {
             stats: false,
             settings: Vec::new(),
             settings_file: None,
+            history_file: None,
+            private: false,
         };
         let mut arguments = arguments.into_iter();
         while let Some(argument) = arguments.next() {
@@ -78,6 +86,11 @@ impl Options {
                     let file = arguments.next().ok_or("--settings needs a file")?;
                     options.settings_file = Some(file.into());
                 }
+                Some("--history") => {
+                    let file = arguments.next().ok_or("--history needs a file")?;
+                    options.history_file = Some(file.into());
+                }
+                Some("--private") => options.private = true,
                 Some("--exit-after") => {
                     let time = seconds(arguments.next());
                     options.exit_after =
@@ -131,6 +144,8 @@ mod tests {
             stats: true,
             settings: vec![(Id::SkipTime, Value::Number(10.0))],
             settings_file: Some("my settings.toml".into()),
+            history_file: Some("my history.txt".into()),
+            private: true,
         };
         let parsed = parse(&[
             "--exit-after",
@@ -148,6 +163,9 @@ mod tests {
             "skip-time=10",
             "--settings",
             "my settings.toml",
+            "--history",
+            "my history.txt",
+            "--private",
             "--at",
             "1",
             "Play or pause",
@@ -166,6 +184,7 @@ mod tests {
             &["--set"],
             &["--set", "theme=pink"],
             &["--settings"],
+            &["--history"],
             &["--exit-after", "-1"],
             &["--exit-after", "soon"],
             &["--at", "1"],

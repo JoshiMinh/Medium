@@ -69,7 +69,8 @@ impl App {
     }
 
     fn remember(&mut self, id: Id, value: Value) {
-        if self.settings.is_on(Id::Remember) && self.settings.set(id, value) {
+        let remembers = !self.private && self.settings.is_on(Id::Remember);
+        if remembers && self.settings.set(id, value) {
             self.memory.note(id);
         }
     }

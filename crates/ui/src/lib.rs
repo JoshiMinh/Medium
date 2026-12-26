@@ -16,7 +16,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use medium_core::clock;
 use medium_core::commands::{self, Command};
+use medium_core::history::Card;
 use medium_core::queue::{Entries, Queue, Repeat};
 use medium_core::settings::Settings;
 use medium_core::{Look, PRODUCT_NAME};
@@ -108,6 +110,23 @@ pub struct View<'a> {
     pub settings: Option<&'a Settings>,
     /// What a command just did. Empty if there is nothing to say.
     pub note: &'a str,
+    /// What was opened before.
+    pub recent: &'a Recent,
+}
+
+/// What was opened before, as the start page and the settings page show it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Recent {
+    /// Video, music and pictures.
+    pub cards: [Option<Card>; 3],
+    /// Nothing is remembered for a while.
+    pub private: bool,
+    /// The history is turned on.
+    pub on: bool,
+    /// There is something to clear.
+    pub any: bool,
+    /// The next "Clear history" does it.
+    pub confirms_clear: bool,
 }
 
 /// How a picture is looked at.
@@ -183,6 +202,8 @@ pub struct Interface {
     subtitles: RefCell<Vec<Arc<Content>>>,
     /// The songs in the list, and which one plays.
     songs: RefCell<(Entries, usize)>,
+    /// What the pages show of the past.
+    recent: RefCell<Option<Recent>>,
     settings: settings::Page,
 }
 
@@ -209,7 +230,7 @@ impl Interface {
         let duration = Rc::<Cell<f64>>::default();
         app.on_time_at({
             let duration = duration.clone();
-            move |part| time(duration.get() * f64::from(part)).into()
+            move |part| clock::written(duration.get() * f64::from(part)).into()
         });
         app.on_hint(move |name| commands::hint(&name, primary_key).into());
         main.on_set_volume({
@@ -252,6 +273,7 @@ impl Interface {
             duration,
             subtitles: RefCell::default(),
             songs: RefCell::default(),
+            recent: RefCell::default(),
             settings: settings::Page::default(),
         };
         interface.resize(size, scale);
@@ -310,10 +332,15 @@ impl Interface {
             0.0
         });
         main.set_bar_button(WINDOW_BUTTON_WIDTH as f32);
-        main.set_bar_title(match (view.page, view.name) {
-            (Page::Start | Page::Settings, _) | (_, "") => PRODUCT_NAME.into(),
-            (_, name) => name.into(),
+        let title = match (view.page, view.name) {
+            (Page::Start | Page::Settings, _) | (_, "") => PRODUCT_NAME,
+            (_, name) => name,
+        };
+        main.set_bar_title(match view.recent.private {
+            true => format!("{title} - Private").into(),
+            false => title.into(),
         });
+        self.show_recent(view.recent);
         main.set_maximised(view.maximised);
         main.set_active(view.active);
         main.set_dropping(view.dropping);
@@ -342,9 +369,44 @@ impl Interface {
         if let Some(duration) = duration.filter(|_| view.awake) {
             self.duration.set(duration);
             main.set_progress((view.position / duration) as f32);
-            main.set_position(time(view.position).into());
-            main.set_duration(time(duration).into());
+            main.set_position(clock::written(view.position).into());
+            main.set_duration(clock::written(duration).into());
         }
+    }
+
+    fn show_recent(&self, recent: &Recent) {
+        let mut shown = self.recent.borrow_mut();
+        if shown.as_ref() == Some(recent) {
+            return;
+        }
+        *shown = Some(recent.clone());
+        let main = &self.main;
+        // The names of "Open recent" and what the empty card says.
+        let kinds = [
+            ("video", "Video"),
+            ("music", "Music"),
+            ("pictures", "Pictures"),
+        ];
+        let card = |((name, kind), card): ((&str, &str), &Option<Card>)| {
+            let card = card.clone().unwrap_or_default();
+            generated::Recent {
+                kind: kind.into(),
+                command: format!("Open recent={name}").into(),
+                title: card.title.into(),
+                detail: match card.is_missing {
+                    true => "Not found".into(),
+                    false => card.detail.into(),
+                },
+                progress: card.progress.unwrap_or(-1.0) as f32,
+                is_missing: card.is_missing,
+            }
+        };
+        let cards: Vec<_> = kinds.into_iter().zip(&recent.cards).map(card).collect();
+        main.set_cards(ModelRc::new(VecModel::from(cards)));
+        main.set_private_mode(recent.private);
+        main.set_history_on(recent.on);
+        main.set_has_history(recent.any);
+        main.set_confirms_clear(recent.confirms_clear);
     }
 
     fn show_queue(&self, view: &View) {
@@ -479,29 +541,5 @@ impl Interface {
             true => Some(ANIMATION_STEP),
             false => slint::platform::duration_until_next_timer_update(),
         }
-    }
-}
-
-/// Writes seconds as 1:02:03, or 2:03 below an hour.
-fn time(seconds: f64) -> String {
-    let all = seconds.max(0.0) as u64;
-    let (hours, minutes, seconds) = (all / 3600, all / 60 % 60, all % 60);
-    match hours {
-        0 => format!("{minutes}:{seconds:02}"),
-        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn writes_times() {
-        assert_eq!(time(0.0), "0:00");
-        assert_eq!(time(-1.0), "0:00");
-        assert_eq!(time(59.999), "0:59");
-        assert_eq!(time(61.0), "1:01");
-        assert_eq!(time(5047.0), "1:24:07");
     }
 }

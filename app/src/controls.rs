@@ -19,7 +19,8 @@ use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_ui::{
-    Action, CONTROLS_HEIGHT, Interface, Page, Pointer, TITLE_BAR_HEIGHT, Typed, View, Zoom, covered,
+    Action, CONTROLS_HEIGHT, Interface, Page, Pointer, Recent, TITLE_BAR_HEIGHT, Typed, View, Zoom,
+    covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
@@ -80,6 +81,8 @@ pub struct State {
     pub settings: Settings,
     /// What a command just did, and until when to show it.
     pub note: Option<(String, Instant)>,
+    /// What was opened before.
+    pub recent: Recent,
 }
 
 /// What the interface tells the app.
@@ -496,6 +499,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             zoom: state.zoom,
             settings: Some(&state.settings),
             note: note.map_or("", |(text, _)| text),
+            recent: &state.recent,
         };
         let look = state.settings.look(self.look);
         self.interface.show(&view, &look);

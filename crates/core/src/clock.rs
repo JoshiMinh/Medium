@@ -38,11 +38,30 @@ impl Clock {
     }
 }
 
+/// Writes seconds as 1:02:03, or 2:03 below an hour.
+pub fn written(seconds: f64) -> String {
+    let all = seconds.max(0.0) as u64;
+    let (hours, minutes, seconds) = (all / 3600, all / 60 % 60, all % 60);
+    match hours {
+        0 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn writes_times() {
+        assert_eq!(written(0.0), "0:00");
+        assert_eq!(written(-1.0), "0:00");
+        assert_eq!(written(59.999), "0:59");
+        assert_eq!(written(61.0), "1:01");
+        assert_eq!(written(5047.0), "1:24:07");
+    }
 
     #[test]
     fn runs_and_stops() {

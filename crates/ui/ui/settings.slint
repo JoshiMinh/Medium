@@ -301,6 +301,9 @@ component Row {
 
 export component Settings {
     in property <[Setting]> settings;
+    in property <bool> private-mode;
+    /// The next "Clear history" does it.
+    in property <bool> confirms-clear;
     in-out property <string> search <=> input.text;
     /// Shows those that few people need, too.
     in-out property <bool> all;
@@ -418,6 +421,28 @@ export component Settings {
                         label: root.all ? "Show fewer settings" : "Show all settings";
                         background: self.has-hover ? Look.hover : Look.panel;
                         pressed => { root.all = !root.all; }
+                        changed has-focus => {
+                            if (self.has-focus) { root.reveal(rows.content-height - 144px, 80px); }
+                        }
+                    }
+                }
+                // What is not a setting, but belongs to the privacy of the user.
+                HorizontalLayout {
+                    alignment: start;
+                    padding-top: 20px;
+                    spacing: 12px;
+                    PlainButton {
+                        command: "Private mode";
+                        label: root.private-mode ? "End private mode" : "Private mode";
+                        background: self.has-hover ? Look.hover : Look.panel;
+                        changed has-focus => {
+                            if (self.has-focus) { root.reveal(rows.content-height - 80px, 80px); }
+                        }
+                    }
+                    PlainButton {
+                        command: "Clear history";
+                        label: root.confirms-clear ? "Click again to clear" : "Clear history";
+                        background: self.has-hover ? Look.hover : Look.panel;
                         changed has-focus => {
                             if (self.has-focus) { root.reveal(rows.content-height - 80px, 80px); }
                         }

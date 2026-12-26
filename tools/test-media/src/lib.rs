@@ -152,6 +152,12 @@ pub const FLAC: Recipe = recipe(
     "-f lavfi -i sine=440:r=44100:d=3 -c:a flac",
 );
 
+/// Long enough for the player to go on where one stopped, and small.
+pub const LONG: Recipe = recipe(
+    "long-400s.mp4",
+    "-f lavfi -i testsrc2=s=64x36:r=5:d=400 -c:v libx264 -preset ultrafast -pix_fmt yuv420p",
+);
+
 /// The same still picture in every format, 300 by 200 pixels.
 pub const STILLS: [Recipe; 7] = [
     recipe(

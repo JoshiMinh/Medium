@@ -109,6 +109,11 @@ impl Platform for Os {
         Some(folder("APPDATA")?.join(PRODUCT_NAME))
     }
 
+    /// The other folder of the user may be copied to a server, with all that is in it.
+    fn history_folder() -> Option<PathBuf> {
+        Some(folder("LOCALAPPDATA")?.join(PRODUCT_NAME))
+    }
+
     #[allow(unsafe_code)] // A direct call to Windows.
     fn hurry_thread() {
         // Windows keeps a group of settings for media players. They end with the thread. Without

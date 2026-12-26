@@ -193,6 +193,7 @@ mod tests {
         };
         let titles: Vec<_> = rows(&wanted).into_iter().map(|row| row.section).collect();
         let titles: Vec<_> = titles.iter().filter(|title| !title.is_empty()).collect();
-        assert_eq!(titles, ["Appearance", "Playback", "Sound", "Subtitles"]);
+        let sections = ["Appearance", "Playback", "Sound", "Subtitles", "Privacy"];
+        assert_eq!(titles, sections);
     }
 }

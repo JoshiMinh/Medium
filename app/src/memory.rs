@@ -2,13 +2,12 @@
 
 //! The settings file: read once at the start, and written a moment after something changed.
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use medium_core::settings::{Id, Settings};
 
+use crate::files;
 use crate::messages::warn;
 
 /// How long to wait for further changes. Someone who holds a key or a slider makes many.
@@ -86,14 +85,8 @@ impl Memory {
     }
 }
 
-/// A missing file is an empty one.
 fn read(file: &Path) -> Result<String, String> {
-    match fs::metadata(file) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(String::new()),
-        Ok(about) if about.len() > MOST_BYTES => return Err("the file is too large".into()),
-        _ => {}
-    }
-    fs::read_to_string(file).map_err(|e| e.to_string())
+    String::from_utf8(files::read(file, MOST_BYTES)?).map_err(|_| "the file is not text".into())
 }
 
 /// Reads the file again, because another window or the user may have changed it meanwhile.
@@ -103,23 +96,14 @@ fn write(file: &Path, changed: &[Id], settings: &Settings) -> Result<(), String>
     if new == old {
         return Ok(());
     }
-    // If it is only a link, what it leads to must change.
-    let file = fs::canonicalize(file).unwrap_or_else(|_| file.into());
-    let folder = file.parent().unwrap_or(Path::new("."));
-    fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    // First beside it, so that a crash or a full disk never leaves half a file.
-    let beside = file.with_extension(format!("{}.new", std::process::id()));
-    let result = fs::write(&beside, new).and_then(|()| fs::rename(&beside, &file));
-    result.map_err(|error| {
-        let _ = fs::remove_file(&beside);
-        error.to_string()
-    })
+    files::replace(file, new.as_bytes())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use medium_core::settings::Value;
+    use std::fs;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("medium-{name}-{}", std::process::id()));

@@ -6,6 +6,7 @@ pub mod clock;
 pub mod commands;
 pub mod folder;
 pub mod formats;
+pub mod history;
 pub mod languages;
 pub mod playlist;
 pub mod queue;

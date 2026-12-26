@@ -6,6 +6,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use crate::formats::Kind;
 use crate::settings::{self, Id, Level, Value};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +67,11 @@ pub enum Command {
     Settings,
     /// Changes a setting.
     Set(Id, Value),
+    /// Opens the video, music or picture that was shown last.
+    OpenRecent(Kind),
+    /// Records nothing and shows nothing of the past, or ends that again.
+    PrivateMode,
+    ClearHistory,
     Quit,
 }
 
@@ -398,6 +404,29 @@ pub const COMMANDS: &[Entry] = &[
         }),
     },
     Entry {
+        name: "Open recent",
+        shortcuts: &[],
+        make: Make::WithText(|text| {
+            let kind = match text {
+                "video" => Kind::Video,
+                "music" => Kind::Audio,
+                "pictures" => Kind::Picture,
+                _ => return None,
+            };
+            Some(Command::OpenRecent(kind))
+        }),
+    },
+    Entry {
+        name: "Private mode",
+        shortcuts: &[primary(Key::Letter('p'))],
+        make: Make::Plain(|| Command::PrivateMode),
+    },
+    Entry {
+        name: "Clear history",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::ClearHistory),
+    },
+    Entry {
         name: "Quit",
         shortcuts: &[primary(Key::Letter('q'))],
         make: Make::Plain(|| Command::Quit),
@@ -513,6 +542,9 @@ mod tests {
         for bad in ["", "Dance", "Go to", "Go to=", "Go to=NaN", "Quit=1"] {
             assert_eq!(from_text(bad), None, "{bad}");
         }
+        let music = Some(Command::OpenRecent(Kind::Audio));
+        assert_eq!(from_text("Open recent=music"), music);
+        assert_eq!(from_text("Open recent=films"), None);
     }
 
     #[test]

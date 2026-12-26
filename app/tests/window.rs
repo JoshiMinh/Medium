@@ -101,7 +101,8 @@ fn moving_pictures_repeat_until_paused() {
         let text = play_with(recipe, &pause);
         let (shown, position) = (number(&text, "shown"), number(&text, "position"));
         // Five images a second, and one repetition takes a second.
-        assert!(position > 1.5 && position < 3.0, "{}", recipe.name);
+        // The pause is asked for at 3 s, and may be a little late.
+        assert!(position > 1.5 && position < 3.1, "{}", recipe.name);
         assert!((shown - position * 5.0).abs() < 1.5, "{}", recipe.name);
     }
 }
@@ -691,6 +692,242 @@ fn shows_the_subtitles_that_a_video_contains() {
             });
         }
     });
+}
+
+/// A folder of its own for a test, with a history that is still empty.
+fn history_folder(name: &str, files: &[(&str, &Recipe)]) -> (PathBuf, PathBuf) {
+    let folder = test_media::folder(&format!("history {name}"), files).unwrap();
+    let history = folder.join("history.txt");
+    let _ = std::fs::remove_file(&history);
+    let _ = std::fs::remove_file(folder.join("history.damaged"));
+    (history, folder)
+}
+
+/// Runs the program with a history file and returns what it printed.
+fn recall(history: &Path, arguments: &[&str]) -> String {
+    let history = ["--stats", "--history", history.to_str().unwrap()];
+    assert_clean(&run(&[&history[..], arguments].concat()))
+}
+
+/// Watches a file for a moment at a time.
+fn watch(history: &Path, film: &str, time: u32) -> String {
+    let go = format!("Go to={time}");
+    recall(history, &[film, "--at", "0.5", &go, "--exit-after", "1.5"])
+}
+
+/// What the program kept.
+fn kept(history: &Path) -> String {
+    std::fs::read_to_string(history).unwrap_or_default()
+}
+
+#[test]
+fn a_video_goes_on_where_it_was_stopped() {
+    let (history, folder) = history_folder("resume", &[("long.mp4", &test_media::LONG)]);
+    let film = folder.join("long.mp4");
+    let film = film.to_str().unwrap();
+    let again = |more: &[&str]| {
+        let options = [&[film, "--exit-after", "1.5"], more].concat();
+        recall(&history, &options)
+    };
+    assert_eq!(value(&again(&[]), "resumed"), "-");
+    // Someone who only just began starts from the beginning.
+    watch(&history, film, 20);
+    assert_eq!(value(&again(&[]), "resumed"), "-");
+    watch(&history, film, 200);
+    let text = again(&[]);
+    let resumed = number(&text, "resumed");
+    assert!(resumed > 200.0 && resumed < 203.0, "{resumed}");
+    assert!(number(&text, "position") > resumed);
+    assert!(value(&text, "note").starts_with("Resumed at 3:2"));
+    let text = again(&["--at", "0.5", "Go to start"]);
+    assert!(number(&text, "position") < 2.0);
+    // Nor does one go on with what was almost finished.
+    watch(&history, film, 390);
+    assert_eq!(value(&again(&[]), "resumed"), "-");
+}
+
+#[test]
+fn the_start_page_shows_and_opens_what_was_opened_last() {
+    let (png, flac) = (&test_media::STILLS[0], &test_media::FLAC);
+    let files = [
+        ("long.mp4", &test_media::LONG),
+        ("1.png", png),
+        ("2.png", png),
+        ("a.flac", flac),
+        ("b.flac", flac),
+    ];
+    let (history, folder) = history_folder("recent", &files);
+    let file = |name: &str| folder.join(name).display().to_string();
+    watch(&history, &file("long.mp4"), 200);
+    for name in ["1.png", "a.flac"] {
+        recall(&history, &[&file(name), "--exit-after", "1.5"]);
+    }
+    let start = recall(&history, &["--exit-after", "1.5"]);
+    assert_eq!(value(&start, "page"), "Start");
+    let cards = ["recent video", "recent music", "recent pictures"];
+    assert_eq!(
+        values(&start, cards),
+        [
+            "long | 4 min left | 50%",
+            "history recent | 2 songs",
+            "history recent | 2 pictures"
+        ]
+    );
+    for (kind, page, name) in [
+        ("video", "Video", "long.mp4"),
+        ("music", "Sound", "a.flac"),
+        ("pictures", "Picture", "1.png"),
+    ] {
+        let open = format!("Open recent={kind}");
+        let text = recall(&history, &["--at", "0.5", &open, "--exit-after", "2"]);
+        assert_eq!(values(&text, ["page", "name"]), [page, name]);
+    }
+}
+
+#[test]
+fn private_mode_and_a_history_that_is_off_record_nothing() {
+    let (history, folder) = history_folder("private", &[("long.mp4", &test_media::LONG)]);
+    let film = folder.join("long.mp4");
+    let film = film.to_str().unwrap();
+    let go = [film, "--at", "0.5", "Go to=200", "--exit-after", "1.5"];
+    for option in [&["--private"][..], &["--set", "history=off"]] {
+        recall(&history, &[&go[..], option].concat());
+        assert!(!history.exists(), "{option:?}");
+    }
+    watch(&history, film, 200);
+    let before = kept(&history);
+    // Nothing of the past is shown or used.
+    let text = recall(&history, &["--private", "--exit-after", "1"]);
+    assert_eq!(values(&text, ["private", "recent video"]), ["true", "-"]);
+    let text = recall(&history, &[film, "--private", "--exit-after", "1.5"]);
+    assert_eq!(value(&text, "resumed"), "-");
+    assert_eq!(kept(&history), before);
+    // What happens after private mode is turned on doesn't count either.
+    let options = [film, "--at", "0.5", "Private mode", "--at", "0.7"];
+    let rest = ["Go to=100", "--exit-after", "1.7"];
+    recall(&history, &[&options[..], &rest].concat());
+    let text = recall(&history, &[film, "--exit-after", "1"]);
+    let resumed = number(&text, "resumed");
+    assert!(resumed > 200.0 && resumed < 204.0, "{resumed}");
+}
+
+#[test]
+fn the_history_is_cleared_only_when_asked_twice() {
+    let (history, folder) = history_folder("clear", &[("long.mp4", &test_media::LONG)]);
+    watch(&history, folder.join("long.mp4").to_str().unwrap(), 200);
+    let once = ["--at", "0.5", "Clear history"];
+    recall(&history, &[&once[..], &["--exit-after", "1"]].concat());
+    assert!(kept(&history).contains("long.mp4"));
+    std::fs::write(folder.join("history.damaged"), "a copy of old names").unwrap();
+    let twice = ["--at", "0.6", "Clear history", "--exit-after", "1"];
+    let text = recall(&history, &[&once[..], &twice].concat());
+    assert_eq!(value(&text, "recent video"), "-");
+    assert_eq!(kept(&history), "history 1\n");
+    assert!(!folder.join("history.damaged").exists());
+}
+
+#[test]
+fn a_file_that_is_gone_says_so_and_is_forgotten() {
+    let (history, folder) = history_folder("gone", &[("long.mp4", &test_media::LONG)]);
+    let film = folder.join("gone.mp4");
+    std::fs::copy(folder.join("long.mp4"), &film).unwrap();
+    watch(&history, film.to_str().unwrap(), 200);
+    std::fs::remove_file(&film).unwrap();
+    let text = recall(&history, &["--exit-after", "1.5"]);
+    assert_eq!(
+        value(&text, "recent video"),
+        "gone | 4 min left | 50% | missing"
+    );
+    let open = ["--at", "0.5", "Open recent=video", "--exit-after", "1.5"];
+    let text = recall(&history, &open);
+    assert_eq!(value(&text, "page"), "Problem");
+    assert!(!kept(&history).contains("gone.mp4"));
+}
+
+#[test]
+fn a_damaged_history_is_kept_aside_and_a_crash_loses_nothing() {
+    let png = &test_media::STILLS[0];
+    let (history, folder) = history_folder("damaged", &[("1.png", png)]);
+    let damaged = "history 1\nnonsense\n";
+    std::fs::write(&history, damaged).unwrap();
+    let picture = folder.join("1.png");
+    let history_option = history.to_str().unwrap();
+    let picture = picture.to_str().unwrap();
+    // Ended without any warning, as a crash does it.
+    let mut program = Command::new(PROGRAM)
+        .args(["--background", "--exit-after", "30", "--history"])
+        .args([history_option, picture])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("start the program");
+    let asked = std::time::Instant::now();
+    while !kept(&history).contains("1.png") && asked.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    program.kill().unwrap();
+    program.wait().unwrap();
+    assert!(kept(&history).contains("1.png"));
+    let copy = std::fs::read_to_string(folder.join("history.damaged"));
+    assert_eq!(copy.unwrap(), damaged);
+    // And the next start reads it.
+    let text = recall(&history, &["--exit-after", "1"]);
+    assert_eq!(
+        value(&text, "recent pictures"),
+        "history damaged | 1 picture"
+    );
+}
+
+#[test]
+fn two_windows_at_once_keep_what_both_opened() {
+    let (png, flac) = (&test_media::STILLS[0], &test_media::FLAC);
+    let (history, folder) = history_folder("two", &[("1.png", png), ("a.flac", flac)]);
+    std::thread::scope(|threads| {
+        for name in ["1.png", "a.flac"] {
+            let (history, file) = (&history, folder.join(name));
+            threads.spawn(move || {
+                let file = file.to_str().unwrap();
+                recall(history, &[file, "--exit-after", "3"]);
+            });
+        }
+    });
+    let text = kept(&history);
+    assert!(text.contains("1.png") && text.contains("a.flac"), "{text}");
+}
+
+#[test]
+fn a_playlist_goes_on_inside_a_film() {
+    let files = [
+        ("short.mp4", &test_media::SEEKING[0]),
+        ("long.mp4", &test_media::LONG),
+    ];
+    let (history, folder) = history_folder("list", &files);
+    let list = folder.join("list.m3u");
+    std::fs::write(&list, "short.mp4\nlong.mp4\n").unwrap();
+    let list = list.to_str().unwrap();
+    let stop = ["--at", "0.5", "Next", "--at", "1.5", "Go to=200"];
+    let options = [&[list][..], &stop, &["--exit-after", "2.5"]].concat();
+    recall(&history, &options);
+    let text = recall(&history, &[list, "--exit-after", "1.5"]);
+    assert_eq!(value(&text, "file"), "2 of 2");
+    let resumed = number(&text, "resumed");
+    assert!(resumed > 200.0 && resumed < 203.0, "{resumed}");
+}
+
+#[test]
+fn a_video_that_starts_by_itself_starts_at_its_beginning() {
+    let files = [
+        ("a.mp4", &test_media::SEEKING[0]),
+        ("b.mp4", &test_media::LONG),
+    ];
+    let (history, folder) = history_folder("next", &files);
+    watch(&history, folder.join("b.mp4").to_str().unwrap(), 200);
+    let first = folder.join("a.mp4");
+    let skip = ["--at", "0.7", "Go to=3.5", "--exit-after", "3"];
+    let options = [first.to_str().unwrap(), "--set", "next-video=on"];
+    let text = recall(&history, &[&options[..], &skip].concat());
+    assert_eq!(values(&text, ["file", "resumed"]), ["2 of 2", "-"]);
+    assert!(number(&text, "position") < 4.0);
 }
 
 /// An empty place for a settings file.

@@ -2,6 +2,7 @@
 
 //! The list of songs, as Slint needs it.
 
+use medium_core::clock;
 use medium_core::formats::{self, Kind};
 use medium_core::queue::Entries;
 use slint::{Model, ModelTracker};
@@ -22,7 +23,7 @@ impl Model for Songs {
         let entry = self.0.get(row)?;
         Some(Song {
             name: entry.name().into(),
-            length: entry.length.map_or(String::new(), crate::time).into(),
+            length: entry.length.map_or(String::new(), clock::written).into(),
         })
     }
 

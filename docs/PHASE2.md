@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls, our own title bar on Windows, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures, playlists and settings work. The filmstrip for pictures has not been started.
+Status: the basic controls, our own title bar on Windows, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures, playlists, settings, history and resume work. The filmstrip for pictures has not been started.
 
 ## Basic controls
 
@@ -174,7 +174,7 @@ Limits:
 
 A page opens with its button or Ctrl+comma, and closes with "Done", Escape or the same keys. The mock-ups have no such page, so its design is new and follows their style.
 
-- **Two levels,** as planned: nine settings that many people need, and three more behind "Show all settings". The search looks through all of them, by title, description and section.
+- **Two levels,** as planned: ten settings that many people need, and three more behind "Show all settings". The search looks through all of them, by title, description and section.
 - **Everything counts at once.** There is no button for saving. What is not as usual has a button that sets it back.
 - **A video pauses while the page is open,** because nobody sees it, and then goes on. Music plays on.
 - **Volume, shuffle and repeat are remembered,** unless one turns that off. Muting and the repeating of one song are not, because both would surprise the next day.
@@ -195,6 +195,46 @@ Limits:
 - **Keyboard shortcuts can't be changed yet,** and the GPU can only be chosen with `--gpu`.
 - **There is no portable version** that keeps its settings beside the program.
 - **The size and place of the window are not remembered.**
+
+## History and resume
+
+Medium remembers what was opened. A long video goes on where one stopped, and the three panels of the start page show the last video, music and pictures. One click opens one again.
+
+**Going on:**
+
+| What | Goes on where one stopped |
+|---|---|
+| Video of 5 minutes or more | Yes. A note says so, and Home starts over |
+| Shorter video | No |
+| Stopped in the first 30 s, or in the last 5% (at least 30 s) | No |
+| Song | No, a song is heard from its start |
+| Sound of 20 minutes or more, such as a book or a mix | Yes, like a video |
+| Playlist | From the top, unless one stopped inside a film or long recording of it |
+| Folder of music or pictures | Its panel opens the song or picture shown last |
+| File that starts by itself after another | No |
+
+**Privacy.** Everything stays in one file on this computer.
+
+- **Private mode** (Ctrl+P, a button on the start and settings pages, or `--private`) records nothing, hides the recent files and doesn't go on anywhere. It also leaves the remembered volume, shuffle and repeat as they were. It counts for one window until turned off or closed, and the title says so. A file opened in it stays unrecorded even after it ends.
+- **"Clear history"** asks for a second click, and also removes the copies of damaged files.
+- **"Remember what I opened"** turns the history off. What was kept stays in the file until cleared, but isn't shown or used.
+
+The file is `history.txt` in `%LOCALAPPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. In the background Medium has none unless `--history FILE` names one.
+
+- **It is a text file, not the SQLite database of the plan.** SQLite was tried: its licence is fine and `cargo deny` accepts it, but it added 1.75 MB to the program and read 600 entries in 0.83 ms against 0.12 ms. A list that is read whole and holds 200 entries of each kind needs no database. A media library may need one later.
+- **Two windows don't undo each other's changes.** A window writes only what happened in it, to the file as it is then, while it holds a lock. The new file is complete before it replaces the old one.
+- **A crash loses at most 10 s of the position.**
+- **A damaged line loses only its own entry,** and a copy of the file is kept beside it (`history.damaged`). A file of a newer Medium is left alone.
+- **The start waits for no file.** The panels are filled from the history alone, and whether the files are still there is checked after the window has appeared, each on its own thread. A missing one says "Not found". Opening it forgets it if its folder is still there, and keeps it if a drive or folder is missing.
+
+Limits:
+
+- **Windows keeps its own lists of recent files,** for example of what was opened from Explorer. Medium neither sees nor clears them.
+- **The file is not encrypted,** and clearing it does not wipe the disk.
+- **A file that was moved or renamed outside Medium is not found again.**
+- **Only the newest of each kind is shown.** There is no list of everything, and single entries can't be removed.
+- **The panels have no thumbnails or cover art.**
+- **Windows narrower than 960 or lower than 480 units show no panels,** as before, and there is no way back to the start page after opening a file. Private mode and clearing are also on the settings page.
 
 ## Zoom, moving and turning
 
@@ -342,6 +382,31 @@ Release build on 2026-12-24, off-screen and on a calm computer, in turns with th
 - **4K60 10-bit HEVC:** 0 dropped in 3 runs of 6 s on each GPU, in both versions.
 - **The program grew by 0.19 MB,** from 28.09 to 28.28 MB.
 
+### History and resume
+
+Release build on 2026-12-25, off-screen, in turns with the version before. The computer was between 9 and 66% busy. Middle of 10 starts, with the fastest and slowest.
+
+| Start screen, NVIDIA | Before | Now, empty history | Now, 600 entries |
+|---|---|---|---|
+| Window | 581 ms (347 to **1,287**) | 522 ms (355 to **1,434**) | 529 ms (347 to **1,366**) |
+| Private memory | 243 MB | 245 MB | 249 MB |
+
+| 4K60 10-bit HEVC with sound, 25 s | NVIDIA | Before | Intel | Before |
+|---|---|---|---|---|
+| Runs with dropped pictures | 1 of 10 (4 pictures) | 0 of 10 | 0 of 3 | 0 of 3 |
+| Private memory | 715 MB | 716 MB | 575 MB | 596 MB |
+
+| 4K60, 4 runs of 8 s | NVIDIA, from the start | Going on at 5:00 | Intel, from the start | Going on at 5:00 |
+|---|---|---|---|---|
+| First picture | 558 ms | 526 ms | 154 ms | 176 ms |
+| Private memory | 684 MB | 715 MB | 560 MB | 604 MB |
+
+- **Starting took as long as before.** Slow starts of more than a second happened in both versions, and their cause is still not known.
+- **The 4 MB for a full history are the filled panels,** not the entries: with 3 entries it was 249 MB too.
+- **The extra memory after going on comes from the jump.** The version before used 772 MB on NVIDIA and 653 MB on Intel after a jump to the same place by hand.
+- **The one run with 4 dropped pictures** is no more than the version before lost now and then on other days, but these runs can't rule out a difference.
+- **The program grew by 0.54 MB,** from 28.28 to 28.83 MB.
+
 ### Zoom
 
 A photo of 24 megapixels, with mouse messages to a hidden window. Release build on 2026-12-24.
@@ -389,6 +454,9 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - **Not tested for the title bar:** really maximising and minimising, moving, snapping, the layouts at the maximise button, the double click, the shadow, hovering, and displays with different scales. All of them would appear on the screen.
 - **The usual place of the settings file was not used in any run,** because background windows have no file of their own. A test only checks that the folder is a sensible one.
 - `crates/media/tests/tracks.rs` tells sound tracks apart by their tones, also when changes and jumps come at the same moment.
+- `crates/core/src/history.rs` tests the rules for going on and reads 20,000 randomly damaged histories. `app/src/history.rs` writes from 8 threads at once and meets a held lock, damaged files and a newer one.
+- `crates/ui/tests/pages.rs` opens the panels of the start page and the buttons below them by click and by keyboard. `app/tests/window.rs` runs the real program with history files of its own: going on, private mode, clearing, a missing file, a playlist, two windows at once, and a program that is killed.
+- **Not tested for the history:** a removed or network drive, a crash or power cut in the middle of writing, the usual place of the file, and the new pages in a visible window.
 
 ## Lessons
 
@@ -402,6 +470,5 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - Camera RAW and the extended picture formats.
 - Closed captions.
 - Screen readers can't read the interface. Slint supports them only through its own window code, which we do not use.
-- History, and going on where one stopped.
 - Playlists can't be made or changed.
 - The notice that Slint's licence asks for must be in the app or on the download page before a release.

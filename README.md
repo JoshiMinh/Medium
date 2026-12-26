@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
+Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
 
 Open a file with the button, with Ctrl+O, or by dropping it on the window.
 
@@ -30,9 +30,12 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | F, F11, double click | Full screen. On the title bar, a double click maximises the window |
 | Escape | Leave full screen |
 | Ctrl+comma | Settings |
+| Ctrl+P | Private mode: nothing is remembered |
 | Tab, Enter | Move between buttons and press one |
 
 The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
+
+What you opened, and where you stopped, is in `history.txt`, in `%LOCALAPPDATA%\Medium` on Windows and beside the settings elsewhere. It never leaves your computer. "Clear history" on the start or settings page empties it, and the setting "Remember what I opened" turns it off.
 
 Phase 0 results, on Windows:
 
@@ -97,7 +100,7 @@ You need:
 cargo run --release -- FILE
 ```
 
-`--background` keeps the window off the desktop and never takes focus or makes a sound. `--mute` only silences it. `--exit-after SECONDS` and `--exit-at-end` close it again. `--gpu NAME` picks a GPU by part of its name, `--set NAME=VALUE` changes a setting for this run, `--settings FILE` uses another settings file, and `--stats` prints measurements when the app closes.
+`--background` keeps the window off the desktop and never takes focus or makes a sound. `--mute` only silences it. `--exit-after SECONDS` and `--exit-at-end` close it again. `--gpu NAME` picks a GPU by part of its name, `--set NAME=VALUE` changes a setting for this run, `--settings FILE` uses another settings file, `--history FILE` another history (in the background there is none without it), `--private` starts in private mode, and `--stats` prints measurements when the app closes.
 
 Checks before each commit. The tests use background windows only, and need an `ffmpeg` program with x264, x265 and SVT-AV1 to make their videos:
 

@@ -28,11 +28,13 @@ impl App {
         };
         let left_out = playlist.left_out;
         self.queue.show_playlist(playlist);
+        self.list = self.current.as_ref().map(|current| current.path.clone());
+        self.go_to_unfinished();
         let Some(entry) = self.queue.current().cloned() else {
             return;
         };
         let asked = self.current.as_ref().map(|current| current.asked);
-        self.open_new(entry);
+        self.open_new(entry, true);
         if let Some((current, asked)) = self.current.as_mut().zip(asked) {
             (current.asked, current.automatic) = (asked, true);
         }
@@ -46,7 +48,7 @@ impl App {
     pub fn browse(&mut self, forward: bool) {
         if let Some(entry) = self.queue.step(forward).cloned() {
             self.forward = forward;
-            self.play(entry);
+            self.play(entry, true);
         }
     }
 
@@ -58,21 +60,25 @@ impl App {
 
     /// The open file goes on as another entry.
     fn rename(&mut self, entry: &Entry) {
+        self.keep_position();
         self.shown.name = name(entry);
         if let Some(current) = &mut self.current {
             current.name.clone_from(&self.shown.name);
+            (current.start, current.end) = (entry.start, entry.end);
         }
+        self.record_shown();
         self.set_title(None);
     }
 
-    /// Plays an entry from its start.
-    pub fn play(&mut self, entry: Entry) {
+    /// Plays an entry. Without `resume`, it starts at its beginning even if the user once stopped
+    /// inside it.
+    pub fn play(&mut self, entry: Entry, resume: bool) {
         if self.is_open(&entry) {
             // It is a part of the same file, or the same song again.
             self.rename(&entry);
             self.restart();
         } else {
-            self.open_new(entry);
+            self.open_new(entry, resume);
         }
     }
 
@@ -98,7 +104,8 @@ impl App {
             // The sound is already there. A seek would only interrupt it.
             self.rename(&entry);
         } else {
-            self.play(entry);
+            // What starts by itself starts at its beginning.
+            self.play(entry, false);
         }
         if let Some(current) = &mut self.current {
             current.automatic = true;
@@ -118,7 +125,7 @@ impl App {
             return false;
         };
         self.forward = true;
-        self.play(entry);
+        self.play(entry, false);
         if let Some(current) = &mut self.current {
             current.automatic = true;
         }

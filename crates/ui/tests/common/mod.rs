@@ -6,14 +6,46 @@
 use std::sync::{Arc, LazyLock};
 
 use medium_core::folder::Folder;
+use medium_core::history::Card;
 use medium_core::playlist::{Entry, Playlist};
 use medium_core::queue::Queue;
 use medium_core::settings::{Id, Settings, Value};
 use medium_render::{Gpu, GpuChoice, Layer};
 use medium_subtitles::{Content, Image, Place, Side, Span, Style, Text};
-use medium_ui::{Interface, Page, View, Zoom};
+use medium_ui::{Interface, Page, Recent, View, Zoom};
 
 pub const SIZE: (u32, u32) = (1280, 720);
+
+/// Nothing was opened before.
+pub const NOTHING: Recent = Recent {
+    cards: [None, None, None],
+    private: false,
+    on: true,
+    any: false,
+    confirms_clear: false,
+};
+
+/// Something of every kind was opened before.
+pub static RECENT: LazyLock<Recent> = LazyLock::new(|| {
+    let card = |title: &str, detail: &str, progress| Card {
+        title: title.into(),
+        detail: detail.into(),
+        progress,
+        is_missing: false,
+    };
+    Recent {
+        cards: [
+            Some(card("The Last Ferry", "47 min left", Some(0.64))),
+            Some(card("Low Tide", "7 songs", None)),
+            Some(Card {
+                is_missing: true,
+                ..card("Lake trip", "48 pictures", None)
+            }),
+        ],
+        any: true,
+        ..NOTHING
+    }
+});
 
 /// A video that is playing.
 pub const VIDEO: View = View {
@@ -44,6 +76,7 @@ pub const VIDEO: View = View {
     zoom: None,
     settings: None,
     note: "",
+    recent: &NOTHING,
 };
 
 /// A folder without music, and which of its files is open, counted from 1.
@@ -168,6 +201,13 @@ pub static BOX: LazyLock<Vec<Arc<Content>>> = LazyLock::new(|| {
     }))]
 });
 
+static PRIVATE: LazyLock<Recent> = LazyLock::new(|| Recent {
+    private: true,
+    any: true,
+    confirms_clear: true,
+    ..NOTHING
+});
+
 /// Every page, and everything that can appear on one.
 pub fn views() -> Vec<View<'static>> {
     let problem = View {
@@ -251,6 +291,16 @@ pub fn views() -> Vec<View<'static>> {
         View {
             maximised: true,
             active: false,
+            ..VIDEO
+        },
+        View {
+            page: Page::Start,
+            recent: &RECENT,
+            ..VIDEO
+        },
+        View {
+            page: Page::Start,
+            recent: &PRIVATE,
             ..VIDEO
         },
     ];
