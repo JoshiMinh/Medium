@@ -175,6 +175,20 @@ pub enum Pointer {
     Left,
 }
 
+/// What the pointer looks like.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Cursor {
+    #[default]
+    Arrow,
+    /// Over what can be clicked.
+    Hand,
+    /// Over what can be written in.
+    Text,
+    /// Over what can be moved by dragging.
+    Grab,
+    Grabbing,
+}
+
 /// Keys for writing and moving, where the app has no use for them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Typed {
@@ -284,6 +298,11 @@ impl Interface {
 
     fn send(&self, event: WindowEvent) {
         self.main.window().dispatch_event(event);
+    }
+
+    /// The pointer's look for what was under it when it last moved or pressed.
+    pub fn cursor(&self) -> Cursor {
+        self.canvas.cursor()
     }
 
     /// A minimised window has no size. The interface stays as it was.

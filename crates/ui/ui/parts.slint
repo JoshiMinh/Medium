@@ -103,6 +103,8 @@ export component Pressable inherits Rectangle {
     in property <bool> enabled: true;
     /// How far the frame that shows the keyboard lies outside.
     in property <length> frame: 3px;
+    /// What the pointer looks like over it.
+    in property <MouseCursor> pointer-shape: MouseCursor.pointer;
     /// Only then the pointer changes how it looks.
     out property <bool> has-hover: touch.has-hover && root.enabled;
     out property <bool> has-focus: focus.has-focus;
@@ -133,6 +135,7 @@ export component Pressable inherits Rectangle {
     // Stays there when the button is disabled. Otherwise clicks would reach the picture behind it,
     // and two of them fill the screen.
     touch := TouchArea {
+        mouse-cursor: root.enabled ? root.pointer-shape : MouseCursor.default;
         clicked => { root.press(); }
     }
 
@@ -284,6 +287,7 @@ export component Slider {
     }
 
     touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
         pointer-event(event) => {
             if (event.button == PointerEventButton.left) {
                 if (event.kind == PointerEventKind.down) {

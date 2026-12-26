@@ -19,8 +19,8 @@ use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_ui::{
-    Action, CONTROLS_HEIGHT, Interface, Page, Pointer, Recent, TITLE_BAR_HEIGHT, Typed, View, Zoom,
-    covered,
+    Action, CONTROLS_HEIGHT, Cursor, Interface, Page, Pointer, Recent, TITLE_BAR_HEIGHT, Typed,
+    View, Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
@@ -90,6 +90,8 @@ pub enum Report {
     /// It was drawn for the first time.
     Drawn(Instant),
     ShowCursor(bool),
+    /// What the pointer should look like now.
+    Cursor(Cursor),
     Act(Action),
 }
 
@@ -263,7 +265,10 @@ struct Drawer<'a, R> {
     pointer: Option<LogicalPosition<f64>>,
     /// The left button is held.
     pressed: bool,
+    /// What the interface shows has changed since it last heard where the pointer is.
+    moved_under: bool,
     cursor_visible: bool,
+    cursor: Cursor,
     /// The stage has something from us to lay over the picture.
     covers: bool,
     drawn: Option<Instant>,
@@ -290,7 +295,9 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             used: Instant::now(),
             pointer: None,
             pressed: false,
+            moved_under: false,
             cursor_visible: true,
+            cursor: Cursor::Arrow,
             covers: false,
             drawn: None,
             subtitles_due: None,
@@ -333,12 +340,19 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
                 (self.report)(Report::Act(action));
             }
             next = self.update()?;
+            let cursor = self.interface.cursor();
+            if std::mem::replace(&mut self.cursor, cursor) != cursor {
+                (self.report)(Report::Cursor(cursor));
+            }
         }
     }
 
     fn receive(&mut self, message: Message) {
         match message {
-            Message::Show(state) => self.state = *state,
+            Message::Show(state) => {
+                self.state = *state;
+                self.moved_under = true;
+            }
             Message::Look(look) => self.look = look,
             Message::Resize(size, scale) => self.resize(size, scale),
             Message::Move(to) => {
@@ -503,6 +517,13 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         };
         let look = state.settings.look(self.look);
         self.interface.show(&view, &look);
+        // Something else may lie under a resting pointer now, and only a movement tells Slint.
+        if std::mem::take(&mut self.moved_under)
+            && !self.pressed
+            && let Some(at) = self.pointer
+        {
+            self.interface.point(Pointer::Moved(at.x, at.y));
+        }
         let layer = self.interface.draw()?;
         if layer.is_some() && self.drawn.replace(now).is_none() {
             (self.report)(Report::Drawn(Instant::now()));

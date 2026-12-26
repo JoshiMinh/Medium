@@ -33,6 +33,8 @@ component WindowButton inherits Pressable {
     in property <bool> closes;
     // It touches the edges of the window, so the frame must lie inside.
     frame: -3px;
+    // The buttons of a title bar keep the arrow, as everywhere in Windows.
+    pointer-shape: MouseCursor.default;
     background: root.closes && root.has-hover ? #c42b1c : root.usual-background;
 
     Icon {

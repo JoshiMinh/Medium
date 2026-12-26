@@ -2652,6 +2652,7 @@ dependencies = [
 name = "medium-ui"
 version = "0.1.0"
 dependencies = [
+ "i-slint-core",
  "image",
  "medium-core",
  "medium-render",

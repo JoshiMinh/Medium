@@ -6,10 +6,16 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
+use i_slint_core::InternalToken;
+use i_slint_core::cursor::{MouseCursorHandling, MouseCursorInner};
+use i_slint_core::items::BuiltInMouseCursor;
+use i_slint_core::window::WindowAdapterInternal;
 use medium_render::{Gpu, Layer};
 use slint::PhysicalSize;
 use slint::platform::femtovg_renderer::FemtoVGWGPURenderer;
 use slint::platform::{Platform, PlatformError, Renderer, WindowAdapter};
+
+use crate::Cursor;
 
 struct Connection {
     canvas: Rc<Canvas>,
@@ -37,6 +43,7 @@ pub fn open(gpu: &Gpu) -> Result<Rc<Canvas>, String> {
         device,
         size: Cell::default(),
         changed: Cell::new(true),
+        cursor: Cell::default(),
         spare: RefCell::default(),
         shown: RefCell::default(),
     });
@@ -54,6 +61,7 @@ pub struct Canvas {
     device: wgpu::Device,
     size: Cell<PhysicalSize>,
     changed: Cell<bool>,
+    cursor: Cell<Cursor>,
     /// Slint may send its drawing to the GPU in several pieces, and the render thread must not
     /// show half of it. So there are two textures that take turns.
     spare: RefCell<Option<Layer>>,
@@ -76,12 +84,35 @@ impl WindowAdapter for Canvas {
     fn request_redraw(&self) {
         self.changed.set(true);
     }
+
+    fn internal(&self, _: InternalToken) -> Option<&dyn WindowAdapterInternal> {
+        Some(self)
+    }
+}
+
+impl WindowAdapterInternal for Canvas {
+    fn set_mouse_cursor(&self, cursor: MouseCursorInner) -> MouseCursorHandling {
+        self.cursor.set(match cursor {
+            MouseCursorInner::BuiltIn(BuiltInMouseCursor::Pointer) => Cursor::Hand,
+            MouseCursorInner::BuiltIn(BuiltInMouseCursor::Text) => Cursor::Text,
+            MouseCursorInner::BuiltIn(BuiltInMouseCursor::Grab) => Cursor::Grab,
+            MouseCursorInner::BuiltIn(BuiltInMouseCursor::Grabbing) => Cursor::Grabbing,
+            _ => Cursor::Arrow,
+        });
+        // The system shows it, not the drawing.
+        MouseCursorHandling::Platform
+    }
 }
 
 impl Canvas {
     pub fn set_size(&self, size: PhysicalSize) {
         self.size.set(size);
         self.changed.set(true);
+    }
+
+    /// What the pointer should look like where it is.
+    pub fn cursor(&self) -> Cursor {
+        self.cursor.get()
     }
 
     /// Whether something waits to be drawn.

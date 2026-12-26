@@ -15,7 +15,7 @@ use medium_core::formats::Kind;
 use medium_core::queue::Queue;
 use medium_core::settings::{self, Settings};
 use medium_render::compiled_shaders;
-use medium_ui::{Action, Page, Pointer, Recent, Step, Typed, View, Zoom};
+use medium_ui::{Action, Cursor, Page, Pointer, Recent, Step, Typed, View, Zoom};
 
 const LOOK: Look = Look {
     dark: true,
@@ -301,6 +301,48 @@ fn the_settings_page_clears_the_history_and_starts_private_mode() {
         drawing.interface.press_focused();
         assert_eq!(drawing.interface.take_actions(), [Action::Run(command)]);
     }
+}
+
+#[test]
+fn the_pointer_shows_what_it_can_do_where_it_is() {
+    let drawing = open(&start(&RECENT));
+    let at = |x, y| {
+        drawing.interface.point(Pointer::Moved(x, y));
+        drawing.interface.cursor()
+    };
+    // A card, a button of the line below, nothing, and the close button of the title bar.
+    assert_eq!(at(760.0, 360.0), Cursor::Hand);
+    assert_eq!(at(879.0, LINE), Cursor::Hand);
+    assert_eq!(at(560.0, 80.0), Cursor::Arrow);
+    assert_eq!(at(SIZE.0 as f64 - 23.0, 20.0), Cursor::Arrow);
+    // What opens under a resting pointer is noticed when the app says where it is again.
+    assert_eq!(at(760.0, 360.0), Cursor::Hand);
+    drawing.interface.show(&VIDEO, &LOOK);
+    assert_eq!(at(760.0, 360.0), Cursor::Arrow);
+    assert_eq!(at(LEFT + 100.0, BAR), Cursor::Hand);
+    assert_eq!(at(LEFT + 24.0, ROW), Cursor::Hand);
+
+    drawing.interface.show(&PICTURE, &LOOK);
+    assert_eq!(at(640.0, 300.0), Cursor::Arrow);
+    let enlarged = View {
+        zoom: Some(Zoom {
+            fits: false,
+            ..PICTURE.zoom.unwrap()
+        }),
+        ..PICTURE.clone()
+    };
+    drawing.interface.show(&enlarged, &LOOK);
+    assert_eq!(at(641.0, 300.0), Cursor::Grab);
+    drawing.interface.point(Pointer::Pressed(641.0, 300.0));
+    assert_eq!(at(700.0, 320.0), Cursor::Grabbing);
+    drawing.interface.point(Pointer::Released(700.0, 320.0));
+    assert_eq!(drawing.interface.cursor(), Cursor::Grab);
+
+    let settings = Settings::default();
+    drawing.interface.show(&adjusting(&settings), &LOOK);
+    assert_eq!(at(788.0, 46.0), Cursor::Text);
+    drawing.interface.point(Pointer::Left);
+    assert_eq!(drawing.interface.cursor(), Cursor::Arrow);
 }
 
 /// The names are plain text in the .slint files.

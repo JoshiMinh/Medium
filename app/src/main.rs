@@ -43,13 +43,13 @@ use medium_core::settings::{Id, Settings, Value};
 use medium_media::Size;
 use medium_platform::{Os, Place, Platform, TitleBar, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
-use medium_ui::{Action, Page, Recent, Step, Zoom};
+use medium_ui::{Action, Cursor, Page, Recent, Step, Zoom};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::window::{Fullscreen, Window, WindowId};
+use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 use controls::{Controls, State};
 use memory::Memory;
@@ -1161,6 +1161,17 @@ impl ApplicationHandler<Event> for App {
             }
             Event::Interface(controls::Report::Drawn(time)) => {
                 self.interface_drawn.get_or_insert(time);
+            }
+            Event::Interface(controls::Report::Cursor(cursor)) => {
+                if let Some(window) = &self.window {
+                    window.set_cursor(match cursor {
+                        Cursor::Arrow => CursorIcon::Default,
+                        Cursor::Hand => CursorIcon::Pointer,
+                        Cursor::Text => CursorIcon::Text,
+                        Cursor::Grab => CursorIcon::Grab,
+                        Cursor::Grabbing => CursorIcon::Grabbing,
+                    });
+                }
             }
             Event::Interface(controls::Report::ShowCursor(visible)) => {
                 if let Some(window) = &self.window {

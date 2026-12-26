@@ -595,6 +595,10 @@ export component Main inherits Window {
     if root.has-controls: TouchArea {
         property <length> last-x;
         property <length> last-y;
+        // A hand, where a picture larger than the window can be moved.
+        mouse-cursor: root.page != Page.picture || root.fits ? MouseCursor.default
+            : self.pressed ? MouseCursor.grabbing
+            : MouseCursor.grab;
         double-clicked => { App.run("Full screen"); }
         scroll-event(event) => {
             root.wheel-turned(event.delta-y / 100px);

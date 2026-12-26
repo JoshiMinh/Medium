@@ -9,6 +9,9 @@ publish.workspace = true
 medium-core.workspace = true
 medium-render.workspace = true
 medium-subtitles.workspace = true
+# For the shape of the pointer, which Slint tells only this way. The interface is not stable, so
+# the version is fixed.
+i-slint-core = { version = "=1.19.1", default-features = false }
 slint = { version = "1.19", default-features = false, features = [
     "compat-1-2",
     "renderer-femtovg-wgpu",

@@ -18,6 +18,7 @@ The design follows the approved mock-ups. Three things differ for now:
 - When the controls have faded out, there is no layer at all.
 - The window appears only when the interface is drawn, so the start screen never flashes black. With a file, the window does not wait.
 - Volume follows a cubic curve and changes over at most 20 ms, so it does not click.
+- **The pointer shows what it can do:** a hand over what can be clicked, a text cursor in the search, and over an enlarged picture an open hand that closes while dragging. The buttons of the title bar keep the arrow, as in Windows. Slint tells the shape only through an internal interface, so `i-slint-core` is fixed to the version of Slint in use. `crates/ui/tests/pages.rs` checks the shapes; how they look in a visible window has not been tried.
 
 ## Title bar
 
