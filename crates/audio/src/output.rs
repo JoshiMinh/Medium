@@ -125,6 +125,8 @@ impl Output {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     /// Needs a sound device. Plays only silence.
@@ -139,7 +141,12 @@ mod tests {
             timeline.rate() as usize / 5 * timeline.channels()
         ]);
         timeline.play();
-        std::thread::sleep(std::time::Duration::from_millis(400));
+        // The position stands still until sound is heard, and a device takes its time to start:
+        // Bluetooth headphones that were silent for a while can need more than half a second.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while timeline.position(Instant::now()) <= 0.1 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert!(timeline.position(Instant::now()) > 0.1);
         assert!(!output.is_lost());
     }

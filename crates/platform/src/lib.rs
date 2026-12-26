@@ -91,6 +91,15 @@ pub trait Platform {
     /// the computer is busy. Only for threads that work in short moments.
     fn hurry_thread() {}
 
+    /// Gives the program a larger share of the processors while it starts, and returns whether
+    /// `end_start` must take it back. Does nothing if someone chose a priority for the program.
+    fn hurry_start() -> bool {
+        false
+    }
+
+    /// Goes back to the usual priority.
+    fn end_start() {}
+
     /// Whether the main shortcut key is held: Command on macOS, Ctrl elsewhere.
     fn primary_key(keys: ModifiersState) -> bool;
 }
@@ -112,6 +121,16 @@ mod tests {
             let name = folder.file_name().unwrap().to_string_lossy();
             assert!(folder.is_absolute() && name.eq_ignore_ascii_case(medium_core::PRODUCT_NAME));
         }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn only_a_start_at_the_usual_priority_is_hurried() {
+        assert!(Os::hurry_start());
+        assert!(!Os::hurry_start());
+        Os::end_start();
+        assert!(Os::hurry_start());
+        Os::end_start();
     }
 
     #[test]

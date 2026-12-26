@@ -8,7 +8,10 @@ use medium_core::{Look, PRODUCT_NAME};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
-use windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
+use windows::Win32::System::Threading::{
+    ABOVE_NORMAL_PRIORITY_CLASS, AvSetMmThreadCharacteristicsW, GetCurrentProcess,
+    GetPriorityClass, NORMAL_PRIORITY_CLASS, SetPriorityClass,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
@@ -119,6 +122,22 @@ impl Platform for Os {
         // Windows keeps a group of settings for media players. They end with the thread. Without
         // them, playback works but may stutter.
         let _ = unsafe { AvSetMmThreadCharacteristicsW(w!("Playback"), &mut 0) };
+    }
+
+    // Opening an NVIDIA GPU takes a third of a second of processor time. At the usual priority,
+    // that can take seconds while other programs keep the processors busy.
+    #[allow(unsafe_code)] // Direct calls to Windows.
+    fn hurry_start() -> bool {
+        unsafe {
+            let program = GetCurrentProcess();
+            GetPriorityClass(program) == NORMAL_PRIORITY_CLASS.0
+                && SetPriorityClass(program, ABOVE_NORMAL_PRIORITY_CLASS).is_ok()
+        }
+    }
+
+    #[allow(unsafe_code)] // Direct calls to Windows.
+    fn end_start() {
+        let _ = unsafe { SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS) };
     }
 
     fn primary_key(keys: ModifiersState) -> bool {

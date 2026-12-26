@@ -401,11 +401,32 @@ Release build on 2026-12-25, off-screen, in turns with the version before. The c
 | First picture | 558 ms | 526 ms | 154 ms | 176 ms |
 | Private memory | 684 MB | 715 MB | 560 MB | 604 MB |
 
-- **Starting took as long as before.** Slow starts of more than a second happened in both versions, and their cause is still not known.
+- **Starting took as long as before.** Slow starts of more than a second happened in both versions. Their cause was found later, see "Slow starts".
 - **The 4 MB for a full history are the filled panels,** not the entries: with 3 entries it was 249 MB too.
 - **The extra memory after going on comes from the jump.** The version before used 772 MB on NVIDIA and 653 MB on Intel after a jump to the same place by hand.
 - **The one run with 4 dropped pictures** is no more than the version before lost now and then on other days, but these runs can't rule out a difference.
 - **The program grew by 0.54 MB,** from 28.28 to 28.83 MB.
+
+### Slow starts
+
+Single starts of 1 s or more turned up in many of the measurements here. Release builds on 2026-12-26.
+
+**Cause on a busy computer.** Opening the NVIDIA GPU takes about 0.35 s of processor time on one thread, mostly in the driver. While other programs keep the processors busy, that thread waits for its turn.
+
+**Change.** Medium asks Windows for the priority "above normal" while it starts. It gives it up once the window shows what was asked for, after 10 s at the latest. A program that was started with another priority keeps it.
+
+Start screen on NVIDIA, the versions without and with the change in turns. Middle start, with the fastest and slowest.
+
+| Computer | Starts of each | Before | Now |
+|---|---|---|---|
+| Calm | 40 | 317 ms (295 to 400) | 308 ms (286 to 356) |
+| Medium kept to 4 of 16 processors, otherwise calm | 30 | 344 ms (315 to 434) | 338 ms (313 to 410) |
+| The same, with 6 other programs busy on those 4 | 14 | **2,685 ms** (1,823 to 10,825) | **588 ms** (557 to 949) |
+
+- **While Medium starts, other programs get less of the processors.**
+- **Not helped:** programs of a higher priority, and the time Windows needs to load Medium before it runs. That is about 30 ms, but was up to 1.4 s on a busy computer, and no time here contains it.
+- **Not explained:** single starts of about 1 s on a calm computer, as under "Settings" and "Title bar". None of 70 calm starts was that slow.
+- **Not measured:** Intel under load. macOS and Linux keep their usual priority.
 
 ### Zoom
 
@@ -457,6 +478,7 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - `crates/core/src/history.rs` tests the rules for going on and reads 20,000 randomly damaged histories. `app/src/history.rs` writes from 8 threads at once and meets a held lock, damaged files and a newer one.
 - `crates/ui/tests/pages.rs` opens the panels of the start page and the buttons below them by click and by keyboard. `app/tests/window.rs` runs the real program with history files of its own: going on, private mode, clearing, a missing file, a playlist, two windows at once, and a program that is killed.
 - **Not tested for the history:** a removed or network drive, a crash or power cut in the middle of writing, the usual place of the file, and the new pages in a visible window.
+- `crates/platform` checks that only a start at the usual priority gets a higher one, and gives it back. That the running program does so was watched by hand, for the start screen, a video, a song, a picture and a missing file.
 
 ## Lessons
 

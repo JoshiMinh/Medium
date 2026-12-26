@@ -346,7 +346,15 @@ mod tests {
                 let file = &file;
                 threads.spawn(move || {
                     for i in 0..10 {
-                        write(file, &[seen(&format!("{writer}-{i}"), i)]).unwrap();
+                        let change = [seen(&format!("{writer}-{i}"), i)];
+                        // Writers that never pause, unlike windows, can pass one over for longer
+                        // than the patience. The program keeps the change and tries again.
+                        let mut tries = 1;
+                        while let Err(problem) = write(file, &change) {
+                            assert_eq!(problem, "another program holds it");
+                            assert!(tries < 30, "the lock never became free");
+                            tries += 1;
+                        }
                     }
                 });
             }

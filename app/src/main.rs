@@ -64,8 +64,12 @@ use subtitles::{Choice, Subtitles};
 /// How often the GPU may be lost with one file before we stop trying.
 const MOST_GPU_LOSSES: u32 = 3;
 
-/// `--exit-after` counts from when the window is visible, or from this long after the start.
+/// `--exit-after` counts from when the window is visible, or from this long after the start. The
+/// start has a raised priority for this long at most.
 const LONGEST_START: Duration = Duration::from_secs(10);
+
+/// How often to look whether the start is over.
+const START_STEP: Duration = Duration::from_millis(50);
 
 /// How long to wait for the last user of a lost GPU.
 const GPU_PATIENCE: Duration = Duration::from_secs(5);
@@ -177,6 +181,8 @@ fn name(entry: &Entry) -> String {
 
 struct App {
     started: Instant,
+    /// The start still has a raised priority.
+    hurried: bool,
     /// When the window became visible.
     ready: Option<Instant>,
     /// When the interface was drawn for the first time.
@@ -503,6 +509,27 @@ impl App {
         } else {
             self.stage.set_paused(true);
         }
+    }
+
+    /// Gives up the priority of the start once the window shows what was asked for. Returns when
+    /// to look again.
+    fn follow_start(&mut self, now: Instant) -> Option<Instant> {
+        if !self.hurried {
+            return None;
+        }
+        let is_shown = match self.shown.page {
+            // The file is still opening.
+            None => false,
+            Some(Page::Video | Page::Picture) => self.stage.stats().first_picture.is_some(),
+            Some(_) => true,
+        };
+        let is_drawn = self.ready.is_some() && self.interface_drawn.is_some();
+        if (is_shown && is_drawn) || now >= self.started + LONGEST_START {
+            Os::end_start();
+            self.hurried = false;
+            return None;
+        }
+        Some(now + START_STEP)
     }
 
     /// Shows the picture where the seek bar is held, once the last one is visible. Returns when to
@@ -1255,6 +1282,7 @@ impl ApplicationHandler<Event> for App {
             self.note(sentence(&problem));
         }
         self.confirm_clear.take_if(|until| *until <= now);
+        let looks_at_start = self.follow_start(now);
         let keeps_at = self.follow_position(now);
         if self.history.due().is_some_and(|due| due <= now) {
             self.history.save();
@@ -1264,6 +1292,7 @@ impl ApplicationHandler<Event> for App {
             self.memory.due(),
             self.history.due(),
             self.confirm_clear,
+            looks_at_start,
             keeps_at,
             self.later.front().map(|(time, _)| *time),
             self.follow_drag(now),
@@ -1302,6 +1331,7 @@ fn sentence(text: &str) -> String {
 }
 
 fn start(started: Instant, mut options: Options) -> Result<(), String> {
+    let hurried = Os::hurry_start();
     let mut builder = EventLoop::with_user_event();
     Os::prepare(&mut builder, options.place);
     let events = builder.build().map_err(|e| e.to_string())?;
@@ -1334,6 +1364,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let remembered = |id| remembers && settings.is_on(id);
     let mut app = App {
         started,
+        hurried,
         ready: None,
         interface_drawn: None,
         private: options.private,
