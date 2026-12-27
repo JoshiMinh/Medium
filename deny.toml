@@ -42,7 +42,6 @@ skip = [
     # Slint itself uses two versions.
     { crate = "read-fonts@0.41.0", reason = "skrifa 0.44" },
     { crate = "skrifa@0.44.0", reason = "Slint" },
-    { crate = "glow@0.17.0", reason = "wgpu 30" },
     # Newer versions come through wgpu 30, which Slint requires.
     { crate = "hashbrown@0.16.1", reason = "wgpu 30" },
     { crate = "thiserror@1.0.69", reason = "Linux only: winit" },

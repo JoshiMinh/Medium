@@ -12,7 +12,15 @@ medium-media.workspace = true
 pollster = "1.0"
 wgpu.workspace = true
 
+# Each system gets only the graphics backend that src/gpu opens.
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { workspace = true, features = ["vulkan"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { workspace = true, features = ["metal"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
+wgpu = { workspace = true, features = ["dx12"] }
 windows = { workspace = true, features = [
     "Win32_Graphics_Direct3D12",
     "Win32_Graphics_Dxgi_Common",

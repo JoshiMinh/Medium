@@ -23,7 +23,7 @@ medium-subtitles = { path = "crates/subtitles" }
 medium-ui = { path = "crates/ui" }
 test-media = { path = "tools/test-media" }
 # Slint needs wgpu 30. The patch below is explained in third_party/README.md.
-wgpu = "30"
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl"] }
 windows = "0.62"
 winit = "0.30.13"
 
@@ -35,6 +35,7 @@ unsafe_op_in_unsafe_fn = "deny"
 all = { level = "warn", priority = -1 }
 
 [patch.crates-io]
+i-slint-renderer-femtovg = { path = "third_party/i-slint-renderer-femtovg" }
 wgpu-hal = { path = "third_party/wgpu-hal" }
 
 # Tests compare millions of pixels, which takes minutes without this.
@@ -42,4 +43,6 @@ wgpu-hal = { path = "third_party/wgpu-hal" }
 opt-level = 1
 
 [profile.release]
-lto = "thin"
+# A smaller program, which also starts and decodes a little faster. Building takes longer.
+lto = "fat"
+codegen-units = 1

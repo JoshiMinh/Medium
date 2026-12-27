@@ -9,6 +9,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+pub mod camera;
 pub mod subtitles;
 
 /// A file to make: its name, and what ffmpeg needs to make it.
@@ -243,6 +244,11 @@ pub const MOVING: [Recipe; 3] = [
 pub const PHOTO: Recipe = recipe(
     "photo-24mp.jpg",
     "-f lavfi -i testsrc2=s=6000x4000:r=1:d=1,noise=alls=20 -frames:v 1 -q:v 3 -pix_fmt yuvj420p",
+);
+/// What a camera stores in a photo as its preview.
+pub const SMALL_PHOTO: Recipe = recipe(
+    "photo-160x120.jpg",
+    "-f lavfi -i testsrc2=s=160x120:r=1:d=1 -frames:v 1 -pix_fmt yuvj420p",
 );
 
 impl Recipe {

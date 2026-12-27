@@ -8,27 +8,40 @@ use std::path::Path;
 
 use image::codecs::jpeg::JpegDecoder;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageBuffer, Rgba, imageops};
+use image::{DynamicImage, GrayImage, ImageBuffer, RgbImage, Rgba, imageops};
+use jpeg_decoder::{Decoder, PixelFormat};
 use medium_core::formats;
 
-use crate::{Image, SVG, finish, limited, svg};
+use crate::{Image, MOST_MEMORY, SVG, finish, limited, svg};
 
 /// Width and height of a thumbnail in pixels: twice the larger place in the strip.
 pub const WIDTH: u32 = 216;
 pub const HEIGHT: u32 = 144;
 
-/// Only a camera picture with more pixels than this is worth showing by its stored preview, which
-/// is soft and may be older than the picture.
+/// Only a picture with more pixels than this takes long enough to decode that it is worth showing
+/// by its stored preview, which is soft and may be older than the picture, or decoding it reduced.
 const LARGE: u64 = 4_000_000;
 
 /// A preview with a shorter long side is too coarse.
 const LEAST_SIDE: u32 = 120;
 
-/// A thumbnail that needs no decoding of the whole picture, where the file allows that.
-pub fn quick(path: &Path) -> Option<Image> {
+const JPEG: &str = "image/jpeg";
+
+/// The thumbnail that a camera stored in its picture. Reads only the start of the file, so it
+/// costs almost nothing.
+pub fn stored(path: &Path) -> Option<Image> {
+    let mime = formats::identify_file(path).ok()??.mime;
+    (mime == JPEG)
+        .then(|| stored_preview(BufReader::new(File::open(path).ok()?)))
+        .flatten()
+}
+
+/// A thumbnail from a picture that is drawn or decoded smaller than it is, where the format allows
+/// that.
+pub fn smaller(path: &Path) -> Option<Image> {
     match formats::identify_file(path).ok()??.mime {
         SVG => svg::draw_at(path, 2 * WIDTH).ok().map(|image| fill(&image)),
-        "image/jpeg" => stored_preview(BufReader::new(File::open(path).ok()?)),
+        JPEG => reduced(BufReader::new(File::open(path).ok()?)),
         _ => None,
     }
 }
@@ -63,9 +76,10 @@ fn cut((width, height): (u32, u32), (across, down): (u32, u32)) -> (u32, u32) {
 fn stored_preview(mut file: impl Read + Seek) -> Option<Image> {
     let Start { exif, size } = read_start(&mut file)?;
     let (width, height) = size;
-    if u64::from(width) * u64::from(height) <= LARGE {
+    if !is_large(size) {
         return None;
     }
+    let exif = exif?;
     let (data, orientation) = find_preview(&exif)?;
     let decoder = limited(JpegDecoder::new(Cursor::new(data)).ok()?).ok()?;
     let preview = DynamicImage::from_decoder(decoder).ok()?.into_rgba8();
@@ -88,16 +102,61 @@ fn stored_preview(mut file: impl Read + Seek) -> Option<Image> {
     Some(fill(&finish(turned.into_rgba8())))
 }
 
+fn is_large((width, height): (u32, u32)) -> bool {
+    u64::from(width) * u64::from(height) > LARGE
+}
+
+/// Decodes a large JPEG picture at an eighth, a quarter or half of its size, which is enough for a
+/// thumbnail and much faster than the whole. Nothing for the kinds of JPEG that this can't do.
+fn reduced(mut file: impl Read + Seek) -> Option<Image> {
+    let Start { exif, size } = read_start(&mut file)?;
+    if !is_large(size) {
+        return None;
+    }
+    let turn = exif.as_deref().and_then(Orientation::from_exif_chunk);
+    let turn = turn.unwrap_or(Orientation::NoTransforms);
+    // A camera that was held upright stored a picture that lies on its side.
+    let is_sideways = matches!(
+        turn,
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    );
+    let (across, down) = match is_sideways {
+        true => (HEIGHT, WIDTH),
+        false => (WIDTH, HEIGHT),
+    };
+    file.rewind().ok()?;
+    let mut decoder = Decoder::new(file);
+    decoder.set_max_decoding_buffer_size(MOST_MEMORY as usize);
+    decoder.read_info().ok()?;
+    // The smallest size that still covers the thumbnail after its middle is cut out.
+    let (width, height) = (f64::from(size.0), f64::from(size.1));
+    let part = (f64::from(across) / width).max(f64::from(down) / height);
+    let wanted = [width, height].map(|side| (side * part).ceil().min(f64::from(u16::MAX)) as u16);
+    decoder.scale(wanted[0], wanted[1]).ok()?;
+    let pixels = decoder.decode().ok()?;
+    let info = decoder.info()?;
+    let (width, height) = (info.width.into(), info.height.into());
+    let mut picture = match info.pixel_format {
+        PixelFormat::RGB24 => DynamicImage::from(RgbImage::from_raw(width, height, pixels)?),
+        PixelFormat::L8 => DynamicImage::from(GrayImage::from_raw(width, height, pixels)?),
+        _ => return None,
+    };
+    picture.apply_orientation(turn);
+    Some(fill(&finish(picture.into_rgba8())))
+}
+
 /// What the start of a JPEG file says.
 struct Start {
     /// What the camera noted, without its heading.
-    exif: Vec<u8>,
+    exif: Option<Vec<u8>>,
     /// Width and height as stored, before turning.
     size: (u32, u32),
 }
 
-/// Walks through the parts of a JPEG file up to the one that says how large it is. Nothing without
-/// Exif notes.
+/// Walks through the parts of a JPEG file up to the one that says how large it is.
 fn read_start(file: &mut (impl Read + Seek)) -> Option<Start> {
     let mut start = [0; 2];
     file.read_exact(&mut start).ok()?;
@@ -122,7 +181,7 @@ fn read_start(file: &mut (impl Read + Seek)) -> Option<Start> {
                 let width = u16::from_be_bytes([wide_high, wide_low]);
                 let height = u16::from_be_bytes([high, low]);
                 let size = (width.into(), height.into());
-                return Some(Start { exif: exif?, size });
+                return Some(Start { exif, size });
             }
             // The pixels follow, so there was no frame.
             0xDA => return None,
@@ -185,8 +244,9 @@ fn find_preview(notes: &[u8]) -> Option<(&[u8], u8)> {
 
 #[cfg(test)]
 mod tests {
+    use image::Rgb;
     use image::codecs::jpeg::JpegEncoder;
-    use image::{Rgb, RgbImage};
+    use test_media::camera::{notes, photo};
 
     use super::*;
 
@@ -225,48 +285,6 @@ mod tests {
             .write_with_encoder(JpegEncoder::new_with_quality(&mut data, 95))
             .unwrap();
         data
-    }
-
-    /// The start of a camera picture: notes with a preview, then the frame with its size.
-    fn photo(
-        (width, height): (u16, u16),
-        orientation: u16,
-        preview: &[u8],
-        little: bool,
-    ) -> Vec<u8> {
-        let short = |value: u16| match little {
-            true => value.to_le_bytes(),
-            false => value.to_be_bytes(),
-        };
-        let long = |value: u32| match little {
-            true => value.to_le_bytes(),
-            false => value.to_be_bytes(),
-        };
-        let entry =
-            |tag, kind, value: [u8; 4]| [&short(tag)[..], &short(kind), &long(1), &value].concat();
-        let one = |value| {
-            let [a, b] = short(value);
-            [a, b, 0, 0]
-        };
-        let mut notes = if little { *b"II*\0" } else { *b"MM\0*" }.to_vec();
-        notes.extend(long(8));
-        // The first list at 8, the second right after it at 26, the preview after that.
-        notes.extend(short(1));
-        notes.extend(entry(0x0112, 3, one(orientation)));
-        notes.extend(long(26));
-        notes.extend(short(2));
-        notes.extend(entry(0x0201, 4, long(56)));
-        notes.extend(entry(0x0202, 4, long(preview.len() as u32)));
-        notes.extend(long(0));
-        notes.extend(preview);
-        let mut file = vec![0xFF, 0xD8, 0xFF, 0xE1];
-        file.extend((notes.len() as u16 + 8).to_be_bytes());
-        file.extend(b"Exif\0\0");
-        file.extend(notes);
-        file.extend([0xFF, 0xC0, 0, 17, 8]);
-        file.extend(height.to_be_bytes());
-        file.extend(width.to_be_bytes());
-        file
     }
 
     fn preview_of(file: &[u8]) -> Option<Image> {
@@ -361,5 +379,24 @@ mod tests {
                 preview_of(&damaged);
             }
         }
+    }
+
+    #[test]
+    fn a_large_picture_without_a_preview_is_decoded_reduced() {
+        let halves = jpeg(2600, 1800, |x, _| if x < 1300 { RED } else { GREEN });
+        let reduced_from = |data: &[u8]| reduced(Cursor::new(data));
+        let small = reduced_from(&halves).unwrap();
+        assert_eq!((small.width, small.height), (WIDTH, HEIGHT));
+        assert_pixel(&small, 10, HEIGHT / 2, RED);
+        assert_pixel(&small, WIDTH - 10, HEIGHT / 2, GREEN);
+        // Held upright, so the left of what is stored is the top.
+        let upright = [&halves[..2], &notes(6, &[], true), &halves[2..]].concat();
+        let small = reduced_from(&upright).unwrap();
+        assert_eq!((small.width, small.height), (WIDTH, HEIGHT));
+        assert_pixel(&small, WIDTH / 2, 10, RED);
+        assert_pixel(&small, WIDTH / 2, HEIGHT - 10, GREEN);
+        // A small picture is decoded as a whole, and a cut off one too.
+        assert_eq!(reduced_from(&jpeg(1200, 800, |_, _| RED)), None);
+        assert_eq!(reduced_from(&halves[..halves.len() / 2]), None);
     }
 }

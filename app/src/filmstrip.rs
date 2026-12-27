@@ -3,6 +3,9 @@
 //! The files beside the open picture: which of them the strip below it shows, and their
 //! thumbnails. One thread makes these, only for what the strip shows, the nearest one first. They
 //! are kept in memory and nowhere else.
+//!
+//! While the open picture's neighbours are decoded, it takes only the small pictures that cameras
+//! stored in their files, which cost almost nothing.
 
 use std::collections::{HashMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -44,9 +47,10 @@ struct Job {
 
 #[derive(Default)]
 struct Waiting {
+    /// The one in front is being worked on.
     jobs: VecDeque<Job>,
-    /// What the thread works on.
-    busy: Option<PathBuf>,
+    /// Whether thumbnails that take a decoding may be made, or only the stored ones.
+    may_decode: bool,
 }
 
 /// What the app and the thread share.
@@ -87,6 +91,17 @@ struct Seen {
     offset: isize,
 }
 
+/// Which thumbnails may be made now.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Pace {
+    #[default]
+    All,
+    /// The open picture is visible and its neighbours are being decoded.
+    Stored,
+    /// The open picture is on its way.
+    Nothing,
+}
+
 #[derive(Default)]
 pub struct Filmstrip {
     shared: Arc<Shared>,
@@ -103,8 +118,8 @@ pub struct Filmstrip {
     offset: isize,
     /// A part of a step of the wheel.
     turned: f64,
-    /// The open picture or its neighbours are being decoded, so thumbnails wait.
-    held: bool,
+    /// The open picture and its neighbours go before the thumbnails.
+    pace: Pace,
     /// The thread does not know yet what the strip shows now.
     untold: bool,
     /// When every place of the open file's strip had its thumbnail.
@@ -161,7 +176,7 @@ impl Filmstrip {
             self.lay_out();
             self.untold = true;
         }
-        if self.untold && !self.held {
+        if self.untold && self.pace != Pace::Nothing {
             self.untold = false;
             self.tell(preloads, report);
         }
@@ -244,11 +259,8 @@ impl Filmstrip {
             }
         }
         let mut waiting = self.shared.waiting();
-        let busy = waiting.busy.clone();
-        waiting.jobs = jobs
-            .into_iter()
-            .filter(|job| Some(&job.path) != busy.as_ref())
-            .collect();
+        waiting.jobs = jobs.into();
+        waiting.may_decode = self.pace == Pace::All;
         self.shared.changed.notify_one();
     }
 
@@ -309,13 +321,21 @@ impl Filmstrip {
 
     /// Another file is being opened, which goes before all thumbnails.
     pub fn hold(&mut self) {
-        self.held = true;
+        self.pace = Pace::Nothing;
         self.shared.waiting().jobs.clear();
+    }
+
+    /// The open picture is visible.
+    pub fn show_stored(&mut self) {
+        if self.pace == Pace::Nothing {
+            self.pace = Pace::Stored;
+            self.untold = true;
+        }
     }
 
     /// The open picture and its neighbours are decoded.
     pub fn resume(&mut self) {
-        self.held = false;
+        self.pace = Pace::All;
         self.untold = true;
     }
 
@@ -347,10 +367,10 @@ fn stamp(path: &Path) -> Stamp {
     file.map_or((0, None), |file| (file.len(), file.modified().ok()))
 }
 
-/// Without a preview in the file, the whole picture is decoded. Not if it would need more memory
-/// than a preload may, or can't be shown at all.
+/// Where the file can't be decoded smaller than it is, the whole picture is decoded. Not if that
+/// would need more memory than a preload may, or it can't be shown at all.
 fn make(path: &Path) -> Option<Image> {
-    if let Some(small) = thumbnail::quick(path) {
+    if let Some(small) = thumbnail::smaller(path) {
         return Some(small);
     }
     viewer::size(path).filter(|size| *size <= preloads::MOST_MEMORY)?;
@@ -360,35 +380,53 @@ fn make(path: &Path) -> Option<Image> {
 
 /// The thread's side. Ends with the program.
 fn work(shared: &Shared, preloads: &Preloads, report: &dyn Fn(Made)) {
+    let remove = |waiting: &mut Waiting, path: &Path| waiting.jobs.retain(|job| job.path != path);
     loop {
-        {
-            let mut waiting = shared.waiting();
-            waiting.busy = None;
+        let (path, known, may_decode) = {
+            let waiting = shared.waiting();
             let nothing = |waiting: &mut Waiting| waiting.jobs.is_empty();
-            let waited = shared.changed.wait_while(waiting, nothing);
-            drop(waited);
-        }
-        // Waiting for the turn first means that the job is still wanted when it starts.
-        let _turn = preloads.turn();
-        let job = {
-            let mut waiting = shared.waiting();
-            let job = waiting.jobs.pop_front();
-            waiting.busy = job.as_ref().map(|job| job.path.clone());
-            job
+            let waiting = shared.changed.wait_while(waiting, nothing);
+            let waiting = waiting.unwrap_or_else(PoisonError::into_inner);
+            let job = &waiting.jobs[0];
+            (job.path.clone(), job.known, waiting.may_decode)
         };
-        let Some(job) = job else {
-            continue;
-        };
-        let stamp = stamp(&job.path);
-        if job.known == Some(stamp) {
+        let stamp = stamp(&path);
+        if known == Some(stamp) {
+            remove(&mut shared.waiting(), &path);
             continue;
         }
         // A damaged file must not take the other thumbnails with it.
-        let made = catch_unwind(AssertUnwindSafe(|| make(&job.path)));
+        let stored = catch_unwind(AssertUnwindSafe(|| thumbnail::stored(&path)));
+        let picture = match stored.ok().flatten() {
+            Some(small) => Some(small),
+            None if !may_decode => {
+                let mut waiting = shared.waiting();
+                // It is left for later, unless later has come by now.
+                if !waiting.may_decode {
+                    remove(&mut waiting, &path);
+                }
+                continue;
+            }
+            None => {
+                let _turn = preloads.turn();
+                // What is wanted may have changed while waiting for the turn.
+                if shared
+                    .waiting()
+                    .jobs
+                    .front()
+                    .is_none_or(|job| job.path != path)
+                {
+                    continue;
+                }
+                let made = catch_unwind(AssertUnwindSafe(|| make(&path)));
+                made.ok().flatten()
+            }
+        };
+        remove(&mut shared.waiting(), &path);
         report(Made {
-            path: job.path,
+            path,
             stamp,
-            picture: made.ok().flatten().map(Arc::new),
+            picture: picture.map(Arc::new),
         });
     }
 }
@@ -399,7 +437,7 @@ mod tests {
     use std::time::Duration;
 
     use medium_core::folder::Folder;
-    use test_media::PHOTO;
+    use test_media::{PHOTO, SMALL_PHOTO};
 
     use super::*;
 
@@ -553,6 +591,39 @@ mod tests {
         strip.update(&queue(&files, 3), Some(2));
         assert_eq!(strip.receive(1), ["2.jpg"]);
         assert!(strip.strip.tiles[1].picture.is_none());
+    }
+
+    #[test]
+    fn stored_thumbnails_come_while_neighbours_are_decoded() {
+        let folder = test_media::folder("filmstrip stored", &[]).unwrap();
+        let files: Vec<PathBuf> = ["1.jpg", "2.jpg", "3.jpg"]
+            .map(|name| folder.join(name))
+            .into();
+        // A large camera picture whose stored preview is another small photo.
+        let preview = std::fs::read(SMALL_PHOTO.file().unwrap()).unwrap();
+        let camera = test_media::camera::photo((6000, 4000), 1, &preview, true);
+        std::fs::write(&files[2], camera).unwrap();
+        let photo = PHOTO.file().unwrap();
+        for file in &files[..2] {
+            std::fs::copy(&photo, file).unwrap();
+        }
+        let open = queue(&files, 2);
+        let mut strip = Strip::new();
+        let preloads = strip.preloads.clone();
+        // As while a neighbour is decoded.
+        let turn = preloads.turn();
+        strip.strip.hold();
+        strip.update(&open, Some(1));
+        strip.strip.show_stored();
+        strip.update(&open, Some(1));
+        assert_eq!(strip.receive(1), ["3.jpg"]);
+        assert!(strip.nothing_more_arrives());
+        drop(turn);
+        assert!(strip.nothing_more_arrives(), "the others wait to be told");
+        strip.strip.resume();
+        strip.update(&open, Some(1));
+        assert_eq!(strip.receive(2), ["2.jpg", "1.jpg"]);
+        assert!(strip.strip.filled().is_some());
     }
 
     #[test]

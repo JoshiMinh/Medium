@@ -22,6 +22,8 @@ jxl-image-rs-integration = { version = "0.8", default-features = false, features
     "neon",
     "sse42",
 ] }
+# For thumbnails: it decodes a large JPEG at an eighth of its size, which `image` can't.
+jpeg-decoder = { version = "0.3", default-features = false }
 medium-core.workspace = true
 # The version that Slint uses too.
 resvg = { version = "0.49", default-features = false, features = [
