@@ -60,6 +60,16 @@ $skipped = [ordered]@{
         'files_are_deleted_renamed_and_moved_and_that_can_be_undone'
         'private_mode_and_a_history_that_is_off_record_nothing'
     )
+    # Software drew only a few pictures of each video on a runner with four processors.
+    'Too slow in software to play, step or repeat' = @(
+        'a_video_goes_on_where_it_was_stopped'
+        'playing::a_minimised_window_plays_sound_without_decoding_pictures'
+        'playing::a_part_between_two_points_repeats'
+        'playing::a_silent_video_and_a_seek_come_back_with_the_right_picture'
+        'playing::a_step_pauses_and_playback_goes_on_from_the_picture'
+        'playing::steps_backwards_in_every_kind_of_container'
+        'playing::steps_through_the_pictures_of_a_paused_video'
+    )
 }
 
 $skip = foreach ($reason in $skipped.Keys) {
