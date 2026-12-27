@@ -19,6 +19,10 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | A, D | Jump back or forward five seconds, or as far as the settings say. Hold D to play at 2x until you let go. With a picture: previous or next file |
 | Shift+A, Shift+D | Play slower or faster, from 0.25x to 4x, at the same pitch |
 | Ctrl+H, Ctrl+T | Shuffle or repeat music and playlists |
+| Delete | Move the file to the Recycle Bin and show the next one |
+| F2 | Rename the file. It keeps its extension |
+| F6, Shift+F6 | Move the file to a folder, or to the same folder as the last one |
+| Ctrl+Z | Undo a delete, rename or move |
 | Home | Go to the start |
 | Up, Down, mouse wheel | Volume. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
 | + and -, 0, 1 | Enlarge or reduce a picture, fit it to the window, show it at full size |

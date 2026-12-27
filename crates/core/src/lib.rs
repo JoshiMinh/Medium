@@ -8,6 +8,7 @@ pub mod folder;
 pub mod formats;
 pub mod history;
 pub mod languages;
+pub mod naming;
 pub mod playlist;
 pub mod queue;
 pub mod settings;

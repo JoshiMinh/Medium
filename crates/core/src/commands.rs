@@ -75,6 +75,18 @@ pub enum Command {
     Set(Id, Value),
     /// Opens the video, music or picture that was shown last.
     OpenRecent(Kind),
+    /// Moves the open file to the Recycle Bin.
+    Delete,
+    /// Asks for a new name of the open file, or stops asking.
+    Rename,
+    RenameTo(String),
+    /// Lets the user choose a folder for the open file.
+    Move,
+    /// Moves the open file into the folder that the last one went to.
+    MoveAgain,
+    MoveTo(PathBuf),
+    /// Takes the last delete, rename or move back.
+    Undo,
     /// Records nothing and shows nothing of the past, or ends that again.
     PrivateMode,
     ClearHistory,
@@ -124,6 +136,7 @@ pub enum Key {
     PageUp,
     PageDown,
     Escape,
+    Delete,
     /// F1 and so on.
     Function(u8),
 }
@@ -460,6 +473,41 @@ pub const COMMANDS: &[Entry] = &[
             };
             Some(Command::OpenRecent(kind))
         }),
+    },
+    Entry {
+        name: "Delete",
+        shortcuts: &[plain(Key::Delete)],
+        make: Make::Plain(|| Command::Delete),
+    },
+    Entry {
+        name: "Rename",
+        shortcuts: &[plain(Key::Function(2))],
+        make: Make::Plain(|| Command::Rename),
+    },
+    Entry {
+        name: "Rename to",
+        shortcuts: &[],
+        make: Make::WithText(|name| Some(Command::RenameTo(name.into()))),
+    },
+    Entry {
+        name: "Move",
+        shortcuts: &[plain(Key::Function(6))],
+        make: Make::Plain(|| Command::Move),
+    },
+    Entry {
+        name: "Move again",
+        shortcuts: &[shifted(Key::Function(6))],
+        make: Make::Plain(|| Command::MoveAgain),
+    },
+    Entry {
+        name: "Move to",
+        shortcuts: &[],
+        make: Make::WithPath(Command::MoveTo),
+    },
+    Entry {
+        name: "Undo",
+        shortcuts: &[primary(Key::Letter('z'))],
+        make: Make::Plain(|| Command::Undo),
     },
     Entry {
         name: "Private mode",

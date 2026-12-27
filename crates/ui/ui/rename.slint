@@ -1,0 +1,64 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+import { App, PlainButton } from "parts.slint";
+
+/// The box that asks for a new name of the open file.
+export component Rename inherits Rectangle {
+    in property <string> name;
+
+    height: 172px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Look.line;
+    background: Look.back;
+
+    // Clicks beside the field and the buttons must not reach what lies below.
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        Text {
+            text: "Rename";
+            color: Look.ink;
+            font-size: Look.heading;
+            font-weight: 600;
+        }
+        Rectangle {
+            height: 40px;
+            border-radius: 8px;
+            border-width: 2px;
+            border-color: Look.accent;
+            background: Look.panel;
+            input := TextInput {
+                x: 14px;
+                width: parent.width - 28px;
+                height: 100%;
+                color: Look.ink;
+                font-size: Look.body;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Look.accent;
+                selection-foreground-color: Look.back;
+                accessible-role: text-input;
+                accessible-label: "New name";
+                accepted => { App.run("Rename to=" + self.text); }
+                init => {
+                    self.text = root.name;
+                    self.focus();
+                    self.select-all();
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            PlainButton { command: "Rename"; label: "Cancel"; }
+            PlainButton {
+                command: "Rename to=" + input.text;
+                label: "Rename";
+            }
+        }
+    }
+}

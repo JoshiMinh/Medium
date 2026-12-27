@@ -116,7 +116,7 @@ Done when: each preset gives a file that Medium and the Windows player open, sou
 
 | Suggestion | With | Size |
 |---|---|---|
-| Delete to the Recycle Bin, rename and move to a folder while browsing, with undo | 1 | S |
+| Delete to the Recycle Bin, rename and move to a folder while browsing, with undo. Built on 2026-12-27 | 1 | S |
 | Frame by frame with , and . | 1 | S |
 | Repeat a part between two points (A-B loop) | 1 | S |
 | Command palette, Ctrl+K | 3 | M |

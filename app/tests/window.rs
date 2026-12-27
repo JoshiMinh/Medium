@@ -1568,3 +1568,86 @@ fn every_picture_is_first_shown_whole() {
     let text = browse(&test_media::UPRIGHT.file().unwrap(), &["Zoom=3", "Rotate"]);
     assert_eq!(value(&text, "zoom"), "-");
 }
+
+#[test]
+fn files_are_deleted_renamed_and_moved_and_that_can_be_undone() {
+    let png = &test_media::STILLS[0];
+    let files = [("1.png", png), ("2.png", png), ("3.png", png)];
+    // What an earlier run left there would be in the way.
+    let fresh = |name: &str, files: &[(&str, &Recipe)]| {
+        let _ = std::fs::remove_dir_all(test_media::folder(name, &[]).unwrap());
+        test_media::folder(name, files).unwrap()
+    };
+    let folder = fresh("organising", &files);
+    let other = fresh("organising target", &[("3.png", png)]);
+    let inside = |name: &str| folder.join(name).exists();
+    let first = folder.join("1.png");
+
+    // The next file takes the place of one that leaves, and the last has the one before it.
+    let text = browse(&first, &["Delete", "Undo"]);
+    assert_eq!(values(&text, ["file", "note"]), ["1 of 3", "1.png is back"]);
+    assert!(inside("1.png"));
+    let text = browse(&first, &["Rename to=cover", "Next", "Undo"]);
+    assert_eq!(values(&text, ["file", "note"]), ["1 of 3", "1.png is back"]);
+    assert!(inside("1.png") && !inside("cover.png"));
+    let text = browse(&first, &["Rename to=cover"]);
+    assert_eq!(
+        values(&text, ["page", "note"]),
+        ["Picture", "Renamed to cover.png"]
+    );
+    assert!(inside("cover.png") && !inside("1.png"));
+    std::fs::rename(folder.join("cover.png"), &first).unwrap();
+
+    // A name that is taken changes nothing.
+    let text = browse(&first, &["Rename to=2"]);
+    assert_eq!(value(&text, "file"), "1 of 3");
+    assert!(value(&text, "note").contains("already a file"), "{text}");
+    assert!(inside("1.png") && inside("2.png"));
+    let move_to = format!("Move to={}", other.display());
+    let text = browse(&folder.join("3.png"), &[&move_to]);
+    assert!(value(&text, "note").contains("already a file"), "{text}");
+    assert_eq!(values(&text, ["file", "page"]), ["3 of 3", "Picture"]);
+    assert!(inside("3.png"));
+
+    // Sorting: one file after the other goes into the folder, and comes back.
+    let text = browse(&first, &[&move_to, "Move again"]);
+    assert_eq!(value(&text, "file"), "1 of 1");
+    assert!(other.join("1.png").exists() && other.join("2.png").exists());
+    assert!(!inside("1.png") && !inside("2.png"));
+    std::fs::rename(other.join("1.png"), &first).unwrap();
+    std::fs::rename(other.join("2.png"), folder.join("2.png")).unwrap();
+    let text = browse(&first, &[&move_to, "Undo"]);
+    assert_eq!(value(&text, "file"), "1 of 3");
+    assert!(inside("1.png") && !other.join("1.png").exists());
+}
+
+#[test]
+fn a_video_that_plays_can_be_deleted_and_brought_back() {
+    let folder = test_media::folder("deleted video", &[("1.mp4", &test_media::H264)]).unwrap();
+    let file = folder.join("1.mp4");
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() as i64;
+    // With nothing left, the start page shows.
+    let text = browse(&file, &["Play or pause", "Play or pause", "Delete"]);
+    assert_eq!(values(&text, ["file", "page"]), ["-", "Start"]);
+    assert!(!file.exists());
+    medium_platform::restore(&file, since).unwrap();
+    let text = browse(&file, &["Delete", "Undo"]);
+    assert_eq!(values(&text, ["file", "page"]), ["1 of 1", "Video"]);
+    assert!(file.exists());
+}
+
+#[test]
+fn a_playlist_does_not_change_files() {
+    let list = playlist("kept.m3u8", "1.png\n2.png\n");
+    let folder = list.parent().unwrap();
+    let png = test_media::STILLS[0].file().unwrap();
+    for name in ["1.png", "2.png"] {
+        std::fs::copy(&png, folder.join(name)).unwrap();
+    }
+    let text = browse(&list, &["Delete"]);
+    assert_eq!(
+        value(&text, "note"),
+        "Files can't be changed from a playlist"
+    );
+    assert!(folder.join("1.png").exists());
+}

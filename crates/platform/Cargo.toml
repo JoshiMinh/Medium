@@ -9,6 +9,7 @@ publish.workspace = true
 medium-core.workspace = true
 pollster = "1.0"
 rfd = "0.18"
+trash = { version = "5.4", default-features = false, features = ["coinit_apartmentthreaded", "freedesktop"] }
 winit.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -16,6 +17,7 @@ windows = { workspace = true, features = [
     "UI_ViewManagement",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",
     "Win32_UI_Controls",

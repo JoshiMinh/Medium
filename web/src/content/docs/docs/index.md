@@ -25,4 +25,6 @@ There is no installer yet, so you have to [build the app yourself](./build/). It
 | <kbd>F</kbd> | Full screen |
 | <kbd>M</kbd> | Mute |
 
+While you go through a folder, <kbd>Delete</kbd>, <kbd>F2</kbd> and <kbd>F6</kbd> [sort your files](./files/#sort-your-files).
+
 [All shortcuts](./shortcuts/) lists the rest.

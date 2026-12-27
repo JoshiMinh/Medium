@@ -935,3 +935,25 @@ fn every_shader_is_built_in() {
     }
     assert_eq!(compiled_shaders(), 0);
 }
+
+#[test]
+fn a_new_name_is_typed_into_the_box() {
+    let asking = View {
+        renaming: Some("Old name"),
+        ..*PICTURE
+    };
+    let drawing = open(&asking);
+    let interface = &drawing.interface;
+    let named = |name: &str| [Action::Run(Command::RenameTo(name.into()))];
+    // All of the old name is selected, so typing replaces it.
+    interface.write(Typed::Text("New".into()));
+    interface.press_focused();
+    assert_eq!(interface.take_actions(), named("New"));
+    // Opened again, it starts with the old name.
+    interface.show(&PICTURE, &LOOK);
+    interface.draw().unwrap();
+    interface.show(&asking, &LOOK);
+    interface.draw().unwrap();
+    interface.press_focused();
+    assert_eq!(interface.take_actions(), named("Old name"));
+}

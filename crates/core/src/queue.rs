@@ -214,6 +214,31 @@ impl Queue {
         self.current()
     }
 
+    /// Takes a file out of the list. If it was open, the one that followed it is open then, or the
+    /// last one.
+    pub fn remove(&mut self, file: &Path) {
+        let Some(gone) = self.entries.iter().position(|entry| entry.path == file) else {
+            return;
+        };
+        let rest = self.entries.iter().filter(|entry| entry.path != file);
+        self.entries = Entries(rest.cloned().collect());
+        if gone < self.at {
+            self.at -= 1;
+        }
+        self.at = self.at.min(self.entries.len().saturating_sub(1));
+        self.order = None;
+        self.arrange();
+    }
+
+    /// A file of the list has a new name.
+    pub fn replace(&mut self, old: &Path, new: &Path) {
+        let mut entries = self.entries.to_vec();
+        for entry in entries.iter_mut().filter(|entry| entry.path == old) {
+            entry.path = new.into();
+        }
+        self.entries = Entries(entries.into());
+    }
+
     /// Goes to a file, or forgets the list if the file is somewhere else.
     pub fn find(&mut self, file: &Path) -> Option<&Entry> {
         match self.entries.iter().position(|entry| entry.path == file) {
@@ -340,6 +365,22 @@ mod tests {
         assert!(queue.is_shuffled());
         queue.toggle_shuffle();
         assert_eq!(walk(&mut queue, true), [2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn a_file_can_leave_the_list_or_change_its_name() {
+        let mut queue = Queue::default();
+        queue.show_folder(folder(false, 1));
+        queue.remove(Path::new("2"));
+        assert_eq!(queue.current().unwrap().path, Path::new("3"));
+        queue.replace(Path::new("3"), Path::new("new"));
+        assert_eq!(queue.current().unwrap().path, Path::new("new"));
+        queue.remove(Path::new("new"));
+        assert_eq!(queue.current().unwrap().path, Path::new("1"));
+        queue.remove(Path::new("elsewhere"));
+        assert_eq!(queue.place(), Some((1, 1)));
+        queue.remove(Path::new("1"));
+        assert_eq!((queue.current(), queue.place()), (None, None));
     }
 
     #[test]

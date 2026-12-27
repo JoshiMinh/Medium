@@ -96,6 +96,8 @@ pub struct View<'a> {
     pub queue: Option<&'a Queue>,
     /// Someone holds a file over the window.
     pub dropping: bool,
+    /// The name that the box for a new one starts with, while it is open.
+    pub renaming: Option<&'a str>,
     /// The sound track in use. Empty if there are no others.
     pub sound_track: &'a str,
     /// Whether the video has subtitles.
@@ -383,6 +385,11 @@ impl Interface {
         main.set_maximised(view.maximised);
         main.set_active(view.active);
         main.set_dropping(view.dropping);
+        // Before the box opens, which reads it.
+        if let Some(name) = view.renaming.filter(|_| !main.get_renaming()) {
+            main.set_new_name(name.into());
+        }
+        main.set_renaming(view.renaming.is_some());
         self.show_queue(view);
         self.strip.borrow_mut().show(main, view.strip);
         let has_strip = view.page == Page::Picture && !view.strip.is_empty();
@@ -574,7 +581,8 @@ impl Interface {
         // An animation starts only when it is drawn for the first time.
         let is_settled = !self.canvas.has_changed() && !main.window().has_active_animations();
         let has_more = !self.subtitles.borrow().is_empty() || !main.get_note().is_empty();
-        nothing && !has_more && !main.get_dropping() && is_settled
+        let is_asking = main.get_dropping() || main.get_renaming();
+        nothing && !has_more && !is_asking && is_settled
     }
 
     /// How long until the interface changes by itself.

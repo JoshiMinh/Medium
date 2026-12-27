@@ -20,6 +20,17 @@ Opening one file makes the rest of its folder reachable. Press <kbd>Right</kbd> 
 - **Music goes on by itself** with the next song. Videos and pictures wait for you.
 - **Hidden files** that start with a dot are left out.
 
+## Sort your files
+
+Clean up a folder while you go through it. These work on the open file.
+
+- <kbd>Delete</kbd> moves it to the Recycle Bin and shows the next file.
+- <kbd>F2</kbd> renames it. Type the new name and press <kbd>Enter</kbd>, or <kbd>Escape</kbd> to leave it. The file keeps its extension.
+- <kbd>F6</kbd> asks for a folder and moves it there. <kbd>Shift+F6</kbd> moves the next one into the same folder, without asking.
+- <kbd>Ctrl+Z</kbd> takes the last of these back, then the one before it, until you close the app.
+
+Nothing is overwritten: if a name is taken, the file stays as it is. Where there is no Recycle Bin, such as on a network drive, <kbd>Delete</kbd> leaves the file and says why. Files can't be changed from a playlist.
+
 ## Play a playlist
 
 Open a playlist like any other file. The app then goes through the list instead of the folder, and plays each entry by itself, videos too. [Formats](../formats/#playlists) lists the kinds it reads.

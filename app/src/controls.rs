@@ -66,6 +66,8 @@ pub struct State {
     pub active: bool,
     /// The folder or playlist of the open file.
     pub queue: Queue,
+    /// The name that the box for a new one starts with, while it is open.
+    pub renaming: Option<String>,
     /// Someone holds a file over the window.
     pub dropping: bool,
     /// The sound track in use, if there are others too.
@@ -470,7 +472,8 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             _ => false,
         };
         let rest = Duration::from_secs_f64(self.state.settings.number(Id::HideAfter));
-        (hides && !is_used && !self.state.dropping).then(|| self.used + rest)
+        let is_busy = is_used || self.state.dropping || self.state.renaming.is_some();
+        (hides && !is_busy).then(|| self.used + rest)
     }
 
     /// Draws the interface if needed. Returns when to do that again.
@@ -513,6 +516,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             active: state.active,
             queue: Some(&state.queue),
             dropping: state.dropping,
+            renaming: state.renaming.as_deref(),
             sound_track: &state.sound_track,
             has_subtitles: state.has_subtitles,
             subtitles_name: &state.subtitles_name,

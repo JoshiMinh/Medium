@@ -22,3 +22,12 @@ pub fn choose_file(
         answer(file.map(|file| file.path().into()));
     });
 }
+
+/// The same for a folder.
+pub fn choose_folder(window: &Window, answer: impl FnOnce(Option<PathBuf>) + Send + 'static) {
+    let chosen = rfd::AsyncFileDialog::new().set_parent(window).pick_folder();
+    std::thread::spawn(move || {
+        let folder = pollster::block_on(chosen);
+        answer(folder.map(|folder| folder.path().into()));
+    });
+}

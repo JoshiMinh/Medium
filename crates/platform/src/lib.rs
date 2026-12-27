@@ -11,6 +11,7 @@ use winit::keyboard::ModifiersState;
 use winit::window::{Theme, Window, WindowAttributes};
 
 mod dialog;
+mod files;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -26,7 +27,8 @@ pub use macos::Os;
 #[cfg(target_os = "windows")]
 pub use windows::Os;
 
-pub use dialog::choose_file;
+pub use dialog::{choose_file, choose_folder};
+pub use files::{move_file, recycle, restore};
 
 /// Where the window goes.
 #[derive(Clone, Copy, Debug, PartialEq)]

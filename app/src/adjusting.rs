@@ -17,6 +17,7 @@ impl App {
 
     /// Opens the page, or closes it. A video waits meanwhile, because nobody sees it.
     pub fn toggle_settings(&mut self) {
+        self.organising.renaming = None;
         match self.settings_page.take() {
             Some(paused_video) => {
                 if paused_video {

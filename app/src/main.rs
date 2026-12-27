@@ -16,6 +16,7 @@ mod messages;
 mod names;
 mod opening;
 mod options;
+mod organising;
 mod overlays;
 mod player;
 mod preloads;
@@ -60,6 +61,7 @@ use memory::Memory;
 use messages::{say, warn};
 use opening::{GpuPlace, Opened, Turns};
 use options::Options;
+use organising::Organising;
 use preloads::Preloads;
 use rendering::{Rendering, Report};
 use stage::Stage;
@@ -114,6 +116,10 @@ enum Event {
     /// The neighbours of the file with this number are decoded.
     Preloaded(u32),
     Thumbnail(filmstrip::Made),
+    /// The folder dialog for this file has closed, with a folder or without.
+    Folder(PathBuf, Option<PathBuf>),
+    /// A delete, rename or move has ended.
+    Changed(organising::Finished),
 }
 
 /// The file that is open or being opened.
@@ -233,6 +239,8 @@ struct App {
     active: bool,
     /// The first video is open and wants the whole screen, but the window isn't visible yet.
     wants_full_screen: bool,
+    /// Deleting, renaming and moving.
+    organising: Organising,
     settings: Settings,
     memory: Memory,
     history: history::Store,
@@ -282,6 +290,13 @@ impl App {
                     self.run(events, Command::Open(path));
                 }
             }
+            Command::Delete => self.delete(),
+            Command::Rename => self.rename_box(),
+            Command::RenameTo(name) => self.rename_to(&name),
+            Command::Move => self.choose_folder(),
+            Command::MoveAgain => self.move_again(),
+            Command::MoveTo(folder) => self.move_to(folder),
+            Command::Undo => self.undo(),
             Command::PrivateMode => self.toggle_private(),
             Command::ClearHistory => self.clear_history(),
             Command::Previous => self.browse(false),
@@ -413,6 +428,21 @@ impl App {
         if resume {
             self.resume(&mut current);
         }
+        self.begin(current);
+    }
+
+    /// Opens a file at a time, in seconds.
+    fn open_from(&mut self, entry: Entry, time: f64) {
+        self.abandon_key();
+        self.keep_position();
+        self.kept_at = None;
+        let mut current = Current::new(entry);
+        current.time = time;
+        self.begin(current);
+    }
+
+    fn begin(&mut self, current: Current) {
+        self.organising.renaming = None;
         self.current = Some(current);
         self.gpu_losses = 0;
         self.dragging = None;
@@ -867,6 +897,10 @@ impl App {
             maximised: self.maximised,
             active: self.active,
             queue: self.queue.clone(),
+            renaming: self.organising.renaming.as_deref().map(|path| {
+                let stem = path.file_stem().unwrap_or_default();
+                stem.to_string_lossy().into_owned()
+            }),
             dropping: self.dropping,
             sound_track: self.sound_track_name().into(),
             has_subtitles: self.subtitles.has_any(),
@@ -1090,6 +1124,20 @@ impl App {
 
     fn press_key(&mut self, events: &ActiveEventLoop, event: &KeyEvent) {
         let primary = Os::primary_key(self.keys);
+        // While a name is typed, keys write it and do nothing else.
+        if self.organising.renaming.is_some() {
+            match &event.logical_key {
+                Key::Named(NamedKey::Escape) => self.organising.renaming = None,
+                Key::Named(NamedKey::Enter) if !event.repeat => self.controls.press_focused(),
+                _ if primary && !self.keys.alt_key() => {}
+                _ => {
+                    if let Some(typed) = keys::typed(event) {
+                        self.controls.write(typed);
+                    }
+                }
+            }
+            return;
+        }
         // Alt and Ctrl together write some characters.
         if self.are_settings_open() && (!primary || self.keys.alt_key()) {
             if event.logical_key == Key::Named(NamedKey::Escape) {
@@ -1311,6 +1359,13 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             Event::Thumbnail(made) => self.filmstrip.take(made),
+            Event::Folder(path, folder) => {
+                self.choosing = false;
+                if let Some(folder) = folder {
+                    self.move_into(path, folder);
+                }
+            }
+            Event::Changed(finished) => self.changed(finished),
             Event::Gone(path) => {
                 if self.remembers() {
                     let path = std::path::absolute(&path).unwrap_or(path);
@@ -1537,6 +1592,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         maximised: false,
         active: true,
         wants_full_screen: false,
+        organising: Organising::default(),
         settings,
         memory,
         history,
@@ -1570,6 +1626,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         app.shown.page = Some(Page::Start);
     }
     events.run_app(&mut app).map_err(|e| e.to_string())?;
+    app.organising.finish();
     app.keep_position();
     app.history.close();
     app.memory.save(&app.settings);

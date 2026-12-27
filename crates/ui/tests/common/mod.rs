@@ -68,6 +68,7 @@ pub const VIDEO: View = View {
     active: true,
     queue: None,
     dropping: false,
+    renaming: None,
     sound_track: "",
     has_subtitles: false,
     subtitles_name: "",

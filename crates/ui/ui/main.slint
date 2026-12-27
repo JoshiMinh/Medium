@@ -4,6 +4,7 @@ import { Filmstrip, Tile } from "filmstrip.slint";
 import { Look } from "look.slint";
 import { App, Bubble, Drag, IconButton, Icons, PlainButton, Pressable, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
+import { Rename } from "rename.slint";
 import { Setting, Settings } from "settings.slint";
 import { Drawing, Subtitles, Words } from "subtitles.slint";
 import { TitleBar } from "title-bar.slint";
@@ -485,6 +486,9 @@ export component Main inherits Window {
     in property <int> current-song;
     /// Someone holds a file over the window.
     in property <bool> dropping;
+    /// The box for a new name is open, and this is the name it starts with.
+    in property <bool> renaming;
+    in property <string> new-name;
     /// The sound track in use. Empty if there are no others.
     in property <string> sound-track;
     /// Whether the video has subtitles, and the name of the visible ones.
@@ -736,6 +740,13 @@ export component Main inherits Window {
         button-width: root.bar-button;
         maximised: root.maximised;
         active: root.active;
+    }
+
+    if root.renaming: Rename {
+        width: min(480px, root.width - 32px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        name: root.new-name;
     }
 
     if root.note != "": Bubble {

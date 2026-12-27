@@ -134,7 +134,9 @@ impl App {
 
     /// The song or video has ended. Returns whether something plays now.
     pub fn end_entry(&mut self) -> bool {
-        if self.file.is_none() || self.stage.is_paused() {
+        // Nothing moves on while a new name is typed.
+        let is_named = self.organising.renaming.is_some();
+        if self.file.is_none() || self.stage.is_paused() || is_named {
             return false;
         }
         if self.queue.repeat() == Repeat::One && self.has_time() {
