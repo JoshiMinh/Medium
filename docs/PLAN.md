@@ -182,7 +182,7 @@ Each track is meant for one session in its own git worktree. Sizes: S, M, L. **N
 | C. Playback | `media`, `audio`, `player.rs` | M | now | nothing |
 | D. Picture formats and colour | `images`, new decoders | L | now | nothing |
 | E. HDR and video colour | `render` | L | now | an HDR display to verify |
-| F. Redesign and tabs | `ui`, `app` | L | mock-ups now | approved mock-ups |
+| F. Redesign | `ui`, `app` | L | mock-ups now | approved mock-ups |
 | G. Editing and converting | new `edit` and `convert` crates | L | engine now | F for the panels |
 | H. Library, playlists and network | `core`, `subtitles` | M | now | nothing |
 | I. Windows integration | `platform`, `thumbnails` | M | now | nothing |
@@ -250,22 +250,18 @@ Done when: reference images match and damaged files never crash.
 
 Done when: reference images pass and a real HDR display looks right.
 
-### F. Redesign and tabs
+### F. Redesign
 
-Mock-ups first: one top row for tabs, name and window buttons; one bottom bar with fewer buttons; rare actions in a "more" menu and a command palette; one side panel at a time for queue, information, editing or converting. Draw start, video, music, picture, edit, convert and settings, with two tabs and in a narrow window.
+Mock-ups first: one top row for name and window buttons; one bottom bar with fewer buttons; rare actions in a "more" menu and a command palette; one side panel at a time for queue, information, editing or converting. Draw start, video, music, picture, edit, convert and settings, also in a narrow window.
 
 Then build:
 
-- Tabs, each with its own file, position, zoom and tracks. Only one plays; the others keep no decoder or frames. Music can go on while looking at pictures.
-- Ctrl+T, Ctrl+W, Ctrl+Shift+T, Ctrl+Tab, Ctrl+1 to 9, drag to reorder. Repeat moves to Ctrl+L; "Full size" keeps 1 and gives up Ctrl+1.
-- One running instance, so a file from Explorer becomes a tab; a setting keeps one window per file.
-- Tabs return after a restart if wanted; private tabs are never saved.
 - Command palette (Ctrl+K), with values, such as "speed 1.5".
 - Remember window size and place; a small always-on-top window.
 - Cover art and waveform for music; thumbnails on the start panels.
 - **New:** changeable keyboard shortcuts, from the command registry.
 
-Done when: mock-ups are approved; 10 tabs add less than 5 MB over one; switching to a video takes under 150 ms.
+Done when: mock-ups are approved; switching to a video takes under 150 ms.
 
 ### G. Editing and converting
 
@@ -312,7 +308,7 @@ Done when: saved files match references; no test can lose an original, also on a
 ### J. macOS and Linux
 
 - Build `media`, `render` and `ui` there; `core`, `images` and `platform` pass a type check, nothing has run.
-- Hardware decoding paths; keep the title bar of the system, tabs below it.
+- Hardware decoding paths; keep the title bar of the system.
 - Packages: macOS universal DMG; Linux Flatpak and AppImage; one format registry feeds `Info.plist` and MIME files.
 - CI on all three systems.
 

@@ -9,8 +9,8 @@ This adds to the [technical plan](PLAN.md). The priorities stay: speed, light we
 | # | Milestone | Size | Why here |
 |---|---|---|---|
 | 1 | New keys and playback speed | S to M | Asked for, and independent of the rest |
-| 2 | Redesign: mock-ups | M | Tabs, editing and converting all need a place in the interface. Decide it once |
-| 3 | Redesign: build, with tabs | L | Tabs change the title bar and the layout, so they belong to the redesign |
+| 2 | Redesign: mock-ups | M | Editing and converting need a place in the interface. Decide it once |
+| 3 | Redesign: build | M | After the mock-ups |
 | 4 | Picture editing and picture conversion | M | No encoder licences, and it completes the replacement of Photos |
 | 5 | Trimming and media conversion | L | Needs encoders, a bigger FFmpeg build and a licence check |
 
@@ -44,28 +44,24 @@ Measured on the reference laptop with FFmpeg 9.1: 4K60 HEVC at 2x drops no pictu
 Mock-ups come before code, as in Phase 2. Proposed direction:
 
 - Content first, as now: controls float and fade.
-- One row at the top for tabs, file name and window buttons.
+- One row at the top for file name and window buttons.
 - One bottom bar with fewer buttons. Rare actions go to a "more" menu and the command palette (Ctrl+K).
 - A side panel that opens on request for the queue, file information, editing and converting. Only one at a time.
 - A filmstrip for pictures and thumbnails on the seek bar.
 - One set of colours, sizes and motion for every page, dark and light.
 
-Views to draw: start, video, music, picture, edit, convert, settings, each with two tabs open and in a narrow window.
+Views to draw: start, video, music, picture, edit, convert, settings, also in a narrow window.
 
 Done when: the mock-ups are approved.
 
-## 3. Redesign and tabs
+## 3. Redesign: build
 
-- Each tab has its own file or playlist, position, zoom and chosen tracks.
-- **Only one tab plays.** The others keep their state but no decoder and no decoded frames. Coming back opens the file again at the same place. Music can go on while one looks at pictures in another tab.
-- Ctrl+T new tab, Ctrl+W close, Ctrl+Shift+T reopen, Ctrl+Tab and Ctrl+1 to 9 switch. Drag to reorder.
-- A file opened from Explorer becomes a tab in the running window. This needs a single running instance. A setting keeps one window per file.
-- Tabs come back after a restart, if the setting is on. Private tabs are never saved.
-- On macOS and Linux the tab row sits below the title bar of the system.
+- Remember window size and place; a small always-on-top window.
+- Command palette (Ctrl+K), with values, such as "speed 1.5".
 
-Keys that change: Repeat moves from Ctrl+T to Ctrl+L, and "Full size" keeps 1 but gives up Ctrl+1.
+Tabs were dropped on 2026-12-27: one window shows one file.
 
-Done when: 10 open tabs add less than 5 MB of memory over one tab, and switching to a video takes under 150 ms.
+Done when: switching to a video takes under 150 ms.
 
 ## 4. Picture editing and conversion
 
