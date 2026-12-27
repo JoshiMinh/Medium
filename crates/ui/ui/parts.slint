@@ -259,10 +259,16 @@ export component Slider {
     in property <brush> colour: Look.ink;
     /// Writes the value under the pointer above the line.
     in property <bool> shows-time;
+    /// Drawn above the time under the pointer, once it has a width.
+    in property <image> preview;
     out property <bool> is-held: touch.pressed;
     callback changed(value: float, step: Drag);
+    /// The place under the pointer, from 0 to 1, or -1 once it has left.
+    callback hovered(part: float);
 
     property <float> pointed: clamp(touch.mouse-x / root.width, 0, 1);
+    property <float> hover: touch.has-hover || touch.pressed ? root.pointed : -1;
+    changed hover => { root.hovered(root.hover); }
     property <float> shown: touch.pressed ? root.pointed : clamp(root.value, 0, 1);
 
     height: 28px;
@@ -316,5 +322,21 @@ export component Slider {
         x: clamp(root.width * root.pointed - self.width / 2, 0px, root.width - self.width);
         y: -34px;
         text: App.time-at(root.pointed);
+    }
+    if root.shows-time && (touch.has-hover || touch.pressed) && root.preview.width > 0: Rectangle {
+        x: clamp(root.width * root.pointed - self.width / 2, 0px, root.width - self.width);
+        y: -40px - self.height;
+        width: root.preview.width * 1px + 2px;
+        height: root.preview.height * 1px + 2px;
+        background: Look.panel;
+        border-width: 1px;
+        border-color: Look.line;
+        Image {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            source: root.preview;
+        }
     }
 }

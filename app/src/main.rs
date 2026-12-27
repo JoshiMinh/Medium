@@ -20,6 +20,7 @@ mod organising;
 mod overlays;
 mod player;
 mod preloads;
+mod previews;
 mod remembering;
 mod rendering;
 mod repeating;
@@ -122,6 +123,8 @@ enum Event {
     /// The neighbours of the file with this number are decoded.
     Preloaded(u32),
     Thumbnail(filmstrip::Made),
+    /// A picture for the seek bar, of the file with this number.
+    Preview(u64, Arc<medium_ui::Preview>),
     /// The folder dialog for this file has closed, with a folder or without.
     Folder(PathBuf, Option<PathBuf>),
     /// A delete, rename or move has ended.
@@ -225,6 +228,8 @@ struct App {
     passed_over: usize,
     preloads: Arc<Preloads>,
     filmstrip: Filmstrip,
+    /// The pictures above the seek bar.
+    previews: previews::Previews,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
@@ -459,6 +464,7 @@ impl App {
     fn begin(&mut self, current: Current) {
         self.organising.renaming = None;
         self.current = Some(current);
+        self.previews.close();
         self.gpu_losses = 0;
         self.dragging = None;
         self.part = repeating::Part::default();
@@ -603,6 +609,24 @@ impl App {
     }
 
     /// Follows the seek bar. Playback rests meanwhile.
+    /// Shows what is at the place under the pointer on the seek bar.
+    fn point_at(&mut self, part: Option<f64>) {
+        let time = part
+            .zip(self.duration())
+            .map(|(part, length)| part * length);
+        let path = self.current.as_ref().map(|current| current.path.clone());
+        match (time, path) {
+            (Some(time), Some(path)) if self.has_video() => {
+                let events = self.events.clone();
+                let time = self.start() + time;
+                self.previews.point(&path, time, move |file, picture| {
+                    let _ = events.send_event(Event::Preview(file, picture));
+                });
+            }
+            _ => self.previews.leave(),
+        }
+    }
+
     fn drag(&mut self, step: Step, part: f64) {
         let Some(duration) = self.duration() else {
             return;
@@ -951,6 +975,7 @@ impl App {
                 }
                 _ => Vec::new(),
             },
+            preview: self.previews.picture(),
             speed: self.stage.pace().0,
             can_play: shown.can_play,
             has_sound: shown.has_sound,
@@ -1403,6 +1428,7 @@ impl ApplicationHandler<Event> for App {
             Event::Interface(controls::Report::Act(action)) => match action {
                 Action::Run(command) => self.run(events, command),
                 Action::Seek(step, part) => self.drag(step, part),
+                Action::Point(part) => self.point_at(part),
                 Action::Zoom(part) => self.look(|lens, room| lens.zoom_to_part(room, part)),
                 Action::Wheel(steps) => self.turn_wheel(steps),
                 Action::Scroll(steps) => self.filmstrip.scroll(steps),
@@ -1430,6 +1456,7 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             Event::Thumbnail(made) => self.filmstrip.take(made),
+            Event::Preview(file, picture) => self.previews.take(file, picture),
             Event::Folder(path, folder) => {
                 self.choosing = false;
                 if let Some(folder) = folder {
@@ -1652,6 +1679,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         passed_over: 0,
         preloads: Arc::default(),
         filmstrip: Filmstrip::default(),
+        previews: Default::default(),
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,

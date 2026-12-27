@@ -83,6 +83,8 @@ pub struct View<'a> {
     pub duration: Option<f64>,
     /// Where each chapter starts, in seconds. The seek bar marks them.
     pub chapters: &'a [f64],
+    /// The picture at the place under the pointer on the seek bar.
+    pub preview: Option<&'a Preview>,
     /// How many times as fast as usual it plays.
     pub speed: f64,
     /// From 0 to 1.
@@ -125,6 +127,17 @@ pub struct View<'a> {
     pub recent: &'a Recent,
 }
 
+/// A small picture of one place in a video: red, green, blue and opacity in rows from the top,
+/// upright.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Preview {
+    /// Not zero, and another for each picture.
+    pub number: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
 /// What was opened before, as the start page and the settings page show it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Recent {
@@ -159,6 +172,8 @@ pub enum Action {
     Run(Command),
     /// The seek bar was taken, moved or let go, at this part of the duration.
     Seek(Step, f64),
+    /// The pointer is over this part of the seek bar, or with nothing has left it.
+    Point(Option<f64>),
     /// The zoom slider was moved to this place.
     Zoom(f64),
     /// The picture was moved right and down, in the same units as the pointer.
@@ -227,6 +242,8 @@ pub struct Interface {
     duration: Rc<Cell<f64>>,
     /// The marks on the seek bar, as parts of the duration.
     chapters: RefCell<Vec<f32>>,
+    /// The number of the preview that the seek bar has, or zero.
+    preview: Cell<u64>,
     /// The visible subtitles.
     subtitles: RefCell<Vec<Arc<Content>>>,
     /// The songs in the list, and which one plays.
@@ -281,6 +298,13 @@ impl Interface {
                 actions.borrow_mut().push(Action::Seek(step, part.into()));
             }
         });
+        main.on_point_at({
+            let actions = actions.clone();
+            move |part| {
+                let part = (part >= 0.0).then_some(part.into());
+                actions.borrow_mut().push(Action::Point(part));
+            }
+        });
         main.on_zoom({
             let actions = actions.clone();
             move |part| actions.borrow_mut().push(Action::Zoom(part.into()))
@@ -307,6 +331,7 @@ impl Interface {
             actions,
             duration,
             chapters: RefCell::default(),
+            preview: Cell::default(),
             subtitles: RefCell::default(),
             songs: RefCell::default(),
             strip,
@@ -417,6 +442,17 @@ impl Interface {
         }
         main.set_note(view.note.into());
         self.show_subtitles(view.subtitles);
+        let number = view.preview.map_or(0, |preview| preview.number);
+        if self.preview.replace(number) != number {
+            let picture = view.preview.map(|preview| {
+                slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(
+                    &preview.pixels,
+                    preview.width,
+                    preview.height,
+                ))
+            });
+            main.set_preview(picture.unwrap_or_default());
+        }
         let duration = view.duration.filter(|duration| *duration > 0.0);
         main.set_can_seek(duration.is_some());
         // Nobody sees the rest while it is hidden, so it need not be drawn again.

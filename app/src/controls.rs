@@ -19,7 +19,7 @@ use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_ui::{
-    Action, CONTROLS_HEIGHT, Cursor, Interface, Page, Pointer, Recent, STRIP_HEIGHT,
+    Action, CONTROLS_HEIGHT, Cursor, Interface, Page, Pointer, Preview, Recent, STRIP_HEIGHT,
     TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
@@ -53,6 +53,8 @@ pub struct State {
     pub duration: Option<f64>,
     /// Where each chapter starts, in seconds.
     pub chapters: Vec<f64>,
+    /// The picture at the place under the pointer on the seek bar.
+    pub preview: Option<Arc<Preview>>,
     pub speed: f64,
     pub can_play: bool,
     pub has_sound: bool,
@@ -510,6 +512,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             position: state.held.unwrap_or(position - state.start),
             duration: state.duration,
             chapters: &state.chapters,
+            preview: state.preview.as_deref(),
             speed: state.speed,
             volume: state.level,
             muted: state.muted,

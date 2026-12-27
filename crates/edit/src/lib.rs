@@ -329,16 +329,29 @@ impl Gif {
         pixels: Vec<u8>,
         orientation: u8,
     ) -> Result<(), String> {
+        let (width, height, pixels) = upright((width, height), pixels, orientation)?;
         let image =
             RgbaImage::from_raw(width, height, pixels).ok_or("the picture is incomplete")?;
-        let mut image = DynamicImage::from(image);
-        if let Some(orientation) = Orientation::from_exif(orientation) {
-            image.apply_orientation(orientation);
-        }
         let delay = Delay::from_numer_denom_ms(self.delay, 1);
-        let frame = Frame::from_parts(image.into_rgba8(), 0, 0, delay);
+        let frame = Frame::from_parts(image, 0, 0, delay);
         self.encoder.encode_frame(frame).map_err(|e| e.to_string())
     }
+}
+
+/// Turns a picture of red, green, blue and opacity so that it stands upright, as the Exif standard
+/// numbers how it is stored. Returns its width, height and pixels.
+pub fn upright(
+    (width, height): (u32, u32),
+    pixels: Vec<u8>,
+    orientation: u8,
+) -> Result<(u32, u32, Vec<u8>), String> {
+    let image = RgbaImage::from_raw(width, height, pixels).ok_or("the picture is incomplete")?;
+    let mut image = DynamicImage::from(image);
+    if let Some(orientation) = Orientation::from_exif(orientation) {
+        image.apply_orientation(orientation);
+    }
+    let (width, height) = (image.width(), image.height());
+    Ok((width, height, image.into_rgba8().into_raw()))
 }
 
 /// The largest size with the proportions of `ratio` that fits into `size`.

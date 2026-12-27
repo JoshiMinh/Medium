@@ -271,6 +271,8 @@ component Controls {
     in property <bool> shuffled;
     in property <Repeat> repeat;
     callback seek(part: float, step: Drag);
+    callback point-at(part: float);
+    in property <image> preview;
     callback set-volume(volume: float);
     callback zoom(part: float);
 
@@ -287,6 +289,8 @@ component Controls {
         colour: Look.accent;
         shows-time: true;
         changed(part, step) => { root.seek(part, step); }
+        preview: root.preview;
+        hovered(part) => { root.point-at(part); }
     }
 
     HorizontalLayout {
@@ -530,6 +534,8 @@ export component Main inherits Window {
     /// The next "Clear history" does it.
     in property <bool> confirms-clear;
     callback seek(part: float, step: Drag);
+    callback point-at(part: float);
+    in property <image> preview;
     callback set-volume(volume: float);
     callback zoom(part: float);
     /// The picture was pulled right and down.
@@ -701,6 +707,8 @@ export component Main inherits Window {
             repeat: root.repeat;
             zoom(part) => { root.zoom(part); }
             seek(part, step) => { root.seek(part, step); }
+            preview: root.preview;
+            point-at(part) => { root.point-at(part); }
             set-volume(volume) => { root.set-volume(volume); }
         }
         // After the buttons, which the keyboard reaches first.

@@ -21,6 +21,10 @@ Press <kbd>P</kbd> where the part starts, and again where it ends. It then plays
 
 Sound goes on. Pictures are not decoded until you bring the window back.
 
+## Look ahead
+
+Rest the pointer on the bar to see a small picture of that place. It is from the keyframe at or before it, so it can be a few seconds earlier than the time shown.
+
 ## Chapters
 
 If a file has chapters, the bar shows a mark where each starts. <kbd>Ctrl+Right</kbd> goes to the next chapter and <kbd>Ctrl+Left</kbd> back.
