@@ -3,9 +3,11 @@ title: Play video and music
 description: Subtitles, sound tracks and the controls for playing.
 ---
 
-Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another moment. <kbd>A</kbd> and <kbd>D</kbd> jump five seconds back and forward, and go on jumping while <kbd>A</kbd> is held. The mouse wheel, <kbd>Up</kbd> and <kbd>Down</kbd> change the volume.
+Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another moment. <kbd>A</kbd> and <kbd>D</kbd> jump back and forward, five seconds unless you change it in the settings, and <kbd>A</kbd> goes on jumping while it is held. The mouse wheel, <kbd>Up</kbd> and <kbd>Down</kbd> change the volume.
 
 Double click the video for full screen.
+
+A video of at least five minutes, or a sound file of at least twenty, goes on where you stopped. It starts from the beginning if you had barely begun or had almost finished.
 
 ## Frame by frame
 
@@ -37,7 +39,7 @@ Press <kbd>S</kbd> to go to the next subtitles. After the last ones, they are of
 | Any other subtitle file | Drop it on the video |
 
 - **Too early or too late?** <kbd>G</kbd> shows them 0.1 seconds earlier and <kbd>H</kbd> 0.1 seconds later. This starts again at zero with every file.
-- **Too small?** <kbd>Ctrl+Up</kbd> makes them larger, <kbd>Ctrl+Down</kbd> smaller.
+- **Too small?** <kbd>Ctrl+Up</kbd> makes them larger, <kbd>Ctrl+Down</kbd> smaller. The size is kept for the next start.
 - **Your choice counts for the next videos too,** until you close the app.
 
 [Formats](../formats/#subtitles) lists the kinds of subtitle files.

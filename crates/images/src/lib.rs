@@ -2,6 +2,7 @@
 
 //! Decodes pictures, moving ones too.
 
+mod extended;
 mod svg;
 pub mod thumbnail;
 
@@ -9,17 +10,24 @@ pub use svg::draw_data as draw_svg;
 
 use std::fs::File;
 use std::io::BufReader;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use image::codecs::bmp::BmpDecoder;
 use image::codecs::gif::GifDecoder;
+use image::codecs::hdr::HdrDecoder;
 use image::codecs::ico::IcoDecoder;
 use image::codecs::jpeg::JpegDecoder;
+use image::codecs::openexr::OpenExrDecoder;
 use image::codecs::png::PngDecoder;
+use image::codecs::pnm::PnmDecoder;
+use image::codecs::qoi::QoiDecoder;
+use image::codecs::tga::TgaDecoder;
 use image::codecs::tiff::TiffDecoder;
 use image::codecs::webp::WebPDecoder;
+use image::error::{LimitError, LimitErrorKind};
 use image::metadata::{LoopCount, Orientation};
-use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader};
+use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageError, ImageReader};
 use image::{ImageResult, Limits, RgbaImage, imageops};
 use jxl_image_rs_integration::JxlDecoder;
 use medium_core::formats;
@@ -149,11 +157,16 @@ fn read(path: &Path) -> Result<Source, String> {
     }
     let file = File::open(path).map_err(|e| e.to_string())?;
     let mime = format.map_or("", |format| format.mime);
-    match decode(BufReader::new(file), mime) {
+    match unharmed(|| decode(BufReader::new(file), mime))? {
         Ok(Some(source)) => Ok(source),
         Ok(None) => Err("this kind of picture can't be shown yet".into()),
         Err(problem) => Err(problem.to_string()),
     }
+}
+
+/// Some decoders panic on some damaged files, which must not end the program.
+fn unharmed<T>(work: impl FnOnce() -> T) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(work)).map_err(|_| "the file is damaged".into())
 }
 
 fn decode(file: BufReader<File>, mime: &str) -> ImageResult<Option<Source>> {
@@ -178,6 +191,15 @@ fn decode(file: BufReader<File>, mime: &str) -> ImageResult<Option<Source>> {
         "image/tiff" => still(TiffDecoder::new(file)?)?,
         "image/vnd.microsoft.icon" => still(IcoDecoder::new(file)?)?,
         JXL => still(JxlDecoder::new(file)?)?,
+        extended::QOI => still(QoiDecoder::new(file)?)?,
+        extended::TGA => still(TgaDecoder::new(file)?)?,
+        extended::PNM => still(PnmDecoder::new(file)?)?,
+        extended::CURSOR => still(extended::cursor(file)?)?,
+        extended::DDS => extended::dds(file)?,
+        extended::PCX => extended::pcx(file)?,
+        extended::JPEG_2000 => extended::jpeg_2000(file)?,
+        extended::EXR => extended::linear(OpenExrDecoder::new(file)?, true)?,
+        extended::HDR => extended::linear(HdrDecoder::new(file)?, false)?,
         _ => return Ok(None),
     };
     Ok(Some(Source::Still(image)))
@@ -203,15 +225,17 @@ fn moving(decoder: impl AnimationDecoder<'static>) -> Source {
 /// How many bytes a picture takes once it is decoded, or at most. Reads only the start of the
 /// file.
 pub fn decoded_size(path: &Path) -> Option<u64> {
-    let (width, height) = match formats::identify_file(path).ok()??.mime {
-        SVG => (svg::LONGEST_SIDE, svg::LONGEST_SIDE),
-        JXL => JxlDecoder::new(File::open(path).ok()?).ok()?.dimensions(),
-        _ => {
+    let mime = formats::identify_file(path).ok()??.mime;
+    let size = || match mime {
+        SVG => Some((svg::LONGEST_SIDE, svg::LONGEST_SIDE)),
+        JXL => Some(JxlDecoder::new(File::open(path).ok()?).ok()?.dimensions()),
+        _ => extended::dimensions(mime, path).unwrap_or_else(|| {
             let reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
-            reader.into_dimensions().ok()?
-        }
+            reader.into_dimensions().ok()
+        }),
     };
-    Some(width as u64 * height as u64 * 4)
+    let (width, height) = unharmed(size).ok()??;
+    (width as u64 * height as u64).checked_mul(4)
 }
 
 impl Image {
@@ -231,10 +255,23 @@ fn limited<D: ImageDecoder>(mut decoder: D) -> ImageResult<D> {
     Ok(decoder)
 }
 
+/// Refuses a picture without pixels, and one that claims to be so large that asking for the memory
+/// could end the program. It takes at least 4 bytes a pixel once it is shown.
+fn check_size(width: u32, height: u32, bytes_per_pixel: u64) -> ImageResult<()> {
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels == 0 || pixels.saturating_mul(bytes_per_pixel.max(4)) > MOST_MEMORY {
+        let kind = LimitErrorKind::DimensionError;
+        return Err(ImageError::Limits(LimitError::from_kind(kind)));
+    }
+    Ok(())
+}
+
 fn still(decoder: impl ImageDecoder) -> ImageResult<Image> {
     let mut decoder = limited(decoder)?;
     // Cameras store how they were held. A damaged note about that is no reason to fail.
     let orientation = decoder.orientation().ok();
+    let (width, height) = decoder.dimensions();
+    check_size(width, height, decoder.color_type().bytes_per_pixel().into())?;
     let mut image = DynamicImage::from_decoder(decoder)?;
     if let Some(orientation) = orientation {
         image.apply_orientation(orientation);

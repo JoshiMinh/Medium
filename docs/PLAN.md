@@ -41,7 +41,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 |---|---|---|
 | Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; no HDR tone mapping |
 | Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed, comma and period step one picture, P marks a part to repeat | Keys can't be changed |
-| Pictures | All core formats, zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or extended formats; above about 50 MP nothing is prepared |
+| Pictures | All core formats and the extended ones but HEIC (which add 0.44 MB to the installer), zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or HEIC; above about 50 MP nothing is prepared. EXR and HDR are clipped at white; of a DDS file only the first picture, and a few old kinds of pixel are refused |
 | Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
 | Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |
@@ -69,7 +69,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Sound | cpal; native WASAPI later | Apache-2.0 |
 | Speed without pitch change | Signalsmith Stretch | MIT |
 | Styled subtitles | libass, dynamic because of FriBidi | ISC / LGPL |
-| Pictures | `image`, `jxl`, `resvg`; LibRaw (dynamic) for RAW | MIT/Apache, BSD-3, LGPL or CDDL |
+| Pictures | `image`, `jxl`, `resvg`; `image_dds`, `hayro-jpeg2000`, `pcx`; LibRaw (dynamic) for RAW | MIT/Apache, BSD-3, LGPL or CDDL |
 | Local data | TOML settings, a text file for history | MIT/Apache-2.0 |
 
 ```
@@ -225,7 +225,8 @@ Done when: each has tests and playback targets still hold.
 ### D. Picture formats and colour
 
 - Camera RAW: embedded preview, then LibRaw on zoom (L). A RAW beside a JPEG must no longer show a message.
-- Extended formats: heic and heif, jp2, j2k, qoi, tga, dds, exr, hdr, pnm, pcx, cur (M).
+- HEIC and HEIF, once section 9 allows it (M). The other extended formats are built.
+- Extended formats, what is left: tone mapping of EXR and HDR (with E); DDS kinds R5G6B5, L8 and A8L8, and coding the light of BC6H and other floating point textures, which look too dark (S).
 - ICC colour profiles and more than 8 bits (M).
 - AVIF made of tiles; more than the first page of TIFF and first image of moving JPEG XL (S).
 - Tiles for very large pictures (M).
@@ -314,7 +315,7 @@ Done when: the same test set passes on all three.
 
 ### K. Release readiness
 
-- CI that builds and tests the app (only the website has a workflow).
+- CI that builds and tests the app: `.github/workflows/app.yml`, not yet run on GitHub. Its runners have no GPU or sound device, so `.github/test.ps1` leaves out the tests that need one.
 - Screen reader support (Slint offers it only through its own window code).
 - Translations from one catalogue.
 - Signing, updates, winget.

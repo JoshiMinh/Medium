@@ -27,7 +27,10 @@ fn pixel(image: &Image, x: u32, y: u32) -> [u8; 4] {
 
 #[test]
 fn still_pictures_look_the_same_in_every_format() {
-    let images = test_media::STILLS.map(|recipe| {
+    let recipes = test_media::STILLS
+        .iter()
+        .chain(&test_media::EXTENDED_STILLS);
+    let images = recipes.map(|recipe| {
         let images = all(recipe.file().expect("make the test file"), usize::MAX);
         assert_eq!(images.len(), 1, "{}", recipe.name);
         let (image, _) = images.into_iter().next().unwrap();
@@ -35,6 +38,7 @@ fn still_pictures_look_the_same_in_every_format() {
         assert_eq!(image.pixels.len(), 300 * 200 * 4);
         (recipe.name, image)
     });
+    let images: Vec<_> = images.collect();
     let png = &images[0].1;
     assert!(pixel(png, 0, 0) != pixel(png, 60, 0), "there are bars");
     for (name, image) in &images {
@@ -108,7 +112,8 @@ fn pictures_too_large_for_a_gpu_are_reduced() {
 
 #[test]
 fn the_size_is_known_without_decoding() {
-    for recipe in test_media::STILLS.iter().chain(&test_media::MOVING) {
+    let recipes = test_media::STILLS.iter().chain(&test_media::MOVING);
+    for recipe in recipes.chain(&test_media::EXTENDED_STILLS) {
         let file = recipe.file().unwrap();
         let pixels = all(file.clone(), 1).remove(0).0.pixels;
         assert_eq!(decoded_size(&file), Some(pixels.len() as u64), "{file:?}");
@@ -201,4 +206,214 @@ fn hostile_drawings_do_not_end_the_program() {
     }
     let itself = r##"<g id="a"><use href="#a"/></g>"##;
     println!("in itself: {:?}", draw("loop.svg", itself).map(|i| i.width));
+}
+
+#[test]
+fn pictures_with_one_channel_open() {
+    for recipe in &test_media::GREY_STILLS {
+        let image = all(recipe.file().expect("make the test file"), 1)
+            .remove(0)
+            .0;
+        assert_eq!((image.width, image.height), (30, 20), "{}", recipe.name);
+        assert_eq!(pixel(&image, 3, 10), [255; 4], "{}", recipe.name);
+        assert_eq!(pixel(&image, 26, 10), [0, 0, 0, 255], "{}", recipe.name);
+    }
+}
+
+#[test]
+fn light_is_coded_for_the_screen_and_keeps_its_opacity() {
+    let file = test_media::CLEAR_EXR.file().expect("make the test file");
+    let [red, green, blue, opacity] = pixel(&all(file, 1).remove(0).0, 5, 5);
+    // The colour itself has a quarter of the light, which sRGB codes as 137. Multiplied by the
+    // opacity again, that is 69.
+    assert_eq!(opacity, 128);
+    assert!(red.abs_diff(69) <= 1, "{red}");
+    assert_eq!((red, red), (green, blue));
+}
+
+/// Opens a file made by hand.
+fn open(name: &str, data: &[u8]) -> Result<Image, String> {
+    let path = write(name, data);
+    let image = Images::open(&path).and_then(|mut images| images.next_image());
+    if let Ok(Some((image, _))) = &image {
+        assert_eq!(
+            decoded_size(&path),
+            Some(image.pixels.len() as u64),
+            "{name}"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+    image.map(|image| image.unwrap().0)
+}
+
+fn numbers(values: &[u32]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect()
+}
+
+/// A DDS file: the kind of its pixels as the header says it, then the pixels.
+fn dds(width: u32, height: u32, kind: [u32; 7], dx10: &[u32], pixels: &[u8]) -> Vec<u8> {
+    // Size of the header, which fields count, height, width, then pitch, depth, smaller copies
+    // and 11 unused numbers. The kind of pixel is 32 bytes, and 5 numbers follow it.
+    let mut data = b"DDS ".to_vec();
+    data.extend(numbers(&[124, 0x1007, height, width]));
+    data.extend([0; 14 * 4]);
+    data.extend(numbers(&[32]));
+    data.extend(numbers(&kind));
+    data.extend(numbers(&[0x1000, 0, 0, 0, 0]));
+    data.extend(numbers(dx10));
+    data.extend(pixels);
+    data
+}
+
+fn four_letters(letters: &[u8; 4]) -> [u32; 7] {
+    [4, u32::from_le_bytes(*letters), 0, 0, 0, 0, 0]
+}
+
+/// Blue, green, red and a fourth byte, each in its own byte.
+fn bgra(flags: u32, opacity_mask: u32) -> [u32; 7] {
+    [flags, 0, 32, 0xFF_0000, 0xFF00, 0xFF, opacity_mask]
+}
+
+#[test]
+fn textures_open_compressed_and_not() {
+    let pixels = [30, 20, 10, 40].repeat(16);
+    // With opacity, and without, where the fourth byte means nothing.
+    let image = open("a.dds", &dds(4, 4, bgra(0x41, 0xFF00_0000), &[], &pixels)).unwrap();
+    assert_eq!(pixel(&image, 3, 3), [2, 3, 5, 40]);
+    let image = open("x.dds", &dds(4, 4, bgra(0x40, 0), &[], &pixels)).unwrap();
+    assert_eq!(pixel(&image, 3, 3), [10, 20, 30, 255]);
+    // A block of 4 by 4 pixels in the oldest compression: two colours, then which one each takes.
+    let red = [0x00, 0xF8, 0x00, 0x00, 0, 0, 0, 0];
+    let image = open("1.dds", &dds(4, 4, four_letters(b"DXT1"), &[], &red)).unwrap();
+    assert_eq!(pixel(&image, 2, 2), [255, 0, 0, 255]);
+    // And in the newest, BC7, which the DX10 part of a header names. Mode 6: the mode, two ends of
+    // red, green, blue and opacity in 7 bits each, a last bit for each end, and where each pixel
+    // lies between them.
+    let ends = [127, 127, 0, 0, 0, 0, 127, 127];
+    let mut block: u128 = 1 << 6;
+    for (i, end) in ends.iter().enumerate() {
+        block |= end << (7 + 7 * i);
+    }
+    block |= 0b11 << 63;
+    let data = dds(
+        4,
+        4,
+        four_letters(b"DX10"),
+        &[98, 3, 0, 1, 0],
+        &block.to_le_bytes(),
+    );
+    let image = open("7.dds", &data).unwrap();
+    assert_eq!(pixel(&image, 1, 1), [255, 1, 1, 255]);
+}
+
+/// A cursor of the given pictures: side, hot spot and the file of each.
+fn cursor(pictures: &[(u8, u16, Vec<u8>)]) -> Vec<u8> {
+    let mut data = vec![0, 0, 2, 0, pictures.len() as u8, 0];
+    let mut at = 6 + 16 * pictures.len() as u32;
+    for (side, spot, picture) in pictures {
+        data.extend([*side, *side, 0, 0]);
+        data.extend([*spot, *spot].iter().flat_map(|value| value.to_le_bytes()));
+        data.extend(numbers(&[picture.len() as u32, at]));
+        at += picture.len() as u32;
+    }
+    for (_, _, picture) in pictures {
+        data.extend(picture);
+    }
+    data
+}
+
+/// A square of one colour as cursors store it: a BMP without its first header, twice as high for
+/// the mask that follows.
+fn bitmap(side: u32, blue_green_red_opacity: [u8; 4]) -> Vec<u8> {
+    let mut data = numbers(&[40, side, side * 2]);
+    data.extend([1, 0, 32, 0]);
+    data.extend([0; 6 * 4]);
+    data.extend(blue_green_red_opacity.repeat((side * side) as usize));
+    data.extend(vec![0; (side.div_ceil(32) * 4 * side) as usize]);
+    data
+}
+
+#[test]
+fn cursors_show_their_largest_picture_wherever_the_hot_spot_is() {
+    // The small one has the hot spot that reads as the higher colour depth.
+    let small = (16, 15, bitmap(16, [255, 0, 0, 255]));
+    let large = (32, 0, bitmap(32, [0, 0, 255, 255]));
+    let image = open("two.cur", &cursor(&[small, large])).unwrap();
+    assert_eq!((image.width, image.height), (32, 32));
+    assert_eq!(pixel(&image, 5, 5), [255, 0, 0, 255]);
+    assert!(open("none.cur", &cursor(&[])).is_err());
+}
+
+/// Cuts and changes files of the extended formats every way that is cheap to try.
+#[test]
+fn damaged_extended_files_do_not_end_the_program() {
+    let recipes = test_media::EXTENDED_STILLS
+        .iter()
+        .chain(&test_media::GREY_STILLS);
+    let mut samples: Vec<(String, Vec<u8>)> = recipes
+        .map(|recipe| {
+            let data = std::fs::read(recipe.file().expect("make the test file")).unwrap();
+            (recipe.name.into(), data)
+        })
+        .collect();
+    let pixels = [30, 20, 10, 40].repeat(16);
+    samples.push((
+        "made.dds".into(),
+        dds(4, 4, bgra(0x41, 0xFF00_0000), &[], &pixels),
+    ));
+    let block = [0; 16];
+    let data = dds(4, 4, four_letters(b"DX10"), &[98, 3, 0, 1, 0], &block);
+    samples.push(("made-7.dds".into(), data));
+    samples.push((
+        "made.cur".into(),
+        cursor(&[(16, 0, bitmap(16, [1, 2, 3, 4]))]),
+    ));
+    // At the same time, since writing the thousands of files is what takes long.
+    std::thread::scope(|scope| {
+        for (name, data) in &samples {
+            scope.spawn(move || damage(name, data));
+        }
+    });
+}
+
+fn damage(name: &str, data: &[u8]) {
+    let try_one = |data: &[u8]| {
+        let path = write(&format!("damaged-{name}"), data);
+        // Whatever happens, it must end.
+        let _ = Images::open(&path).and_then(|mut images| images.next_image());
+        decoded_size(&path);
+        std::fs::remove_file(path).unwrap();
+    };
+    for length in [0, 3, 12, 20, 40, 130, data.len() / 2, data.len() - 1] {
+        try_one(&data[..length.min(data.len())]);
+    }
+    // The headers, where sizes and kinds are.
+    for at in 0..data.len().min(160) {
+        for value in [0, 1, 0x7F, 0xFF] {
+            let mut damaged = data.to_vec();
+            damaged[at] = value;
+            try_one(&damaged);
+        }
+    }
+}
+
+#[test]
+fn pictures_that_claim_to_be_huge_are_refused() {
+    let huge = 100_000;
+    let texture = dds(huge, huge, bgra(0x41, 0xFF00_0000), &[], &[0; 64]);
+    assert!(open("huge.dds", &texture).is_err());
+    let mut qoi = b"qoif".to_vec();
+    qoi.extend([huge.to_be_bytes(), huge.to_be_bytes()].concat());
+    qoi.extend([4, 0]);
+    assert!(open("huge.qoi", &qoi).is_err());
+    assert!(open("huge.ppm", b"P6\n100000 100000\n255\n").is_err());
+    assert!(open("empty.ppm", b"P6\n0 0\n255\n").is_err());
+    // TGA says its size in 2 bytes each, so 65535 is the most.
+    let mut tga = [0; 18];
+    (tga[2], tga[16]) = (2, 32);
+    tga[12..16].fill(0xFF);
+    assert!(open("huge.tga", &tga).is_err());
 }

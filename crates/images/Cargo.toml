@@ -9,10 +9,15 @@ publish.workspace = true
 flate2 = "1"
 image = { version = "0.25.10", default-features = false, features = [
     "bmp",
+    "exr",
     "gif",
+    "hdr",
     "ico",
     "jpeg",
     "png",
+    "pnm",
+    "qoi",
+    "tga",
     "tiff",
     "webp",
 ] }
@@ -25,6 +30,12 @@ jxl-image-rs-integration = { version = "0.8", default-features = false, features
 # For thumbnails: it decodes a large JPEG at an eighth of its size, which `image` can't.
 jpeg-decoder = { version = "0.3", default-features = false }
 medium-core.workspace = true
+# DDS textures. `image` reads only the three oldest of their compressions. Without `encode`, which
+# brings a compressor written in another language.
+image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "image"] }
+# JPEG 2000, without unsafe code of its own.
+hayro-jpeg2000 = { version = "0.6", default-features = false, features = ["image", "simd", "std"] }
+pcx = "0.2"
 # The version that Slint uses too.
 resvg = { version = "0.49", default-features = false, features = [
     "raster-images",

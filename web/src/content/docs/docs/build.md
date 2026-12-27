@@ -3,7 +3,7 @@ title: Build the app
 description: Build and run the app from its source code on Windows.
 ---
 
-Until there is an installer, you build the app from its source code. These steps are for Windows, the only system it has been run on.
+Until there is something to download, you build the app from its source code. These steps are for Windows, the only system it has been run on.
 
 ## What you need
 

@@ -36,12 +36,15 @@ pub fn open(choice: &GpuChoice) -> Result<(wgpu::Instance, wgpu::Adapter), Strin
 
 fn open_one(instance: &wgpu::Instance, choice: &GpuChoice) -> Option<wgpu::Adapter> {
     let hal = unsafe { instance.as_hal::<Dx12>() }?;
+    // A build server has no GPU. Its tests draw with the software renderer of Windows, which the
+    // app otherwise never uses.
+    let in_software = std::env::var_os("MEDIUM_SOFTWARE_GPU").is_some();
     let mut adapters: Vec<(DXGI_ADAPTER_DESC1, bool)> = (0..)
         .map_while(|i| unsafe { hal.raw_factory4().EnumAdapters1(i) }.ok())
         .filter_map(|adapter| {
             let details = unsafe { adapter.GetDesc1() }.ok()?;
-            let is_real = details.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0;
-            is_real.then(|| (details, has_main_display(&adapter)))
+            let is_software = details.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0;
+            (is_software == in_software).then(|| (details, has_main_display(&adapter)))
         })
         .collect();
     match choice {
