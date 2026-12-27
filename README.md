@@ -26,7 +26,9 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | , and . | Pause, and show the picture of a video before or after this one |
 | P | Repeat a part: press where it starts, again where it ends, and a third time to stop |
 | Home | Go to the start |
-| Up, Down, mouse wheel | Volume. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
+| J, K | Sound 0.1 seconds earlier or later |
+| Ctrl+Left, Ctrl+Right | Previous or next chapter |
+| Up, Down, mouse wheel | Volume, up to 200%. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
 | + and -, 0, 1 | Enlarge or reduce a picture, fit it to the window, show it at full size |
 | R, L | Turn a picture right or left |
 | T | Show or hide the thumbnails below pictures. The wheel over them moves along the folder |
@@ -40,6 +42,8 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Ctrl+comma | Settings |
 | Ctrl+P | Private mode: nothing is remembered |
 | Tab, Enter | Move between buttons and press one |
+
+Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
 
 The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
 
@@ -82,7 +86,8 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | `crates/images/` | Decoding of picture files |
 | `crates/subtitles/` | Reading of subtitle files and their simple styles |
 | `crates/styled/` | Drawing of ASS subtitles with all their styles. The only crate that uses libass |
-| `crates/media/` | Reading and decoding. The only crate that uses FFmpeg |
+| `crates/edit/` | Changing and saving pictures |
+| `crates/media/` | Reading, decoding and copying. The only crate that uses FFmpeg |
 | `crates/audio/` | Sound output, and the clock that playback follows |
 | `crates/render/` | Drawing with the GPU |
 | `crates/ui/` | The interface. The only crate that uses Slint |

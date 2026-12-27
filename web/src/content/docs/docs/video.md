@@ -3,7 +3,7 @@ title: Play video and music
 description: Subtitles, sound tracks and the controls for playing.
 ---
 
-Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another moment. <kbd>A</kbd> and <kbd>D</kbd> jump back and forward, five seconds unless you change it in the settings, and <kbd>A</kbd> goes on jumping while it is held. The mouse wheel, <kbd>Up</kbd> and <kbd>Down</kbd> change the volume.
+Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another moment. <kbd>A</kbd> and <kbd>D</kbd> jump back and forward, five seconds unless you change it in the settings, and <kbd>A</kbd> goes on jumping while it is held. The mouse wheel, <kbd>Up</kbd> and <kbd>Down</kbd> change the volume. The keys and the wheel go up to 200%, which is louder than the file itself; very loud parts can then sound rough. The slider ends at 100%.
 
 Double click the video for full screen.
 
@@ -20,6 +20,10 @@ Press <kbd>P</kbd> where the part starts, and again where it ends. It then plays
 ## A minimised window
 
 Sound goes on. Pictures are not decoded until you bring the window back.
+
+## Chapters
+
+If a file has chapters, the bar shows a mark where each starts. <kbd>Ctrl+Right</kbd> goes to the next chapter and <kbd>Ctrl+Left</kbd> back.
 
 ## Speed
 
@@ -43,6 +47,22 @@ Press <kbd>S</kbd> to go to the next subtitles. After the last ones, they are of
 - **Your choice counts for the next videos too,** until you close the app.
 
 [Formats](../formats/#subtitles) lists the kinds of subtitle files.
+
+## Sound and picture apart
+
+<kbd>K</kbd> makes the sound come 0.1 seconds later and <kbd>J</kbd> earlier, up to 2 seconds. This starts again at zero with every file.
+
+## Cut without loss
+
+From a terminal, without opening a window:
+
+```powershell
+medium cut film.mp4 --from 1:00 --to 2:30 -o part.mp4
+medium extract-audio film.mp4 -o sound.m4a
+medium remove-audio film.mp4 -o silent.mp4
+```
+
+Nothing is encoded again, so this is quick and loses no quality, but a part of a video can only start on a keyframe, which can be a few seconds before the time you give. Nothing is overwritten. On Windows, the terminal does not wait for the app: add `| Out-Host` to make it.
 
 ## Sound tracks
 

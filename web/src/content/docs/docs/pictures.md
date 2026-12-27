@@ -31,3 +31,18 @@ The pictures before and after are prepared in advance, up to about 50 megapixels
 - **SVG files are drawn on white,** like in a browser.
 - **Animated** GIF, PNG, WebP and AVIF pictures move. An animated JPEG XL shows its first image.
 - **A TIFF with several pages** shows the first one.
+
+## Edit and convert
+
+From a terminal, without opening a window:
+
+```powershell
+medium convert photo.png -o photo.jpg --quality 85
+medium crop photo.jpg --ratio 16:9 -o wide.jpg
+medium crop photo.jpg --rect 0,0,800,600 -o corner.png
+medium resize photo.jpg --max 1600 -o small.jpg
+medium rotate photo.jpg 90 -o turned.jpg
+medium flip photo.jpg horizontal -o mirrored.jpg
+```
+
+The new name says the format: JPEG, PNG, WebP (without loss), TIFF, BMP or ICO. Nothing is overwritten. The colour profile is kept, but other details, such as the camera and the place, are not. A JPEG that is saved again loses a little quality.
