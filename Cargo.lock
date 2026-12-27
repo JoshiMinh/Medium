@@ -2818,6 +2818,7 @@ version = "0.1.0"
 dependencies = [
  "medium-audio",
  "medium-core",
+ "medium-edit",
  "medium-images",
  "medium-media",
  "medium-platform",
@@ -2845,6 +2846,14 @@ dependencies = [
  "chardetng",
  "encoding_rs",
  "toml_edit",
+]
+
+[[package]]
+name = "medium-edit"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "medium-images",
 ]
 
 [[package]]

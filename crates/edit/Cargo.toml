@@ -1,0 +1,21 @@
+[package]
+name = "medium-edit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The same as `medium-images`, which also says which formats are built.
+image = { version = "0.25.10", default-features = false, features = [
+    "bmp",
+    "ico",
+    "jpeg",
+    "png",
+    "tiff",
+    "webp",
+] }
+medium-images.workspace = true
+
+[lints]
+workspace = true
