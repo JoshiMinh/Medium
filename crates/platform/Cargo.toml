@@ -27,5 +27,9 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# Without `jiff`, the Trash of Linux records no time of deleting, and nothing can be brought back.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+trash = { version = "5.4", default-features = false, features = ["jiff"] }
+
 [lints]
 workspace = true
