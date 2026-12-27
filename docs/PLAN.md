@@ -54,8 +54,8 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 
 | What | Where | State |
 |---|---|---|
-| Keys, speed, delete, rename and move | `phase1-engine` | Committed |
-| Smaller installer (measured 2026-12-27, NVIDIA): trimmed FFmpeg 9.1, full link-time optimisation, DX12 only, previews before decoding, large JPEGs decoded at reduced size. Installer 18.1 MB from 49.6, installed 55 MB from 155. Strip filled: with previews 334 ms from 658, without 2.4 s from 2.8 (aim was 1.2). Next picture while thumbnails are made 21 ms from 28. Start and memory unchanged | `phase1-engine` | Merged. Before the merge, all 292 tests passed with the trimmed FFmpeg and 88 formats matched; installer itself not run. Open: keep reduced JPEG decoding, which missed its aim |
+| Keys, speed, delete, rename and move | `main` | Committed |
+| Smaller installer (measured 2026-12-27, NVIDIA): trimmed FFmpeg 9.1, full link-time optimisation, DX12 only, previews before decoding, large JPEGs decoded at reduced size. Installer 18.1 MB from 49.6, installed 55 MB from 155. Strip filled: with previews 334 ms from 658, without 2.4 s from 2.8 (aim was 1.2). Next picture while thumbnails are made 21 ms from 28. Start and memory unchanged | `main` | Merged. Before the merge, all 292 tests passed with the trimmed FFmpeg and 88 formats matched; installer itself not run. Open: keep reduced JPEG decoding, which missed its aim |
 
 ## 3. Architecture and rules
 
