@@ -1,0 +1,141 @@
+# Builds the Windows installer when a release is published, and adds it to that release. The tag
+# must be the version of Cargo.toml with a "v" in front, such as v0.7.0. Started by hand, it builds
+# the installer and keeps it with the run, to try this without a release.
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    # A first run also builds FFmpeg and libass.
+    timeout-minutes: 90
+    permissions:
+      # To add the installer to the release.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Check the tag against the version
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $packages = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages
+          $version = ($packages | Where-Object name -EQ 'medium').version
+          if ($env:TAG -cne "v$version") { throw "The tag is $env:TAG, but Cargo.toml says $version." }
+
+      # The same caches as app.yml, so that a release seldom builds these two again.
+      - name: Look for FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
+
+      - name: Look for libass
+        id: libass
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}\libass
+          key: libass-${{ runner.os }}-1
+
+      - name: Install the tools that build FFmpeg
+        id: msys2
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-nasm
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin;$env:PATH"
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          & "$env:VCPKG_ROOT\vcpkg.exe" install dav1d:x64-mingw-static-release `
+              zlib:x64-mingw-static-release bzip2:x64-mingw-static-release `
+              mp3lame:x64-mingw-static-release opus:x64-mingw-static-release `
+              aom:x64-mingw-static-release --host-triplet=x64-windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./packaging/windows/build-ffmpeg.ps1
+
+      - name: Keep FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      # FreeType comes from a server that often answers 429, so this tries again.
+      - name: Build libass
+        if: steps.libass.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          foreach ($try in 1..6) {
+              & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libass:x64-windows `
+                  --x-install-root="$env:RUNNER_TEMP\libass"
+              if (-not $LASTEXITCODE) { exit 0 }
+              if ($try -lt 6) { Start-Sleep -Seconds (60 * $try) }
+          }
+          exit 1
+
+      - name: Keep libass
+        if: steps.libass.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}\libass
+          key: ${{ steps.libass.outputs.cache-primary-key }}
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          # build.ps1 takes libass from where vcpkg installs by default.
+          $installed = "$env:VCPKG_INSTALLATION_ROOT\installed"
+          New-Item -ItemType Directory -Force $installed | Out-Null
+          Copy-Item -Recurse -Force "$env:RUNNER_TEMP\libass\x64-windows" $installed
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
+          ./packaging/windows/build.ps1
+          # A warning there is a lack that a release must not have.
+          if (-not (Test-Path target\package\Medium\ass-9.dll)) { throw 'libass is missing.' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: target/package/*-setup.exe
+          if-no-files-found: error
+
+      - name: Add the installer to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $setup = Get-Item target\package\Medium-*-setup.exe
+          gh release upload $env:TAG $setup.FullName --clobber

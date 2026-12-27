@@ -8,7 +8,10 @@
 AppId={{7B0E4C52-9D1A-4F6B-A3E8-2C5D91F04B17}
 AppName=Medium
 AppVersion={#Version}
-AppPublisher=StackBase Inc.
+; The list of installed apps shows the name alone; the version has its own column there.
+AppVerName=Medium
+UninstallDisplayName=Medium
+AppPublisher=StackBase, Inc.
 DefaultDirName={autopf}\Medium
 DisableProgramGroupPage=yes
 ; For the current user, without administrator rights.

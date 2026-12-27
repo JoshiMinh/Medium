@@ -163,6 +163,8 @@ It downloads FFmpeg's source, checks that it is the pinned file, and leaves the 
 
 It takes the FFmpeg of `target\ffmpeg` if there is one, and `FFMPEG_DIR` otherwise.
 
+On GitHub, publishing a release does this and adds the installer to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.7.0`.
+
 It leaves the installer and the collected program in `target\package`. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Windows lets only the user choose the default app, under Settings, Default apps.
 
 It is not ready to give to others: it is not signed, the Slint notice is missing, and the legal questions of the [plan](docs/PLAN.md) are open.

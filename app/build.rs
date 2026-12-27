@@ -17,7 +17,7 @@ fn main() {
         .set_icon(icon)
         .set("ProductName", PRODUCT_NAME)
         .set("FileDescription", PRODUCT_NAME)
-        .set("CompanyName", "StackBase Inc.")
+        .set("CompanyName", "StackBase, Inc.")
         .set(
             "LegalCopyright",
             "Copyright © 2026 StackBase Inc. All rights reserved.",
