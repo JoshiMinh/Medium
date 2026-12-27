@@ -1,0 +1,153 @@
+# Builds and tests the app on Windows, and checks every library against deny.toml. What this can't
+# cover, and why some tests are left out, is in .github/test.ps1.
+name: App
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - app/**
+      - assets/**
+      - crates/**
+      - third_party/**
+      - tools/**
+      - Cargo.toml
+      - Cargo.lock
+      - deny.toml
+      # A test holds its tables of formats and the registry together.
+      - docs/PLAN.md
+      - packaging/windows/build-ffmpeg.ps1
+      - .github/test.ps1
+      - .github/workflows/app.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+  # New advisories appear without any change here.
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
+
+  test:
+    runs-on: windows-2025
+    # A first run also builds FFmpeg and libass.
+    timeout-minutes: 90
+    env:
+      # Only to make test files. It has the encoders, and nothing of it is shipped.
+      FFMPEG_TOOL: ffmpeg-9.1-full_build
+      FFMPEG_TOOL_SHA256: 1a86f2c8b51b4990ae9a0b0f8bd4f345f5c79389d293ac3fda128a58ec507b16
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # The library that the app is built with, and that the installer ships.
+      - name: Look for FFmpeg
+        id: ffmpeg
+        uses: actions/cache@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
+
+      - name: Look for libass
+        id: libass
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}\libass
+          key: libass-${{ runner.os }}-1
+
+      - name: Install the tools that build FFmpeg
+        id: msys2
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-nasm
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin;$env:PATH"
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          & "$env:VCPKG_ROOT\vcpkg.exe" install dav1d:x64-mingw-static-release `
+              zlib:x64-mingw-static-release bzip2:x64-mingw-static-release --host-triplet=x64-windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./packaging/windows/build-ffmpeg.ps1
+
+      # Without it, the tests of styled subtitles pass without looking at anything.
+      - name: Build libass
+        if: steps.libass.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libass:x64-windows `
+              --x-install-root="$env:RUNNER_TEMP\libass"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Look for the ffmpeg program
+        id: tool
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}\${{ env.FFMPEG_TOOL }}
+          key: ${{ env.FFMPEG_TOOL_SHA256 }}
+
+      - name: Download the ffmpeg program
+        if: steps.tool.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $archive = "$env:RUNNER_TEMP\ffmpeg.7z"
+          $address = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1'
+          Invoke-WebRequest "$address/$env:FFMPEG_TOOL.7z" -OutFile $archive
+          $found = (Get-FileHash $archive -Algorithm SHA256).Hash
+          if ($found -ne $env:FFMPEG_TOOL_SHA256) { throw "Wrong SHA-256: $found" }
+          7z x $archive "-o$env:RUNNER_TEMP" -y | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Say where FFmpeg and libass are
+        shell: pwsh
+        run: |
+          $ffmpeg = "$env:GITHUB_WORKSPACE\target\ffmpeg\ffmpeg-9.1-lgpl-x64"
+          "FFMPEG_DIR=$ffmpeg" >> $env:GITHUB_ENV
+          "LIBCLANG_PATH=$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_ENV
+          "$ffmpeg\bin" >> $env:GITHUB_PATH
+          "$env:RUNNER_TEMP\libass\x64-windows\bin" >> $env:GITHUB_PATH
+          "$env:RUNNER_TEMP\$env:FFMPEG_TOOL\bin" >> $env:GITHUB_PATH
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The bindings are made from the headers of this FFmpeg.
+          key: ${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
+
+      - name: Keep the test files
+        uses: actions/cache@v6
+        with:
+          path: target/media/*.*
+          key: media-${{ env.FFMPEG_TOOL_SHA256 }}-${{ hashFiles('tools/test-media/src/**') }}
+
+      - name: Build
+        run: cargo build --workspace --all-targets --locked
+
+      - name: Test
+        shell: pwsh
+        run: ./.github/test.ps1
