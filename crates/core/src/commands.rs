@@ -50,6 +50,10 @@ pub enum Command {
     Mute,
     /// Plays the next sound track of the file, and the first one after the last.
     NextSoundTrack,
+    /// Opens the panel that edits the picture or trims the file, or closes it.
+    Edit,
+    /// Opens the panel that converts the file, or closes it.
+    Convert,
     /// Shows the next subtitles, or none after the last ones.
     NextSubtitles,
     /// Shows subtitles this many seconds later, or earlier if negative.
@@ -374,6 +378,16 @@ pub const COMMANDS: &[Entry] = &[
         name: "Next chapter",
         shortcuts: &[primary(Key::Right)],
         make: Make::Plain(|| Command::Chapter(true)),
+    },
+    Entry {
+        name: "Edit",
+        shortcuts: &[plain(Key::Letter('e'))],
+        make: Make::Plain(|| Command::Edit),
+    },
+    Entry {
+        name: "Convert",
+        shortcuts: &[plain(Key::Letter('c'))],
+        make: Make::Plain(|| Command::Convert),
     },
     Entry {
         name: "Subtitles earlier",

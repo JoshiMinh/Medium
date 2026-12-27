@@ -18,6 +18,7 @@ mod opening;
 mod options;
 mod organising;
 mod overlays;
+mod panels;
 mod player;
 mod preloads;
 mod previews;
@@ -125,6 +126,8 @@ enum Event {
     Thumbnail(filmstrip::Made),
     /// A picture for the seek bar, of the file with this number.
     Preview(u64, Arc<medium_ui::Preview>),
+    /// For the panel with this number.
+    Panel(u64, panels::Message),
     /// The folder dialog for this file has closed, with a folder or without.
     Folder(PathBuf, Option<PathBuf>),
     /// A delete, rename or move has ended.
@@ -228,6 +231,8 @@ struct App {
     passed_over: usize,
     preloads: Arc<Preloads>,
     filmstrip: Filmstrip,
+    /// Editing, trimming and converting.
+    panels: panels::Panels,
     /// The pictures above the seek bar.
     previews: previews::Previews,
     shown: Shown,
@@ -290,7 +295,12 @@ impl App {
         if matches!(command, Command::Open(_)) && self.are_settings_open() {
             self.toggle_settings();
         }
+        if self.panels.is_open() && !panels::allows(&command) {
+            return;
+        }
         match command {
+            Command::Edit => self.toggle_panel(false),
+            Command::Convert => self.toggle_panel(true),
             Command::Open(path) if formats::is_subtitles(&path) && self.has_video() => {
                 self.add_subtitles(path);
             }
@@ -465,6 +475,7 @@ impl App {
         self.organising.renaming = None;
         self.current = Some(current);
         self.previews.close();
+        self.panels.close();
         self.gpu_losses = 0;
         self.dragging = None;
         self.part = repeating::Part::default();
@@ -975,6 +986,7 @@ impl App {
                 }
                 _ => Vec::new(),
             },
+            editor: self.panels.view().map(Arc::new),
             preview: self.previews.picture(),
             speed: self.stage.pace().0,
             can_play: shown.can_play,
@@ -1229,6 +1241,23 @@ impl App {
             }
             return;
         }
+        // A panel takes the keyboard: its fields are written in, and its buttons are reached.
+        if self.panels.is_open() && (!primary || self.keys.alt_key()) {
+            match &event.logical_key {
+                Key::Named(NamedKey::Escape) => self.dismiss_panel(),
+                Key::Named(NamedKey::Tab) => self.controls.move_focus(self.keys.shift_key()),
+                Key::Named(NamedKey::Enter) if !event.repeat => self.controls.press_focused(),
+                Key::Named(NamedKey::Space) if self.panels.is_trimming() => {
+                    self.run(events, Command::PlayOrPause);
+                }
+                _ => {
+                    if let Some(typed) = keys::typed(event) {
+                        self.controls.write(typed);
+                    }
+                }
+            }
+            return;
+        }
         // Alt and Ctrl together write some characters.
         if self.are_settings_open() && (!primary || self.keys.alt_key()) {
             if event.logical_key == Key::Named(NamedKey::Escape) {
@@ -1429,6 +1458,7 @@ impl ApplicationHandler<Event> for App {
                 Action::Run(command) => self.run(events, command),
                 Action::Seek(step, part) => self.drag(step, part),
                 Action::Point(part) => self.point_at(part),
+                Action::Edit(edit) => self.panel_edit(edit),
                 Action::Zoom(part) => self.look(|lens, room| lens.zoom_to_part(room, part)),
                 Action::Wheel(steps) => self.turn_wheel(steps),
                 Action::Scroll(steps) => self.filmstrip.scroll(steps),
@@ -1457,6 +1487,7 @@ impl ApplicationHandler<Event> for App {
             }
             Event::Thumbnail(made) => self.filmstrip.take(made),
             Event::Preview(file, picture) => self.previews.take(file, picture),
+            Event::Panel(session, message) => self.panel_message(session, message),
             Event::Folder(path, folder) => {
                 self.choosing = false;
                 if let Some(folder) = folder {
@@ -1541,7 +1572,10 @@ impl ApplicationHandler<Event> for App {
                 let has_strip = self.shown.page == Some(Page::Picture)
                     && self.filmstrip.is_shown()
                     && self.controls.is_open();
-                match self.shown.page == Some(Page::Sound) || has_strip || self.are_settings_open()
+                match self.shown.page == Some(Page::Sound)
+                    || has_strip
+                    || self.are_settings_open()
+                    || self.panels.is_open()
                 {
                     true => self.controls.turn_wheel(steps),
                     false => self.turn_wheel(steps),
@@ -1680,6 +1714,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         preloads: Arc::default(),
         filmstrip: Filmstrip::default(),
         previews: Default::default(),
+        panels: Default::default(),
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,

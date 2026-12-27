@@ -1,0 +1,495 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+// The panels that trim, edit and convert. They only show what the app says, and report where the
+// pointer is and what was pressed.
+
+import { Look } from "look.slint";
+import { Drag, Icons, IconButton, Pressable } from "parts.slint";
+
+export enum EditorKind { none, picture, trim, convert }
+
+export struct Editor {
+    kind: EditorKind,
+    title: string,
+    /// The picture as it is turned, and its width divided by its height.
+    picture: image,
+    shape: float,
+    /// Small pictures along the video.
+    frames: [image],
+    /// The part that is kept, as parts of the picture: left, top, width and height.
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    /// The part of the file that is kept, and where playback is, from 0 to 1.
+    from: float,
+    to: float,
+    now: float,
+    info: string,
+    note: string,
+    /// The ratio, what to keep or what to convert to, and the format of a picture.
+    choice: int,
+    format: int,
+    quality: float,
+    /// The two fields: width and height, or start and end.
+    first: string,
+    second: string,
+    /// There is only sound, so there is less to choose.
+    sound-only: bool,
+    /// Below zero while nothing is being converted.
+    progress: float,
+    busy: bool,
+}
+
+/// What the panels report.
+export global Editing {
+    callback press(what: string, index: int);
+    callback point(what: string, step: Drag, x: float, y: float);
+    callback write(what: string, text: string);
+}
+
+component Words inherits Text {
+    color: Look.ink;
+    font-size: Look.body;
+    vertical-alignment: center;
+}
+
+component Quiet inherits Words {
+    color: Look.quiet;
+    font-size: Look.small;
+    wrap: word-wrap;
+}
+
+component Choice inherits Pressable {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <bool> main;
+    label: root.text;
+    height: 40px;
+    min-width: max(words.preferred-width + 20px, 44px);
+    border-radius: 6px;
+    Rectangle {
+        border-radius: 6px;
+        background: root.main ? Look.accent : root.chosen ? Look.accent.with-alpha(22%) : root.has-hover ? Look.hover : Look.panel;
+        border-width: root.main ? 0px : root.chosen ? 2px : 1px;
+        border-color: root.chosen ? Look.accent : Look.line;
+        opacity: root.enabled ? 1 : 0.4;
+    }
+    words := Words {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        horizontal-alignment: center;
+        color: root.main ? #09090b : Look.ink;
+        opacity: root.enabled ? 1 : 0.4;
+    }
+}
+
+component Choices inherits HorizontalLayout {
+    in property <[string]> texts;
+    /// The index that the first one stands for.
+    in property <int> first;
+    in property <int> chosen;
+    in property <string> what;
+    spacing: 6px;
+    for text[i] in root.texts: Choice {
+        text: text;
+        chosen: root.chosen == root.first + i;
+        pressed => { Editing.press(root.what, root.first + i); }
+    }
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> what;
+    spacing: 8px;
+    changed value => {
+        if (!input.has-focus) {
+            input.text = root.value;
+        }
+    }
+    Quiet {
+        text: root.label;
+        wrap: no-wrap;
+    }
+    Rectangle {
+        width: 84px;
+        height: 36px;
+        border-radius: 6px;
+        background: Look.panel;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Look.accent : Look.line;
+        input := TextInput {
+            x: 10px;
+            width: parent.width - 20px;
+            height: 100%;
+            text: root.value;
+            color: Look.ink;
+            font-size: Look.body;
+            vertical-alignment: center;
+            single-line: true;
+            accessible-role: text-input;
+            accessible-label: root.label;
+            edited => { Editing.write(root.what, self.text); }
+        }
+    }
+}
+
+/// Reports where the pointer is over it, as parts of its size.
+component Surface inherits TouchArea {
+    in property <string> what;
+    function report(step: Drag) {
+        Editing.point(root.what, step, self.mouse-x / self.width, self.mouse-y / self.height);
+    }
+    pointer-event(event) => {
+        if (event.button == PointerEventButton.left) {
+            if (event.kind == PointerEventKind.down) {
+                root.report(Drag.start);
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.report(Drag.end);
+            }
+        }
+    }
+    moved => { root.report(Drag.move); }
+    // Nothing behind gets the wheel.
+    scroll-event => { accept }
+}
+
+component PictureEditor inherits Rectangle {
+    in property <Editor> editor;
+    property <length> side: min(320px, root.width * 45%);
+    property <length> room-width: root.width - root.side - 48px;
+    property <length> room-height: root.height - 88px;
+    property <length> shown-width: min(root.room-width, root.room-height * max(root.editor.shape, 0.01));
+    property <length> shown-height: root.shown-width / max(root.editor.shape, 0.01);
+    background: #000000;
+    TouchArea {
+        scroll-event => { accept }
+    }
+
+    Rectangle {
+        x: 24px + (root.room-width - self.width) / 2;
+        y: 24px + (root.room-height - self.height) / 2;
+        width: root.shown-width;
+        height: root.shown-height;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.editor.picture;
+        }
+        // What will be cut away.
+        for part in [
+            { x: 0.0, y: 0.0, w: 1.0, h: root.editor.top },
+            { x: 0.0, y: root.editor.top + root.editor.height, w: 1.0, h: 1.0 - root.editor.top - root.editor.height },
+            { x: 0.0, y: root.editor.top, w: root.editor.left, h: root.editor.height },
+            { x: root.editor.left + root.editor.width, y: root.editor.top, w: 1.0 - root.editor.left - root.editor.width, h: root.editor.height },
+        ]: Rectangle {
+            x: parent.width * part.x;
+            y: parent.height * part.y;
+            width: parent.width * max(part.w, 0);
+            height: parent.height * max(part.h, 0);
+            background: #000000a6;
+        }
+        crop := Rectangle {
+            x: parent.width * root.editor.left;
+            y: parent.height * root.editor.top;
+            width: parent.width * root.editor.width;
+            height: parent.height * root.editor.height;
+            border-width: 2px;
+            border-color: #fafafa;
+            for third in [1, 2]: Rectangle {
+                x: parent.width * third / 3;
+                width: 1px;
+                background: #ffffff66;
+            }
+            for third in [1, 2]: Rectangle {
+                y: parent.height * third / 3;
+                height: 1px;
+                background: #ffffff66;
+            }
+        }
+        for corner in [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]: Rectangle {
+            x: crop.x + crop.width * corner.x - 7px;
+            y: crop.y + crop.height * corner.y - 7px;
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            background: #fafafa;
+        }
+        Surface { what: "crop"; }
+    }
+    Quiet {
+        x: 24px;
+        y: root.height - 48px;
+        width: root.room-width;
+        text: root.editor.info;
+        horizontal-alignment: center;
+    }
+
+    Rectangle {
+        x: root.width - root.side;
+        width: root.side;
+        background: Look.back;
+        Flickable {
+            content-height: column.preferred-height;
+            column := VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                alignment: start;
+                HorizontalLayout {
+                    Words {
+                        text: "Edit picture";
+                        font-size: Look.heading;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        label: "Close";
+                        hint: "Close (Esc)";
+                        shape: Icons.close;
+                        at-edge: true;
+                        pressed => { Editing.press("close", 0); }
+                    }
+                }
+                Quiet { text: "Crop"; }
+                Choices { texts: ["Free", "Original", "1:1"]; what: "choice"; chosen: root.editor.choice; }
+                Choices { texts: ["4:3", "16:9", "9:16"]; what: "choice"; first: 3; chosen: root.editor.choice; }
+                Quiet { text: "Turn and flip"; }
+                Choices { texts: ["Left", "Right"]; what: "turn"; chosen: -1; }
+                Choices { texts: ["Mirror", "Upside down"]; what: "turn"; first: 2; chosen: -1; }
+                Quiet { text: "Size"; }
+                Field { label: "Width"; value: root.editor.first; what: "first"; alignment: start; }
+                Field { label: "Height"; value: root.editor.second; what: "second"; alignment: start; }
+                Quiet { text: "Save as"; }
+                Choices { texts: ["JPEG", "PNG", "WebP"]; what: "format"; chosen: root.editor.format; }
+                if root.editor.format == 0: HorizontalLayout {
+                    spacing: 6px;
+                    Choice {
+                        text: "−";
+                        label: "Less quality";
+                        pressed => { Editing.press("quality", -5); }
+                    }
+                    Words {
+                        text: "Quality " + round(root.editor.quality);
+                        horizontal-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Choice {
+                        text: "+";
+                        label: "More quality";
+                        pressed => { Editing.press("quality", 5); }
+                    }
+                }
+                Choice {
+                    text: root.editor.busy ? "Working…" : "Save a copy";
+                    main: true;
+                    enabled: !root.editor.busy;
+                    pressed => { Editing.press("go", 0); }
+                }
+                Quiet {
+                    text: root.editor.note == "" ? "The original is never changed." : root.editor.note;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+component TrimEditor inherits Rectangle {
+    in property <Editor> editor;
+    TouchArea {
+        y: 0;
+        height: parent.height - panel.height;
+        scroll-event => { accept }
+    }
+    panel := Rectangle {
+        y: parent.height - self.height;
+        height: 208px;
+        background: Look.back;
+        TouchArea {
+            scroll-event => { accept }
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 16px;
+                Words {
+                    text: "Trim";
+                    font-size: Look.large;
+                }
+                Words {
+                    text: root.editor.info;
+                    color: Look.quiet;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                IconButton {
+                    label: "Close";
+                    hint: "Close (Esc)";
+                    shape: Icons.close;
+                    at-edge: true;
+                    pressed => { Editing.press("close", 0); }
+                }
+            }
+            strip := Rectangle {
+                height: 56px;
+                background: Look.panel;
+                clip: true;
+                for frame[i] in root.editor.frames: Image {
+                    x: strip.width * i / 12;
+                    width: strip.width / 12;
+                    height: parent.height;
+                    source: frame;
+                    image-fit: cover;
+                }
+                Rectangle {
+                    x: 0;
+                    width: parent.width * root.editor.from;
+                    background: #000000b3;
+                }
+                Rectangle {
+                    x: parent.width * root.editor.to;
+                    width: parent.width - self.x;
+                    background: #000000b3;
+                }
+                Rectangle {
+                    x: parent.width * root.editor.from;
+                    width: parent.width * (root.editor.to - root.editor.from);
+                    border-width: 3px;
+                    border-color: Look.accent;
+                }
+                for part in [root.editor.from, root.editor.to]: Rectangle {
+                    x: clamp(strip.width * part - 6px, 0px, strip.width - 12px);
+                    width: 12px;
+                    border-radius: 3px;
+                    background: Look.accent;
+                }
+                Rectangle {
+                    x: parent.width * root.editor.now;
+                    width: 2px;
+                    background: Look.ink;
+                }
+                Surface { what: "trim"; }
+            }
+            Quiet {
+                text: root.editor.note;
+                wrap: no-wrap;
+                overflow: elide;
+                height: 18px;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Choice {
+                    text: "Play the part";
+                    pressed => { Editing.press("play", 0); }
+                }
+                if !root.editor.sound-only: Choices {
+                    texts: ["Picture and sound", "Sound only", "No sound"];
+                    what: "choice";
+                    chosen: root.editor.choice;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Choice {
+                    text: root.editor.busy ? "Working…" : "Save a copy";
+                    main: true;
+                    enabled: !root.editor.busy;
+                    pressed => { Editing.press("go", 0); }
+                }
+            }
+        }
+    }
+}
+
+component ConvertEditor inherits Rectangle {
+    in property <Editor> editor;
+    property <bool> running: root.editor.progress >= 0;
+    background: #09090bdb;
+    TouchArea {
+        scroll-event => { accept }
+    }
+    Rectangle {
+        width: min(600px, parent.width - 24px);
+        height: min(column.preferred-height, parent.height - 24px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Look.line;
+        background: Look.back;
+        clip: true;
+        Flickable {
+            content-height: column.preferred-height;
+            column := VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                HorizontalLayout {
+                    Words {
+                        text: "Convert";
+                        font-size: Look.heading;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        label: "Close";
+                        hint: "Close (Esc)";
+                        shape: Icons.close;
+                        at-edge: true;
+                        pressed => { Editing.press("close", 0); }
+                    }
+                }
+                Quiet { text: root.editor.title; }
+                if !root.editor.sound-only: Quiet { text: "Video (AV1 and Opus, slow)"; }
+                if !root.editor.sound-only: Choices { texts: ["MP4", "WebM", "MKV"]; what: "choice"; chosen: root.editor.choice; }
+                if !root.editor.sound-only: Quiet { text: "Moving picture (30 s at most)"; }
+                if !root.editor.sound-only: Choices { texts: ["GIF"]; what: "choice"; first: 3; chosen: root.editor.choice; alignment: start; }
+                Quiet { text: "Sound only"; }
+                Choices { texts: ["MP3", "Opus", "FLAC", "WAV"]; what: "choice"; first: 4; chosen: root.editor.choice; }
+                Quiet { text: "Part"; }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Field { label: "From"; value: root.editor.first; what: "first"; }
+                    Field { label: "To"; value: root.editor.second; what: "second"; }
+                }
+                Quiet { text: root.editor.note; }
+                if root.running: Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Look.track;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * clamp(root.editor.progress, 0, 1);
+                        border-radius: 3px;
+                        background: Look.accent;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Words {
+                        text: root.editor.info;
+                        color: Look.quiet;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Choice {
+                        text: root.running ? "Stop" : "Cancel";
+                        pressed => { Editing.press(root.running ? "stop" : "close", 0); }
+                    }
+                    Choice {
+                        text: "Convert";
+                        main: true;
+                        enabled: !root.running;
+                        pressed => { Editing.press("go", 0); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component EditorView inherits Rectangle {
+    in property <Editor> editor;
+    if root.editor.kind == EditorKind.picture: PictureEditor { editor: root.editor; }
+    if root.editor.kind == EditorKind.trim: TrimEditor { editor: root.editor; }
+    if root.editor.kind == EditorKind.convert: ConvertEditor { editor: root.editor; }
+}

@@ -182,26 +182,7 @@ impl Tool {
 
     /// Does the work and says what was done.
     pub fn run(&self) -> Result<String, String> {
-        if self.output.symlink_metadata().is_ok() {
-            return Err(format!("{} is there already", self.output.display()));
-        }
-        // Written under another name first, so that no half-finished file gets the wanted one.
-        // It keeps the extension, which says what kind of file to write.
-        let name = self
-            .output
-            .file_name()
-            .ok_or("the new name is not a file")?;
-        let mut unfinished = OsString::from(format!(".medium-{}-", std::process::id()));
-        unfinished.push(name);
-        let unfinished = self.output.with_file_name(unfinished);
-        let done = self.write(&unfinished).and_then(|done| {
-            medium_platform::move_file(&unfinished, &self.output).map_err(|e| e.to_string())?;
-            Ok(done)
-        });
-        if done.is_err() {
-            let _ = fs::remove_file(&unfinished);
-        }
-        done
+        new_file(&self.output, |to| self.write(to))
     }
 
     fn write(&self, to: &Path) -> Result<String, String> {
@@ -219,11 +200,11 @@ impl Tool {
                 Ok(format!("{saved}, {width}x{height}"))
             }
             Task::Convert { from, to: until } => {
-                medium_media::convert(&self.input, to, *from, *until)?;
+                medium_media::convert(&self.input, to, *from, *until, &mut |_| true)?;
                 Ok(saved)
             }
             Task::Gif { from, to: until } => {
-                let count = write_gif(&self.input, to, *from, *until)?;
+                let count = write_gif(&self.input, to, *from, *until, &mut |_| true)?;
                 Ok(format!("{saved}, {count} pictures"))
             }
             Task::Copy(cut) => {
@@ -244,11 +225,38 @@ impl Tool {
     }
 }
 
-fn write_gif(
+/// Makes a file that is not there yet. It is written under another name first, so that no
+/// half-finished file gets the wanted one.
+pub fn new_file<T>(
+    output: &Path,
+    write: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
+    if output.symlink_metadata().is_ok() {
+        return Err(format!("{} is there already", output.display()));
+    }
+    // It keeps the extension, which says what kind of file to write.
+    let name = output.file_name().ok_or("the new name is not a file")?;
+    let mut unfinished = OsString::from(format!(".medium-{}-", std::process::id()));
+    unfinished.push(name);
+    let unfinished = output.with_file_name(unfinished);
+    let done = write(&unfinished).and_then(|done| {
+        medium_platform::move_file(&unfinished, output).map_err(|e| e.to_string())?;
+        Ok(done)
+    });
+    if done.is_err() {
+        let _ = fs::remove_file(&unfinished);
+    }
+    done
+}
+
+/// Writes a part of a video as a GIF. `progress` hears how much is done, and stops it by
+/// returning false.
+pub fn write_gif(
     input: &Path,
     output: &Path,
     from: Option<f64>,
     to: Option<f64>,
+    progress: &mut dyn FnMut(f64) -> bool,
 ) -> Result<u32, String> {
     let from = from.unwrap_or(0.0);
     let to = to.unwrap_or(f64::INFINITY);
@@ -267,6 +275,10 @@ fn write_gif(
     while let Some(shot) = shots.next(due - 0.001)? {
         if shot.time >= to {
             break;
+        }
+        let length = to.min(from + GIF_SECONDS) - from;
+        if !progress(((shot.time - from) / length).clamp(0.0, 1.0)) {
+            return Err("stopped".into());
         }
         // Longer ones take very much room.
         if due - from >= GIF_SECONDS {
@@ -290,7 +302,7 @@ fn write_gif(
 }
 
 /// Seconds from `90`, `1:30` or `0:01:30`.
-fn time(text: &str) -> Option<f64> {
+pub fn time(text: &str) -> Option<f64> {
     let parts: Vec<&str> = text.split(':').collect();
     if parts.len() > 3 {
         return None;

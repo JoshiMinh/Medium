@@ -464,12 +464,14 @@ fn display_matrix(stream: &Stream) -> Option<Vec<u8>> {
 }
 
 /// Writes `output`, whose extension says what kind of file it is, from the main picture and sound
-/// of `input`. Subtitles are left out. Replaces what is there, so give it a new name.
+/// of `input`. Subtitles are left out. Replaces what is there, so give it a new name. `progress`
+/// hears how much is done, from 0 to 1, and stops it by returning false.
 pub fn convert(
     input: &Path,
     output: &Path,
     from: Option<f64>,
     to: Option<f64>,
+    progress: &mut dyn FnMut(f64) -> bool,
 ) -> Result<(), String> {
     crate::check_libraries()?;
     let (from, to) = (from.unwrap_or(0.0).max(0.0), to.unwrap_or(f64::INFINITY));
@@ -544,6 +546,14 @@ pub fn convert(
     if from > 0.0 {
         source.seek(from).map_err(text)?;
     }
+    let end = source.duration().map_or(to, |length| to.min(length));
+    let length = end - from;
+    // The times of packets of one stream, so that the part done only goes up.
+    let leads = pictures
+        .as_ref()
+        .map(|p| p.from_stream)
+        .or(sounds.as_ref().map(|s| s.from_stream));
+    let mut done = 0.0f64;
     let mut wants_pictures = pictures.is_some();
     let mut wants_sound = sounds.is_some();
     while wants_pictures || wants_sound {
@@ -551,6 +561,15 @@ pub fn convert(
             break;
         };
         let stream = Packet::stream(&packet);
+        if Some(stream) == leads
+            && let Some(time) = source.time_of(&packet)
+            && length.is_finite()
+        {
+            done = done.max(((time - from) / length).clamp(0.0, 1.0));
+        }
+        if !progress(done) {
+            return Err("stopped".into());
+        }
         if let Some(pictures) = pictures.as_mut().filter(|p| p.from_stream == stream) {
             if wants_pictures {
                 pictures.decoder.push(Some(packet));

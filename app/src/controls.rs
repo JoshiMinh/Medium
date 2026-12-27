@@ -19,8 +19,8 @@ use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_ui::{
-    Action, CONTROLS_HEIGHT, Cursor, Interface, Page, Pointer, Preview, Recent, STRIP_HEIGHT,
-    TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
+    Action, CONTROLS_HEIGHT, Cursor, Editor, Interface, Page, Pointer, Preview, Recent,
+    STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
@@ -55,6 +55,8 @@ pub struct State {
     pub chapters: Vec<f64>,
     /// The picture at the place under the pointer on the seek bar.
     pub preview: Option<Arc<Preview>>,
+    /// The open panel.
+    pub editor: Option<Arc<Editor>>,
     pub speed: f64,
     pub can_play: bool,
     pub has_sound: bool,
@@ -476,7 +478,10 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             _ => false,
         };
         let rest = Duration::from_secs_f64(self.state.settings.number(Id::HideAfter));
-        let is_busy = is_used || self.state.dropping || self.state.renaming.is_some();
+        let is_busy = is_used
+            || self.state.dropping
+            || self.state.renaming.is_some()
+            || self.state.editor.is_some();
         (hides && !is_busy).then(|| self.used + rest)
     }
 
@@ -500,6 +505,14 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         let track = state.subtitles.as_ref();
         let subtitles = track.map_or(Vec::new(), |track| track.at(position));
         let note = state.note.as_ref().filter(|(_, until)| *until > now);
+        // Where playback is, on the strip of the panel that trims.
+        let editor = state.editor.as_ref().map(|editor| {
+            let mut editor = Editor::clone(editor);
+            if let Some(length) = state.duration.filter(|length| *length > 0.0) {
+                editor.now = ((position - state.start) / length).clamp(0.0, 1.0);
+            }
+            editor
+        });
         let view = View {
             page: state.page,
             awake,
@@ -513,6 +526,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             duration: state.duration,
             chapters: &state.chapters,
             preview: state.preview.as_deref(),
+            editor: editor.as_ref(),
             speed: state.speed,
             volume: state.level,
             muted: state.muted,

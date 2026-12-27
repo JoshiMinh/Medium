@@ -2,6 +2,7 @@
 
 import { Filmstrip, Tile } from "filmstrip.slint";
 import { Look } from "look.slint";
+import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
 import { App, Bubble, Drag, IconButton, Icons, PlainButton, Pressable, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
 import { Rename } from "rename.slint";
@@ -9,7 +10,7 @@ import { Setting, Settings } from "settings.slint";
 import { Drawing, Subtitles, Words } from "subtitles.slint";
 import { TitleBar } from "title-bar.slint";
 
-export { App, Look }
+export { Editing, Editor, EditorKind, App, Look }
 
 export enum Repeat { off, all, one }
 
@@ -435,6 +436,12 @@ component Controls {
                 is-on: root.repeat != Repeat.off;
             }
         }
+        if (root.is-picture || root.can-seek) && root.width >= 800px: Centred {
+            IconButton { command: "Edit"; shape: Icons.edit; }
+        }
+        if root.can-seek && !root.is-picture && root.width >= 880px: Centred {
+            IconButton { command: "Convert"; shape: Icons.convert; }
+        }
         if root.width >= 480px: Centred {
             IconButton { command: "Open file"; shape: Icons.folder; }
         }
@@ -544,6 +551,8 @@ export component Main inherits Window {
     callback wheel-turned(steps: float);
     /// The wheel was turned over the strip.
     callback strip-scrolled(steps: float);
+    in property <Editor> editor;
+    property <bool> editing: root.editor.kind != EditorKind.none;
     property <bool> has-strip: root.page == Page.picture && root.strip.length > 0;
 
     /// The list of songs needs room beside the name of the open one.
@@ -564,7 +573,7 @@ export component Main inherits Window {
     }
 
     property <bool> over-picture: root.page == Page.video || root.page == Page.picture;
-    property <bool> has-controls: root.over-picture || root.page == Page.sound;
+    property <bool> has-controls: (root.over-picture || root.page == Page.sound) && !root.editing;
 
     background: root.over-picture || root.page == Page.opening ? transparent : Look.back;
     default-font-size: Look.body;
@@ -604,7 +613,7 @@ export component Main inherits Window {
     }
 
     // The shade behind the controls. Subtitles lie over it, but under everything that takes clicks.
-    if root.over-picture: Rectangle {
+    if root.over-picture && !root.editing: Rectangle {
         y: parent.height - self.height;
         height: min(root.has-strip ? 260px : 220px, parent.height);
         opacity: root.awake ? 1 : 0;
@@ -728,7 +737,7 @@ export component Main inherits Window {
     }
 
     // After the controls, so that the keyboard reaches them first.
-    if root.has-queue: Queue {
+    if root.has-queue && !root.editing: Queue {
         x: root.width - self.width - max(root.width * 5%, 32px);
         y: root.queue-top;
         width: min(456px, root.width * 40%);
@@ -740,6 +749,13 @@ export component Main inherits Window {
         current: root.current-song;
         row-height: root.song-height;
         top <=> root.queue-offset;
+    }
+
+    if root.editing: EditorView {
+        y: root.bar;
+        width: 100%;
+        height: root.height - root.bar;
+        editor: root.editor;
     }
 
     if root.bar > 0px: TitleBar {

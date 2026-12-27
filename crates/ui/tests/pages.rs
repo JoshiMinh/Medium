@@ -146,7 +146,7 @@ fn the_keyboard_reaches_the_window_buttons_last() {
         title_bar: true,
         ..VIDEO
     });
-    let commands = (0..8).flat_map(|_| {
+    let commands = (0..10).flat_map(|_| {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         drawing.interface.take_actions()
@@ -158,7 +158,7 @@ fn the_keyboard_reaches_the_window_buttons_last() {
         Command::Maximise,
         Command::Quit,
     ];
-    assert_eq!(commands[4..], last.map(Action::Run));
+    assert_eq!(commands[6..], last.map(Action::Run));
 }
 
 #[test]
@@ -202,8 +202,8 @@ fn the_seek_bar_follows_the_pointer() {
 #[test]
 fn the_volume_slider_sets_the_volume() {
     let drawing = open(&VIDEO);
-    // Its middle: 88 wide, with 16 and three buttons of 44 and gaps of 4 to its right.
-    let x = SIZE.0 as f64 - LEFT - 3.0 * 48.0 - 16.0 - 44.0;
+    // Its middle: 88 wide, with 16 and five buttons of 44 and gaps of 4 to its right.
+    let x = SIZE.0 as f64 - LEFT - 5.0 * 48.0 - 16.0 - 44.0;
     let actions = click(&drawing, x, ROW);
     let Some(Action::Run(Command::SetVolume(volume))) = actions.first() else {
         panic!("{actions:?}");
@@ -215,7 +215,7 @@ fn the_volume_slider_sets_the_volume() {
 fn the_keyboard_reaches_every_button() {
     let drawing = open(&VIDEO);
     let mut found = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..7 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
@@ -223,6 +223,8 @@ fn the_keyboard_reaches_every_button() {
     let expected = [
         Command::PlayOrPause,
         Command::Mute,
+        Command::Edit,
+        Command::Convert,
         Command::ChooseFile,
         Command::Settings,
         Command::FullScreen,
@@ -416,8 +418,8 @@ fn sound_tracks_and_subtitles_have_buttons() {
     });
     let right = SIZE.0 as f64 - LEFT - 22.0;
     for (number, command) in [
-        (3.0, Command::NextSoundTrack),
-        (4.0, Command::NextSubtitles),
+        (5.0, Command::NextSoundTrack),
+        (6.0, Command::NextSubtitles),
     ] {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
@@ -471,7 +473,7 @@ fn music_can_be_shuffled_and_repeated() {
     let mut queue = album(3);
     let drawing = open(&playing(&queue));
     let right = SIZE.0 as f64 - LEFT - 22.0;
-    for (number, command) in [(3.0, Command::Repeat), (4.0, Command::Shuffle)] {
+    for (number, command) in [(5.0, Command::Repeat), (6.0, Command::Shuffle)] {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
     }
@@ -647,7 +649,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
     let drawing = open(&enlarged);
     let mut found = Vec::new();
     // Past the buttons of the folder.
-    for _ in 0..9 {
+    for _ in 0..10 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
@@ -659,6 +661,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
         Command::ZoomBy(ZOOM_STEP),
         Command::Fit,
         Command::Rotate(1),
+        Command::Edit,
         Command::ChooseFile,
         Command::Settings,
         Command::FullScreen,
@@ -776,8 +779,8 @@ fn the_keyboard_reaches_the_thumbnails_and_stays_with_the_file() {
         drawing.interface.take_actions()
     };
     let play = |number| [Action::Run(Command::PlayEntry(number))];
-    // After the buttons. A picture that fits can't get smaller, so there are eight.
-    let buttons: Vec<_> = (0..8).flat_map(|_| next()).collect();
+    // After the buttons. A picture that fits can't get smaller, so there are nine.
+    let buttons: Vec<_> = (0..9).flat_map(|_| next()).collect();
     assert_eq!(buttons.last(), Some(&Action::Run(Command::FullScreen)));
     for number in 2..=6 {
         assert_eq!(next(), play(number));

@@ -56,6 +56,14 @@ Press <kbd>S</kbd> to go to the next subtitles. After the last ones, they are of
 
 <kbd>K</kbd> makes the sound come 0.1 seconds later and <kbd>J</kbd> earlier, up to 2 seconds. This starts again at zero with every file.
 
+## Trim and convert
+
+Press <kbd>E</kbd>, or the pencil button, to trim. Drag the two ends of the strip, try the part with **Play the part**, choose what to keep and press **Save a copy**.
+
+Press <kbd>C</kbd>, or the button with two arrows, to convert. Choose the kind of file and, if you like, the part. **Stop** ends a conversion and leaves no file.
+
+The new file lies beside the original, which is never changed.
+
 ## Cut without loss
 
 From a terminal, without opening a window:

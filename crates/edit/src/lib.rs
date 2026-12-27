@@ -77,6 +77,7 @@ impl Output {
 }
 
 /// A picture that is being changed.
+#[derive(Clone)]
 pub struct Picture {
     image: DynamicImage,
     /// The colour profile.
@@ -154,6 +155,18 @@ impl Picture {
 
     pub fn size(&self) -> (u32, u32) {
         (self.image.width(), self.image.height())
+    }
+
+    /// A copy to look at, at most `side` wide and high: red, green, blue and opacity in rows.
+    pub fn preview(&self, side: u32) -> (u32, u32, Vec<u8>) {
+        let (width, height) = self.size();
+        let smaller = if width.max(height) > side {
+            self.image.thumbnail(side, side)
+        } else {
+            self.image.clone()
+        };
+        let smaller = smaller.into_rgba8();
+        (smaller.width(), smaller.height(), smaller.into_raw())
     }
 
     pub fn change(&mut self, change: Change) -> Result<(), String> {

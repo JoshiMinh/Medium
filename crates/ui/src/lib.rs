@@ -6,6 +6,7 @@
 //! The app describes what to show in a `View`. The interface draws it into a texture, which the
 //! render thread lays over the picture. What the user asked for waits in `take_actions`.
 
+mod editor;
 mod filmstrip;
 mod settings;
 mod songs;
@@ -33,6 +34,7 @@ mod generated {
     slint::include_modules!();
 }
 
+pub use editor::{Edit, Editor, Panel};
 pub use filmstrip::{STRIP_HEIGHT, Tile, strip_reach};
 pub use generated::Page;
 use generated::{App, Drag, Main};
@@ -83,6 +85,8 @@ pub struct View<'a> {
     pub duration: Option<f64>,
     /// Where each chapter starts, in seconds. The seek bar marks them.
     pub chapters: &'a [f64],
+    /// The open panel, if one trims, edits or converts.
+    pub editor: Option<&'a Editor>,
     /// The picture at the place under the pointer on the seek bar.
     pub preview: Option<&'a Preview>,
     /// How many times as fast as usual it plays.
@@ -174,6 +178,8 @@ pub enum Action {
     Seek(Step, f64),
     /// The pointer is over this part of the seek bar, or with nothing has left it.
     Point(Option<f64>),
+    /// Something was done in a panel.
+    Edit(Edit),
     /// The zoom slider was moved to this place.
     Zoom(f64),
     /// The picture was moved right and down, in the same units as the pointer.
@@ -242,6 +248,7 @@ pub struct Interface {
     duration: Rc<Cell<f64>>,
     /// The marks on the seek bar, as parts of the duration.
     chapters: RefCell<Vec<f32>>,
+    editor: editor::Shown,
     /// The number of the preview that the seek bar has, or zero.
     preview: Cell<u64>,
     /// The visible subtitles.
@@ -324,6 +331,7 @@ impl Interface {
             let actions = actions.clone();
             move |steps| actions.borrow_mut().push(Action::Scroll(steps.into()))
         });
+        editor::connect(&main, &actions);
         let strip = RefCell::new(filmstrip::Strip::open(&main));
         let interface = Self {
             canvas,
@@ -332,6 +340,7 @@ impl Interface {
             duration,
             chapters: RefCell::default(),
             preview: Cell::default(),
+            editor: editor::Shown::default(),
             subtitles: RefCell::default(),
             songs: RefCell::default(),
             strip,
@@ -442,6 +451,7 @@ impl Interface {
         }
         main.set_note(view.note.into());
         self.show_subtitles(view.subtitles);
+        self.editor.show(main, view.editor);
         let number = view.preview.map_or(0, |preview| preview.number);
         if self.preview.replace(number) != number {
             let picture = view.preview.map(|preview| {

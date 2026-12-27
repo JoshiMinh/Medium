@@ -15,13 +15,15 @@ fn sound_and_video_are_converted() {
         ("a.webm", true),
     ] {
         let to = folder.join(name);
-        convert(&file, &to, Some(1.5), Some(2.5)).unwrap();
+        convert(&file, &to, Some(1.5), Some(2.5), &mut |_| true).unwrap();
         let written = Input::open(&to).unwrap();
         assert_eq!(written.video().unwrap().is_some(), has_video, "{name}");
         assert!(written.audio().unwrap().is_some(), "{name}");
         let length = written.duration().unwrap();
         assert!((length - 1.0).abs() < 0.15, "{name}: {length}");
     }
+    let stopped = convert(&file, &folder.join("b.mp3"), None, None, &mut |_| false);
+    assert_eq!(stopped, Err("stopped".into()));
     let mut shots = Shots::open(&file, 160).unwrap();
     shots.seek(2.2).unwrap();
     let shot = shots.next(0.0).unwrap().unwrap();

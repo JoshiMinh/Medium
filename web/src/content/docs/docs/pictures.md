@@ -34,6 +34,8 @@ The pictures before and after are prepared in advance, up to about 50 megapixels
 
 ## Edit and convert
 
+Press <kbd>E</kbd>, or the pencil button. Drag on the picture to crop it, choose a ratio, turn or mirror it, type a new width or height, choose JPEG, PNG or WebP and press **Save a copy**. The new file lies beside the original.
+
 From a terminal, without opening a window:
 
 ```powershell

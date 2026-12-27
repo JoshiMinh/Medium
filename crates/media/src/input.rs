@@ -376,6 +376,16 @@ impl Input {
     }
 
     /// The length of the file in seconds, if it is known.
+    /// When a packet of this file is due, in seconds from its start.
+    pub(crate) fn time_of(&self, packet: &Packet) -> Option<f64> {
+        let raw = packet.raw();
+        let stamp = [raw.pts, raw.dts];
+        let stamp = stamp.into_iter().find(|t| *t != ff::MEDIUM_NO_TIME)?;
+        let base = unsafe { (*self.source(packet.stream())).time_base };
+        let unit = f64::from(base.num) / f64::from(base.den.max(1));
+        Some(stamp as f64 * unit - self.first_time())
+    }
+
     pub fn duration(&self) -> Option<f64> {
         let duration = unsafe { (*self.format).duration };
         (duration > 0).then(|| duration as f64 / ff::AV_TIME_BASE as f64)
