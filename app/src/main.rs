@@ -19,6 +19,7 @@ mod options;
 mod organising;
 mod overlays;
 mod panels;
+mod placing;
 mod player;
 mod preloads;
 mod previews;
@@ -247,6 +248,8 @@ struct App {
     dropping: bool,
     /// The file dialog is open.
     choosing: bool,
+    /// The file that is chosen next goes to the end of the list.
+    adding: bool,
     /// From 0 to 1.
     level: f64,
     muted: bool,
@@ -375,7 +378,21 @@ impl App {
                 self.held = None;
                 self.set_speed(speed);
             }
-            Command::ChooseFile => self.choose_file(),
+            Command::ChooseFile => {
+                self.adding = false;
+                self.choose_file();
+            }
+            Command::AddToList => {
+                self.adding = true;
+                self.choose_file();
+            }
+            Command::RemoveEntry(number) => {
+                self.queue.remove_at(number);
+            }
+            Command::MoveEntry(number, earlier) => {
+                self.queue.move_entry(number, earlier);
+            }
+            Command::SaveList => self.save_list(),
             Command::SetVolume(level) => self.set_volume(level, false),
             Command::ChangeVolume(steps) => self.change_volume(steps),
             Command::Mute => self.set_volume(self.level, !self.muted),
@@ -1360,6 +1377,10 @@ impl ApplicationHandler<Event> for App {
             .with_min_inner_size(LogicalSize::new(360.0, 240.0))
             .with_theme(self.theme())
             .with_visible(false);
+        let attributes = match self.options.place {
+            Place::Desktop => placing::restore(&self.settings, events, attributes),
+            Place::Background => attributes,
+        };
         let attributes = Os::window(events, attributes, self.options.place);
         match events.create_window(attributes) {
             Ok(window) => {
@@ -1368,6 +1389,7 @@ impl ApplicationHandler<Event> for App {
                     button_width: medium_ui::WINDOW_BUTTON_WIDTH,
                 };
                 Os::add_title_bar(&window, bar);
+                self.maximised = window.is_maximized();
                 self.window = Some(Arc::new(window));
             }
             Err(error) => {
@@ -1404,6 +1426,9 @@ impl ApplicationHandler<Event> for App {
                     has_sound: file.has_sound(),
                     video_size: file.video_size(),
                 };
+                if !file.has_sound() {
+                    self.stage.drop_spare();
+                }
                 self.file = Some(file);
                 self.passed_over = 0;
                 self.set_title(None);
@@ -1420,7 +1445,10 @@ impl ApplicationHandler<Event> for App {
                 }
                 self.fill_screen_if_wanted();
             }
-            Event::Opened(_, Err(problem)) => self.show_file_problem(&problem),
+            Event::Opened(_, Err(problem)) => {
+                self.stage.drop_spare();
+                self.show_file_problem(&problem);
+            }
             Event::Playlist(number, result) => {
                 if self.turns.is_current(number) {
                     self.open_playlist(result);
@@ -1513,7 +1541,10 @@ impl ApplicationHandler<Event> for App {
             Event::Chosen(path) => {
                 self.choosing = false;
                 if let Some(path) = path {
-                    self.run(events, Command::Open(path));
+                    match std::mem::take(&mut self.adding) {
+                        true => self.add_to_list(path),
+                        false => self.run(events, Command::Open(path)),
+                    }
                 }
             }
             Event::History(problem) => self.note(sentence(&problem)),
@@ -1574,7 +1605,9 @@ impl ApplicationHandler<Event> for App {
                         self.stage.set_hidden(window.is_minimized() == Some(true));
                     }
                 }
+                self.note_window();
             }
+            WindowEvent::Moved(_) => self.note_window(),
             WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(window) = &self.window {
                     self.controls.resize(window);
@@ -1642,6 +1675,7 @@ impl ApplicationHandler<Event> for App {
     }
 
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        self.note_follower();
         let now = Instant::now();
         while let Some((_, command)) = self.later.pop_front_if(|(time, _)| *time <= now) {
             self.run(events, command);
@@ -1765,6 +1799,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         pointer: None,
         dropping: false,
         choosing: false,
+        adding: false,
         level: if remembers {
             settings.part(Id::Volume)
         } else {

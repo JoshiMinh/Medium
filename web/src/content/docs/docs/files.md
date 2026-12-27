@@ -41,6 +41,12 @@ Open a playlist like any other file. The app then goes through the list instead 
 
 Be careful with playlists from strangers. An entry can point to another computer, and Windows then contacts that computer.
 
+## Change a list
+
+Beside music, the button above the list shows buttons that move a song up or down or take it out, and that add a file. The disk button saves the list as an M3U playlist beside its first song. Nothing on the disk is overwritten or deleted.
+
+A song follows the one before without a gap, and the window opens again at the size and place where you left it.
+
 ## Shuffle and repeat
 
 Both work for music and for playlists, with the buttons or these keys. The app remembers both for the next start, together with the volume. Repeating a single file is not remembered. You can turn this off in the settings.

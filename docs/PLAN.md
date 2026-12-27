@@ -50,8 +50,8 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
 | Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |
-| Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can't be made or changed; no internet entries; short pause between files |
-| Settings and history | Settings page and TOML file, history, private mode | Window size not remembered; panels have no thumbnails |
+| Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can be changed and saved as m3u8, but cue parts can't; no internet entries; no gap between songs has not been checked by ear |
+| Settings and history | Settings page and TOML file, history, private mode | Panels have no thumbnails |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
 | Packaging | Windows installer and Explorer thumbnail DLL | Not signed, Slint notice missing |
 
@@ -215,7 +215,6 @@ Done when: every target in section 7 is met or changed by decision.
 ### C. Playback
 
 - Seek bar thumbnails, made on demand and cached; keyframes first while dragging (M).
-- Gapless playback between separate files (M).
 - Sound output over native WASAPI, exclusive mode later; test more than two channels (M).
 - Closed captions inside the picture stream (M).
 - **New:** volume boost to 200% and loudness matching between files (S).
@@ -255,7 +254,7 @@ Mock-ups first: one top row for name and window buttons; one bottom bar with few
 Then build:
 
 - Command palette (Ctrl+K), with values, such as "speed 1.5".
-- Remember window size and place; a small always-on-top window.
+- A small always-on-top window.
 - Cover art and waveform for music; thumbnails on the start panels.
 - **New:** changeable keyboard shortcuts, from the command registry.
 

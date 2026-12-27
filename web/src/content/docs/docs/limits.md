@@ -34,7 +34,7 @@ The app is in development. This page says what to expect today.
 
 ## Playlists
 
-- **You can't make, change or save a playlist,** or open several files at once.
+- **You can't open several files at once.** A list whose songs are parts of one file, such as a cue sheet, can't be saved.
 - **Internet addresses are left out.** A note says how many.
 - **Playlists inside playlists are left out,** and automatic playlists of Windows Media Player can't be used.
 - **There is a short pause between separate files.** Songs of a cue sheet that follow each other in one file have none.

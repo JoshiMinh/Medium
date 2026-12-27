@@ -19,6 +19,14 @@ pub enum Command {
     Next,
     /// Plays an entry of the folder or playlist, counted from 1.
     PlayEntry(usize),
+    /// Takes an entry out of the list, counted from 1.
+    RemoveEntry(usize),
+    /// Moves an entry one place up or down in the list.
+    MoveEntry(usize, bool),
+    /// Lets the user choose a file to add to the list.
+    AddToList,
+    /// Saves the list as a playlist file.
+    SaveList,
     /// Plays the entries in a random order, or in that of the list again.
     Shuffle,
     /// Repeats the list, then only the open entry, then nothing.
@@ -264,6 +272,31 @@ pub const COMMANDS: &[Entry] = &[
         shortcuts: &[],
         // Numbers below 0 become 0, and there is no such entry.
         make: Make::WithNumber(|number| Command::PlayEntry(number as usize)),
+    },
+    Entry {
+        name: "Remove entry",
+        shortcuts: &[],
+        make: Make::WithNumber(|number| Command::RemoveEntry(number as usize)),
+    },
+    Entry {
+        name: "Move entry up",
+        shortcuts: &[],
+        make: Make::WithNumber(|number| Command::MoveEntry(number as usize, true)),
+    },
+    Entry {
+        name: "Move entry down",
+        shortcuts: &[],
+        make: Make::WithNumber(|number| Command::MoveEntry(number as usize, false)),
+    },
+    Entry {
+        name: "Add to list",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::AddToList),
+    },
+    Entry {
+        name: "Save list",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::SaveList),
     },
     // The next two have the shortcuts of the players that come with Windows.
     Entry {

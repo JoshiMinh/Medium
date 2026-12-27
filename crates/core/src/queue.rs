@@ -214,6 +214,58 @@ impl Queue {
         self.current()
     }
 
+    /// Adds an entry after the last one. A folder that is changed becomes a list of its own.
+    pub fn add(&mut self, entry: Entry) {
+        let mut entries = self.entries.to_vec();
+        entries.push(entry);
+        self.change(entries, self.at);
+    }
+
+    /// Takes an entry out by its number, counted from 1. The open one stays.
+    pub fn remove_at(&mut self, number: usize) -> bool {
+        let Some(gone) = number.checked_sub(1) else {
+            return false;
+        };
+        if gone >= self.entries.len() || gone == self.at {
+            return false;
+        }
+        let mut entries = self.entries.to_vec();
+        entries.remove(gone);
+        self.change(entries, self.at - usize::from(gone < self.at));
+        true
+    }
+
+    /// Lets an entry change places with the one before it, or with the one after it.
+    pub fn move_entry(&mut self, number: usize, earlier: bool) -> bool {
+        let Some(from) = number.checked_sub(1) else {
+            return false;
+        };
+        let to = match earlier {
+            true => from.checked_sub(1),
+            false => Some(from + 1),
+        };
+        let count = self.entries.len();
+        let Some(to) = to.filter(|to| *to < count && from < count) else {
+            return false;
+        };
+        let mut entries = self.entries.to_vec();
+        entries.swap(from, to);
+        let at = match self.at {
+            at if at == from => to,
+            at if at == to => from,
+            at => at,
+        };
+        self.change(entries, at);
+        true
+    }
+
+    fn change(&mut self, entries: Vec<Entry>, at: usize) {
+        self.entries = Entries(entries.into());
+        self.at = at;
+        (self.is_playlist, self.goes_on, self.order) = (true, true, None);
+        self.arrange();
+    }
+
     /// Takes a file out of the list. If it was open, the one that followed it is open then, or the
     /// last one.
     pub fn remove(&mut self, file: &Path) {
@@ -283,6 +335,24 @@ mod tests {
             assert!(found.len() < 1000, "there is no end");
         }
         found
+    }
+
+    #[test]
+    fn a_list_can_be_changed_around_the_open_entry() {
+        let mut queue = Queue::default();
+        queue.show_playlist(playlist(3));
+        queue.go_to(2);
+        let names = |queue: &Queue| queue.entries().iter().map(Entry::name).collect::<Vec<_>>();
+        assert!(!queue.remove_at(2), "the open one stays");
+        assert!(queue.remove_at(1));
+        assert_eq!(queue.place(), Some((1, 2)));
+        assert!(!queue.move_entry(1, true) && !queue.move_entry(2, false));
+        assert!(queue.move_entry(1, false));
+        assert_eq!(names(&queue), ["3", "2"]);
+        assert_eq!(queue.place(), Some((2, 2)));
+        queue.add(Entry::file("4.mp3".into()));
+        assert_eq!(names(&queue), ["3", "2", "4"]);
+        assert_eq!(queue.current().map(Entry::name), Some("2".into()));
     }
 
     #[test]

@@ -23,8 +23,10 @@ pub struct Timeline {
     samples: Box<[AtomicU32]>,
     written: AtomicU64,
     read: AtomicU64,
-    /// The first frame after the last restart. Earlier ones must not be heard.
+    /// The first frame of the file whose time is told, since the last restart or `follow`.
     start: AtomicU64,
+    /// The first frame after the last restart. Earlier ones must not be heard.
+    floor: AtomicU64,
     /// The bits of the time in the file of that frame.
     start_time: AtomicU64,
     /// The bits of how many seconds of the file a second of its samples lasts.
@@ -61,6 +63,7 @@ impl Timeline {
             written: AtomicU64::new(0),
             read: AtomicU64::new(0),
             start: AtomicU64::new(0),
+            floor: AtomicU64::new(0),
             start_time: AtomicU64::new(0),
             speed: AtomicU64::new(1.0f64.to_bits()),
             playing: AtomicBool::new(false),
@@ -96,6 +99,18 @@ impl Timeline {
     pub fn restart(&self, time: f64, speed: f64) {
         self.speed.store(speed.to_bits(), Relaxed);
         self.playing.store(false, Release);
+        self.finished.store(false, Relaxed);
+        self.start_time.store(time.to_bits(), Relaxed);
+        self.start.store(self.written.load(Relaxed), Relaxed);
+        self.floor.store(self.written.load(Relaxed), Relaxed);
+        self.epoch.fetch_add(1, Release);
+    }
+
+    /// Continues with samples of another file, after all that are still waiting. The sound goes on
+    /// without a gap, and until they have been heard, the position is before `time`. Only the
+    /// writing thread may call it.
+    pub fn follow(&self, time: f64, speed: f64) {
+        self.speed.store(speed.to_bits(), Relaxed);
         self.finished.store(false, Relaxed);
         self.start_time.store(time.to_bits(), Relaxed);
         self.start.store(self.written.load(Relaxed), Relaxed);
@@ -162,7 +177,13 @@ impl Timeline {
             return time + (given - delay) * speed;
         }
         let since = self.micros(now) - (anchor >> 8);
-        time + given.min(since as f64 / 1e6 - seconds(start)) * speed
+        let heard = since as f64 / 1e6 - seconds(start);
+        // Before the first frame of a file that follows another, nothing of it was heard.
+        let heard = match start > self.floor.load(Relaxed) {
+            true => heard.max(0.0),
+            false => heard,
+        };
+        time + given.min(heard) * speed
     }
 
     fn micros(&self, at: Instant) -> i64 {
@@ -187,7 +208,7 @@ impl Timeline {
                 epoch,
                 anchor: None,
             };
-            read = read.max(self.start.load(Relaxed));
+            read = read.max(self.floor.load(Relaxed));
             self.read.store(read, Release);
         }
         let wanted = count / self.channels;
@@ -328,6 +349,26 @@ mod tests {
         assert_eq!(device.position(), 59.97, "the device has not asked yet");
         assert_eq!(device.tick(), [0.25; 20]);
         assert_eq!(device.position(), 59.98);
+    }
+
+    #[test]
+    fn another_file_follows_without_a_gap() {
+        let mut device = Device::new();
+        device.timeline.restart(7.0, 1.0);
+        device.write(25, 0.5);
+        device.timeline.play();
+        device.tick();
+        device.timeline.follow(0.0, 1.0);
+        assert_eq!(device.write(50, 0.25), 50);
+        assert_eq!(device.tick(), [0.5; 20], "the rest of the first file");
+        let both = device.tick();
+        assert_eq!((both[9], both[10]), (0.5, 0.25));
+        assert_eq!(device.timeline.take_gaps(), 0);
+        assert_eq!(device.position(), 0.0, "not heard yet");
+        for _ in 0..4 {
+            device.tick();
+        }
+        assert!(device.position() > 0.0);
     }
 
     #[test]

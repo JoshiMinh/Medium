@@ -53,6 +53,8 @@ pub struct Sounding {
     stage: Arc<Stage>,
     volume: Arc<Volume>,
     output: Option<Output>,
+    /// The device still plays the end of the song before, and this one goes on after it.
+    follows: bool,
     tried: Instant,
     /// Why there is no device, already reported.
     problem: String,
@@ -93,6 +95,7 @@ impl Sounding {
             stage,
             volume,
             output: None,
+            follows: false,
             tried: Instant::now(),
             problem: String::new(),
             next: 0.0,
@@ -246,7 +249,9 @@ impl Sounding {
 
     fn open_output(&mut self) {
         self.tried = Instant::now();
-        match Output::open(self.volume.clone()) {
+        let spare = self.stage.take_spare();
+        self.follows = spare.is_some();
+        match spare.map_or_else(|| Output::open(self.volume.clone()), Ok) {
             Ok(output) => {
                 let timeline = output.timeline();
                 self.decoder
@@ -284,7 +289,10 @@ impl Sounding {
                 self.stretch = Some(stretch);
             }
             output.set_running(true);
-            timeline.restart(time, self.speed);
+            match std::mem::take(&mut self.follows) {
+                true => timeline.follow(time, self.speed),
+                false => timeline.restart(time, self.speed),
+            }
         }
     }
 
@@ -370,6 +378,19 @@ impl Sounding {
                 self.is_ready = true;
                 self.stage.sound_ready(generation, Some(timeline.clone()));
             }
+            if !self.is_first && self.pace == self.stage.pace().1 {
+                let output = self.output.take();
+                self.output = output.and_then(|output| self.stage.hand_over(generation, output));
+                if self.output.is_none() {
+                    // The device belongs to the next song now.
+                    self.tried = Instant::now();
+                    return;
+                }
+            }
+            let Some(output) = &self.output else {
+                break;
+            };
+            let timeline = output.timeline();
             // Half a sample, because the position is rounded.
             let end = self.next - 0.5 / f64::from(timeline.rate());
             while !self.is_first

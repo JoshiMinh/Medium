@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf, Prefix};
 
 use crate::formats::{self, Kind};
@@ -147,6 +147,34 @@ pub fn read(path: &Path) -> Result<Playlist, String> {
             Err("this playlist has only internet addresses, which can't be opened yet".into())
         }
     }
+}
+
+/// Saves a list as an M3U file that does not exist yet. What lies below its folder is named from
+/// there, so that both can be moved together.
+pub fn write(path: &Path, entries: &[Entry]) -> Result<(), String> {
+    if entries
+        .iter()
+        .any(|entry| entry.start > 0.0 || entry.end.is_some())
+    {
+        return Err("songs that are parts of one file can't be saved as a list".into());
+    }
+    let folder = path.parent().unwrap_or(path);
+    let one_line = |text: &str| text.replace(['\r', '\n'], " ");
+    let mut text = String::from("#EXTM3U\n");
+    for entry in entries {
+        let place = entry.path.strip_prefix(folder).unwrap_or(&entry.path);
+        let Some(place) = place.to_str().filter(|place| !place.contains(['\r', '\n'])) else {
+            return Err(format!("{} can't be written into a list", entry.name()));
+        };
+        let length = entry.length.map_or(-1, |length| length.round() as i64);
+        // Such a line would be read as a remark.
+        let dot = if place.starts_with('#') { "./" } else { "" };
+        let name = one_line(&entry.name());
+        text += &format!("#EXTINF:{length},{name}\n{dot}{place}\n");
+    }
+    File::create_new(path)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .map_err(|e| format!("the list can't be saved: {e}"))
 }
 
 /// The content says which format it is, whatever the file is called.

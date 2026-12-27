@@ -1,7 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 import { Look } from "look.slint";
-import { Icon, Icons, Pressable } from "parts.slint";
+import { Icon, IconButton, Icons, Pressable } from "parts.slint";
 
 export struct Song {
     name: string,
@@ -14,6 +14,9 @@ component Row inherits Pressable {
     in property <length> number-width;
     in property <Song> song;
     in property <bool> is-current;
+    /// The buttons that change the list are shown.
+    in property <bool> changes;
+    in property <int> count;
 
     border-radius: 8px;
     accessible-label: root.song.name;
@@ -49,7 +52,35 @@ component Row inherits Pressable {
             overflow: elide;
             accessible-role: none;
         }
-        if root.song.length != "": Text {
+        if root.changes: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: end;
+                IconButton {
+                    command: "Move entry up=\{root.number}";
+                    label: "Move up";
+                    hint: "Move up";
+                    shape: Icons.up;
+                    enabled: root.number > 1;
+                }
+                IconButton {
+                    command: "Move entry down=\{root.number}";
+                    label: "Move down";
+                    hint: "Move down";
+                    shape: Icons.down;
+                    enabled: root.number < root.count;
+                }
+                IconButton {
+                    command: "Remove entry=\{root.number}";
+                    label: "Remove from the list";
+                    hint: "Remove";
+                    shape: Icons.close;
+                    at-edge: true;
+                    enabled: !root.is-current;
+                }
+            }
+        }
+        if root.song.length != "" && !root.changes: Text {
             text: root.song.length;
             color: Look.quiet;
             font-size: Look.body;
@@ -71,13 +102,16 @@ export component Queue {
     /// How far the list is moved up. Negative, as Slint wants it.
     in-out property <length> top <=> rows.content-y;
     in property <length> row-height;
+    /// Whether the user is changing the list.
+    property <bool> changes;
 
     accessible-role: list;
     accessible-label: root.title;
 
     HorizontalLayout {
-        y: 0;
-        height: 40px;
+        // Higher than the text, so the buttons don't hang below it.
+        y: -10px;
+        height: 44px;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 16px;
@@ -87,15 +121,34 @@ export component Queue {
             color: Look.ink;
             font-size: Look.heading;
             font-weight: 600;
+            vertical-alignment: center;
             overflow: elide;
         }
-        Text {
+        if !root.changes: Text {
             text: root.total;
             color: Look.quiet;
             font-size: Look.body;
-            vertical-alignment: bottom;
-            // On the same line as the title.
-            height: 27px;
+            vertical-alignment: center;
+        }
+        if root.changes: IconButton {
+            command: "Add to list";
+            label: "Add a file";
+            hint: "Add a file";
+            shape: Icons.more;
+        }
+        if root.changes: IconButton {
+            command: "Save list";
+            label: "Save the list";
+            hint: "Save as a playlist";
+            shape: Icons.save;
+        }
+        IconButton {
+            label: root.changes ? "Done" : "Change the list";
+            hint: root.changes ? "Done" : "Change the list";
+            shape: Icons.arrange;
+            is-on: root.changes;
+            at-edge: true;
+            pressed => { root.changes = !root.changes; }
         }
     }
 
@@ -125,6 +178,8 @@ export component Queue {
             number-width: root.count < 100 ? 20px : root.count < 10000 ? 40px : 56px;
             song: root.songs[self.index];
             is-current: self.index == root.current;
+            changes: root.changes;
+            count: root.count;
         }
     }
 }

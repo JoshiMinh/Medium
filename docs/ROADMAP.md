@@ -56,7 +56,7 @@ Done when: the mock-ups are approved.
 
 ## 3. Redesign: build
 
-- Remember window size and place; a small always-on-top window.
+- A small always-on-top window.
 - Command palette (Ctrl+K), with values, such as "speed 1.5".
 
 Tabs were dropped on 2026-12-27: one window shows one file.
@@ -119,7 +119,7 @@ Done when: each preset gives a file that Medium and the Windows player open, sou
 | Filmstrip and seek bar thumbnails | 3 | M |
 | File information panel, with why a file won't play | 3 | S |
 | Small always-on-top window | 3 | S |
-| Remember the size and place of the window | 3 | S |
+| Remember the size and place of the window. Built on 2026-12-27 | 3 | S |
 | Copy the picture or frame to the clipboard | 4 | S |
 | "Convert with Medium" in the Explorer menu | 5 | M |
 

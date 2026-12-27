@@ -215,7 +215,7 @@ fn pull(held: Hold, area: Area, size: (f64, f64), ratio: Option<f64>, x: f64, y:
 }
 
 /// A name for a new file beside `input` that no file has yet.
-fn free_name(input: &Path, word: &str, extension: &str) -> PathBuf {
+pub fn free_name(input: &Path, word: &str, extension: &str) -> PathBuf {
     let stem = input.file_stem().unwrap_or_default().to_string_lossy();
     let mut path = input.with_file_name(format!("{stem}.{extension}"));
     let mut count = 1;

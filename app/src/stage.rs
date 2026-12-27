@@ -10,10 +10,11 @@ mod hiding;
 mod stepping;
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use medium_audio::Timeline;
+use medium_audio::{Output, Timeline};
 use medium_core::clock::Clock;
 use medium_media::Seek;
 use medium_render::{Content, Layer, Lens, Overlay};
@@ -181,6 +182,10 @@ pub struct Stage {
     room: Condvar,
     /// Something for the thread that draws styled subtitles.
     overlay: Condvar,
+    /// Another song comes after the open one, so the sound device can go on to it.
+    follows: AtomicBool,
+    /// The device of a song whose last samples it still plays, for the next one to take.
+    spare: Mutex<Option<Output>>,
 }
 
 impl Stage {
@@ -453,6 +458,32 @@ impl Stage {
             state.start();
             self.task.notify_one();
         }
+    }
+
+    pub fn set_follows(&self, follows: bool) {
+        self.follows.store(follows, Ordering::Relaxed);
+    }
+
+    /// Everything of the sound was written to the device. If another song follows, keeps the device
+    /// for it and ends this one now, so that there is no gap. Otherwise gives the device back.
+    pub fn hand_over(&self, generation: u64, output: Output) -> Option<Output> {
+        let is_wanted = |state: &mut State| state.wants(generation) && !state.paused;
+        if !self.follows.load(Ordering::Relaxed) || !is_wanted(&mut self.state()) {
+            return Some(output);
+        }
+        *self.spare.lock().unwrap() = Some(output);
+        self.end_sound(generation);
+        None
+    }
+
+    pub fn take_spare(&self) -> Option<Output> {
+        let spare = self.spare.lock().unwrap().take();
+        spare.filter(|output| !output.is_lost())
+    }
+
+    /// Closes a device that no song took.
+    pub fn drop_spare(&self) {
+        self.spare.lock().unwrap().take();
     }
 
     /// Waits, but not longer than the generation is wanted.

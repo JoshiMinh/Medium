@@ -2,16 +2,17 @@
 
 //! The way through a folder or playlist: what comes next, and when.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use medium_core::formats::{self, Kind};
-use medium_core::playlist::{Entry, Playlist};
+use medium_core::playlist::{self, Entry, Playlist};
 use medium_core::queue::Repeat;
 use medium_core::settings::Id;
 use medium_ui::Page;
 
 use crate::opening::Opened;
-use crate::{App, name};
+use crate::{App, name, panels};
 
 /// How soon to look again whether a song has ended that is only a part of its file, at the least.
 const SONG_STEP: Duration = Duration::from_millis(5);
@@ -131,6 +132,56 @@ impl App {
             current.automatic = true;
         }
         true
+    }
+
+    /// Tells the sound thread whether another song starts by itself when the open one ends. Its
+    /// device then goes on to that song without a gap.
+    pub fn note_follower(&self) {
+        let is_song = |entry: &Entry| formats::kind_of(&entry.path) == Some(Kind::Audio);
+        let follows = self.shown.page == Some(Page::Sound)
+            && !self.options.exit_at_end
+            && !self.stage.is_paused()
+            && self.organising.renaming.is_none()
+            && self.queue.goes_on()
+            && self.queue.repeat() != Repeat::One
+            && self.part.ends().is_none()
+            && self
+                .queue
+                .current()
+                .is_some_and(|entry| entry.end.is_none())
+            && self.queue.neighbour(true).is_some_and(is_song);
+        self.stage.set_follows(follows);
+    }
+
+    /// Puts a song or video at the end of the list.
+    pub fn add_to_list(&mut self, path: PathBuf) {
+        match formats::kind_of(&path) {
+            Some(Kind::Audio | Kind::Video) => self.queue.add(Entry::file(path)),
+            _ => self.note("Only music and videos can be added to the list".into()),
+        }
+    }
+
+    /// Saves the list beside its first file, under a name that no file has yet.
+    pub fn save_list(&mut self) {
+        let entries = self.queue.entries();
+        let Some(folder) = entries.first().and_then(|entry| entry.path.parent()) else {
+            return;
+        };
+        let name = match self.queue.name() {
+            "" => folder
+                .file_name()
+                .map_or("Playlist".into(), |name| name.to_string_lossy()),
+            name => name.into(),
+        };
+        let name = name.replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*', '.'], "_");
+        let path = panels::free_name(&folder.join(format!("{name}.m3u8")), "new", "m3u8");
+        match playlist::write(&path, entries) {
+            Ok(()) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                self.note(format!("Saved {}", name.to_string_lossy()));
+            }
+            Err(problem) => self.note(crate::sentence(&problem)),
+        }
     }
 
     /// The song or video has ended. Returns whether something plays now.
