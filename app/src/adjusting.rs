@@ -49,6 +49,7 @@ impl App {
         }
         self.memory.note(id);
         match id {
+            Id::NightMode => self.volume.set_night(self.settings.is_on(id)),
             Id::Theme => {
                 if let Some(window) = &self.window {
                     window.set_theme(self.theme());

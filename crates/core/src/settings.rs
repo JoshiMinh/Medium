@@ -26,6 +26,7 @@ pub enum Id {
     Volume,
     Shuffle,
     RepeatAll,
+    NightMode,
 }
 
 /// Where the user finds it.
@@ -187,6 +188,15 @@ pub const SETTINGS: &[Entry] = &[
             usual: 5.0,
             unit: Unit::Percent,
         },
+    },
+    Entry {
+        id: Id::NightMode,
+        key: "night-mode",
+        title: "Night mode",
+        detail: "Quiet speech gets louder and loud effects softer. N turns it on or off.",
+        section: SOUND,
+        level: Level::Short,
+        kind: Kind::Switch { usual: false },
     },
     Entry {
         id: Id::Subtitles,

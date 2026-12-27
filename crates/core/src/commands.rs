@@ -50,6 +50,8 @@ pub enum Command {
     Mute,
     /// Plays the next sound track of the file, and the first one after the last.
     NextSoundTrack,
+    /// Turns night mode on or off.
+    NightMode,
     /// Opens the panel that edits the picture or trims the file, or closes it.
     Edit,
     /// Opens the panel that converts the file, or closes it.
@@ -388,6 +390,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Convert",
         shortcuts: &[plain(Key::Letter('c'))],
         make: Make::Plain(|| Command::Convert),
+    },
+    Entry {
+        name: "Night mode",
+        shortcuts: &[plain(Key::Letter('n'))],
+        make: Make::Plain(|| Command::NightMode),
     },
     Entry {
         name: "Subtitles earlier",

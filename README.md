@@ -29,6 +29,8 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | J, K | Sound 0.1 seconds earlier or later |
 | E | Edit the picture, or trim the video or music |
 | C | Convert the video or music |
+| N | Night mode: quiet speech louder, loud effects softer |
+| +, -, R | Enlarge, reduce or turn a video or picture (Ctrl and the wheel zoom a video) |
 | Ctrl+Left, Ctrl+Right | Previous or next chapter |
 | Up, Down, mouse wheel | Volume, up to 200%. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
 | + and -, 0, 1 | Enlarge or reduce a picture, fit it to the window, show it at full size |

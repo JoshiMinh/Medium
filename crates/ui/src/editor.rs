@@ -36,6 +36,8 @@ pub struct Editor {
     pub choice: usize,
     pub format: usize,
     pub quality: u8,
+    /// Brightness, contrast and saturation, from -100 to 100.
+    pub adjust: [i32; 3],
     pub first: String,
     pub second: String,
     pub sound_only: bool,
@@ -54,6 +56,8 @@ pub enum Edit {
     Format(usize),
     /// Better by this much, or worse if below zero.
     Quality(i32),
+    /// Brightness, contrast or saturation, and its new value.
+    Adjust(usize, i32),
     /// Saves or converts.
     Go,
     Stop,
@@ -80,6 +84,9 @@ pub(crate) fn connect(main: &Main, actions: &Rc<RefCell<Vec<Action>>>) {
                 "turn" => Edit::Turn(place),
                 "format" => Edit::Format(place),
                 "quality" => Edit::Quality(index),
+                "brightness" => Edit::Adjust(0, index),
+                "contrast" => Edit::Adjust(1, index),
+                "saturation" => Edit::Adjust(2, index),
                 "go" => Edit::Go,
                 "stop" => Edit::Stop,
                 "play" => Edit::Play,
@@ -157,6 +164,9 @@ impl Shown {
             choice: editor.choice as i32,
             format: editor.format as i32,
             quality: editor.quality.into(),
+            brightness: editor.adjust[0],
+            contrast: editor.adjust[1],
+            saturation: editor.adjust[2],
             first: editor.first.as_str().into(),
             second: editor.second.as_str().into(),
             sound_only: editor.sound_only,

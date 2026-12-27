@@ -652,8 +652,9 @@ export component Main inherits Window {
     if root.has-controls: TouchArea {
         property <length> last-x;
         property <length> last-y;
-        // A hand, where a picture larger than the window can be moved.
-        mouse-cursor: root.page != Page.picture || root.fits ? MouseCursor.default
+        property <bool> can-pan: (root.page == Page.picture || root.page == Page.video) && !root.fits;
+        // A hand, where a picture or video larger than the window can be moved.
+        mouse-cursor: !self.can-pan ? MouseCursor.default
             : self.pressed ? MouseCursor.grabbing
             : MouseCursor.grab;
         double-clicked => { App.run("Full screen"); }
@@ -668,7 +669,7 @@ export component Main inherits Window {
             }
         }
         moved => {
-            if (root.page == Page.picture) {
+            if (root.page == Page.picture || root.page == Page.video) {
                 root.move-picture((self.mouse-x - self.last-x) / 1px, (self.mouse-y - self.last-y) / 1px);
                 self.last-x = self.mouse-x;
                 self.last-y = self.mouse-y;

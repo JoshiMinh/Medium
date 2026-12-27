@@ -34,7 +34,7 @@ The pictures before and after are prepared in advance, up to about 50 megapixels
 
 ## Edit and convert
 
-Press <kbd>E</kbd>, or the pencil button. Drag on the picture to crop it, choose a ratio, turn or mirror it, type a new width or height, choose JPEG, PNG or WebP and press **Save a copy**. The new file lies beside the original.
+Press <kbd>E</kbd>, or the pencil button. Drag on the picture to crop it, choose a ratio, turn or mirror it, set brightness, contrast and saturation, type a new width or height, choose JPEG, PNG or WebP and press **Save a copy**. The new file lies beside the original.
 
 From a terminal, without opening a window:
 
@@ -45,6 +45,7 @@ medium crop photo.jpg --rect 0,0,800,600 -o corner.png
 medium resize photo.jpg --max 1600 -o small.jpg
 medium rotate photo.jpg 90 -o turned.jpg
 medium flip photo.jpg horizontal -o mirrored.jpg
+medium adjust photo.jpg --brightness 10 --saturation -20 -o soft.jpg
 ```
 
 The new name says the format: JPEG, PNG, WebP (without loss), TIFF, BMP or ICO. Nothing is overwritten. The colour profile is kept, but other details, such as the camera and the place, are not. A JPEG that is saved again loses a little quality.

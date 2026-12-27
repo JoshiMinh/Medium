@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use medium_core::clock;
 use medium_core::commands::Command;
-use medium_edit::{Change, Output, Picture, USUAL_QUALITY};
+use medium_edit::{Adjustments, Change, Output, Picture, USUAL_QUALITY};
 use medium_media::{Cut, Keep, Shots};
 use medium_ui::{Edit, Editor, Page, Panel, Preview, Step};
 use winit::event_loop::EventLoopProxy;
@@ -242,6 +242,9 @@ fn extension(path: &Path) -> String {
 
 struct Editing {
     picture: Option<Picture>,
+    /// A small copy of it, which the panel shows.
+    small: Option<Picture>,
+    adjust: Adjustments,
     area: Area,
     ratio: usize,
     /// The side of the new picture that the user typed, and which one.
@@ -250,6 +253,13 @@ struct Editing {
 }
 
 impl Editing {
+    /// The small copy with its colours as they are set now.
+    fn preview(&self) -> Option<Arc<Preview>> {
+        let mut small = self.small.clone()?;
+        small.change(Change::Adjust(self.adjust)).ok()?;
+        Some(preview(small.preview(PREVIEW)))
+    }
+
     fn size(&self) -> (u32, u32) {
         self.picture.as_ref().map_or((1, 1), Picture::size)
     }
@@ -360,7 +370,7 @@ struct Converting {
 }
 
 enum Work {
-    Picture(Editing),
+    Picture(Box<Editing>),
     Trim(Trimming),
     Convert(Converting),
 }
@@ -475,6 +485,7 @@ pub fn allows(command: &Command) -> bool {
             | Command::PlayOrPause
             | Command::Mute
             | Command::SetVolume(_)
+            | Command::NightMode
             | Command::FullScreen
             | Command::LeaveFullScreen
             | Command::Minimise
@@ -523,13 +534,15 @@ impl App {
                 std::thread::spawn(move || {
                     tell(Message::Loaded(Box::new(Picture::open(&file))));
                 });
-                Work::Picture(Editing {
+                Work::Picture(Box::new(Editing {
                     picture: None,
+                    small: None,
+                    adjust: Adjustments::default(),
                     area: Area::whole((1.0, 1.0)),
                     ratio: 0,
                     wanted: None,
                     held: None,
-                })
+                }))
             }
             (Some(Page::Video | Page::Sound), Some(length), false) => {
                 view.panel = Panel::Trim;
@@ -651,10 +664,25 @@ impl App {
                             return;
                         };
                         if picture.change(change).is_ok() {
-                            view.picture = Some(preview(picture.preview(PREVIEW)));
+                            editing.small = Some(picture.smaller(PREVIEW));
+                            view.picture = editing.preview();
                             editing.area = Area::whole(editing.real_size());
                             (editing.ratio, editing.wanted) = (0, None);
                         }
+                    }
+                    Edit::Adjust(which, value) => {
+                        let value = value.clamp(-100, 100);
+                        match which {
+                            0 => editing.adjust.brightness = value,
+                            1 => editing.adjust.contrast = value,
+                            _ => editing.adjust.saturation = value,
+                        }
+                        view.adjust = [
+                            editing.adjust.brightness,
+                            editing.adjust.contrast,
+                            editing.adjust.saturation,
+                        ];
+                        view.picture = editing.preview();
                     }
                     Edit::Format(format) => view.format = format.min(FORMATS.len() - 1),
                     Edit::Quality(by) => {
@@ -765,6 +793,7 @@ impl App {
                 let output = free_name(&input, "edited", FORMATS[view.format]);
                 let (area, size) = (editing.area, editing.size());
                 let (resize, quality) = (editing.typed(), view.quality);
+                let adjust = editing.adjust;
                 view.busy = true;
                 self.panels.work(events, move |_, _| {
                     let (x, y, width, height) = area.pixels(size);
@@ -779,6 +808,7 @@ impl App {
                     if let Some(resize) = resize {
                         picture.change(resize)?;
                     }
+                    picture.change(Change::Adjust(adjust))?;
                     let kind = Output::of(&output)?;
                     tools::new_file(&output, |to| {
                         let file = std::fs::File::create_new(to).map_err(|e| e.to_string())?;
@@ -899,10 +929,11 @@ impl App {
         match (&mut open.work, message) {
             (Work::Picture(editing), Message::Loaded(picture)) => match *picture {
                 Ok(picture) => {
-                    view.picture = Some(preview(picture.preview(PREVIEW)));
+                    editing.small = Some(picture.smaller(PREVIEW));
                     view.busy = false;
                     editing.picture = Some(picture);
                     editing.area = Area::whole(editing.real_size());
+                    view.picture = editing.preview();
                 }
                 Err(problem) => {
                     self.panels.close();

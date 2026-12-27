@@ -47,6 +47,15 @@ pub enum Change {
     Height(u32),
     /// The longer side is at most this.
     Largest(u32),
+    Adjust(Adjustments),
+}
+
+/// Changes to the colours, each from -100 to 100. At 0, nothing changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Adjustments {
+    pub brightness: i32,
+    pub contrast: i32,
+    pub saturation: i32,
 }
 
 /// What a picture can be saved as.
@@ -157,16 +166,62 @@ impl Picture {
         (self.image.width(), self.image.height())
     }
 
-    /// A copy to look at, at most `side` wide and high: red, green, blue and opacity in rows.
-    pub fn preview(&self, side: u32) -> (u32, u32, Vec<u8>) {
+    /// A copy at most `side` wide and high, to try changes on quickly.
+    pub fn smaller(&self, side: u32) -> Self {
         let (width, height) = self.size();
-        let smaller = if width.max(height) > side {
+        let image = if width.max(height) > side {
             self.image.thumbnail(side, side)
         } else {
             self.image.clone()
         };
-        let smaller = smaller.into_rgba8();
+        Self {
+            image,
+            profile: self.profile.clone(),
+        }
+    }
+
+    /// A copy to look at, at most `side` wide and high: red, green, blue and opacity in rows.
+    pub fn preview(&self, side: u32) -> (u32, u32, Vec<u8>) {
+        let smaller = self.smaller(side).image.into_rgba8();
         (smaller.width(), smaller.height(), smaller.into_raw())
+    }
+
+    /// Contrast goes around the middle grey, then everything gets lighter or darker, and then
+    /// colours move away from their grey. Opacity stays.
+    fn adjust(&mut self, by: Adjustments) {
+        if by == Adjustments::default() {
+            return;
+        }
+        let part = |value: i32| value.clamp(-100, 100) as f32 / 100.0;
+        let (brightness, contrast) = (part(by.brightness) / 2.0, 1.0 + part(by.contrast));
+        let saturation = 1.0 + part(by.saturation);
+        let kind = self.image.color();
+        let mut image = self.image.to_rgba32f();
+        for pixel in image.pixels_mut() {
+            let [red, green, blue, opacity] = pixel.0;
+            let light = |value: f32| (value - 0.5) * contrast + 0.5 + brightness;
+            let colour = [red, green, blue].map(light);
+            let grey = 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2];
+            let [red, green, blue] =
+                colour.map(|value| (grey + (value - grey) * saturation).clamp(0.0, 1.0));
+            pixel.0 = [red, green, blue, opacity];
+        }
+        let image = DynamicImage::from(image);
+        // The same kind of pixel as before, so that a JPEG or a 16-bit PNG stays one.
+        self.image = match (
+            kind.has_color(),
+            kind.has_alpha(),
+            kind.bytes_per_pixel() / kind.channel_count(),
+        ) {
+            (false, false, 1) if by.saturation == 0 => image.to_luma8().into(),
+            (false, false, 2) if by.saturation == 0 => image.to_luma16().into(),
+            (_, false, 1) => image.to_rgb8().into(),
+            (_, true, 1) => image.to_rgba8().into(),
+            (_, false, 2) => image.to_rgb16().into(),
+            (_, true, 2) => image.to_rgba16().into(),
+            (_, false, _) => image.to_rgb32f().into(),
+            (_, true, _) => image,
+        };
     }
 
     pub fn change(&mut self, change: Change) -> Result<(), String> {
@@ -204,6 +259,7 @@ impl Picture {
             Change::Rotate(_) => return Err("turn by 90, 180 or 270 degrees".into()),
             Change::FlipHorizontal => self.image = self.image.fliph(),
             Change::FlipVertical => self.image = self.image.flipv(),
+            Change::Adjust(by) => self.adjust(by),
             Change::Width(to) => self.resize(to, scaled(height, to, width))?,
             Change::Height(to) => self.resize(scaled(width, to, height), to)?,
             Change::Largest(to) => {
@@ -466,5 +522,30 @@ mod tests {
             assert_eq!(Picture::open(&path).unwrap().size(), (8, 6), "{name}");
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn colours_can_be_adjusted() {
+        let pixels = RgbaImage::from_raw(1, 1, vec![100, 150, 200, 128]).unwrap();
+        let adjusted = |brightness, contrast, saturation| {
+            let mut picture = Picture {
+                image: pixels.clone().into(),
+                profile: None,
+            };
+            let by = Adjustments {
+                brightness,
+                contrast,
+                saturation,
+            };
+            picture.change(Change::Adjust(by)).unwrap();
+            picture.image.into_rgba8().into_raw()
+        };
+        assert_eq!(adjusted(0, 0, 0), [100, 150, 200, 128]);
+        assert_eq!(adjusted(20, 0, 0), [126, 176, 226, 128]);
+        assert_eq!(adjusted(0, -100, 0), [128, 128, 128, 128]);
+        let [red, green, blue, _] = adjusted(0, 0, -100)[..] else {
+            panic!("one pixel")
+        };
+        assert!(red == green && green == blue, "{red} {green} {blue}");
     }
 }

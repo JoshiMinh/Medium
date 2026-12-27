@@ -7,6 +7,7 @@
 //! medium convert VIDEO_OR_SOUND -o NEW [--from TIME] [--to TIME]
 //! medium crop FILE (--rect X,Y,WIDTH,HEIGHT | --ratio 16:9) -o NEW
 //! medium resize FILE (--width N | --height N | --max N) -o NEW
+//! medium adjust FILE [--brightness N] [--contrast N] [--saturation N] -o NEW
 //! medium rotate FILE 90|180|270 -o NEW
 //! medium flip FILE horizontal|vertical -o NEW
 //! medium cut FILE [--from TIME] [--to TIME] -o NEW
@@ -21,13 +22,14 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use medium_edit::{Change, Gif, Output, Picture, USUAL_QUALITY};
+use medium_edit::{Adjustments, Change, Gif, Output, Picture, USUAL_QUALITY};
 use medium_media::{Cut, Keep, Shots};
 
 const USAGE: &str = "\
 convert FILE -o NEW [--quality 1..100] [--from TIME] [--to TIME]
 crop FILE (--rect X,Y,WIDTH,HEIGHT | --ratio 16:9) -o NEW
 resize FILE (--width N | --height N | --max N) -o NEW
+adjust FILE [--brightness N] [--contrast N] [--saturation N] -o NEW   (N from -100 to 100)
 rotate FILE 90|180|270 -o NEW
 flip FILE horizontal|vertical -o NEW
 cut FILE [--from TIME] [--to TIME] -o NEW
@@ -131,6 +133,23 @@ impl Tool {
                 ("resize", "--width") => change = Some(Change::Width(number()?)),
                 ("resize", "--height") => change = Some(Change::Height(number()?)),
                 ("resize", "--max") => change = Some(Change::Largest(number()?)),
+                ("adjust", "--brightness" | "--contrast" | "--saturation") => {
+                    let by = value
+                        .parse()
+                        .ok()
+                        .filter(|by| (-100..=100).contains(by))
+                        .ok_or_else(wrong)?;
+                    let mut all = match change {
+                        Some(Change::Adjust(all)) => all,
+                        _ => Adjustments::default(),
+                    };
+                    match option {
+                        "--brightness" => all.brightness = by,
+                        "--contrast" => all.contrast = by,
+                        _ => all.saturation = by,
+                    }
+                    change = Some(Change::Adjust(all));
+                }
                 _ => return Err(wrong()),
             }
         }

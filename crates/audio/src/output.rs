@@ -9,6 +9,7 @@ use std::time::Instant;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 
+use crate::night::Night;
 use crate::timeline::{Reading, Timeline};
 use crate::volume::{Fader, Volume};
 
@@ -57,6 +58,8 @@ impl Output {
         let lost = Arc::new(AtomicBool::new(false));
         let mut fader = Fader::new(&volume, config.sample_rate);
         let mut factor = 0.0;
+        let samples = config.sample_rate.saturating_mul(channels as u32);
+        let mut night = Night::new(samples, volume.is_night());
         let mut reading = Reading::default();
         let stream = device.build_output_stream::<T, _, _>(
             config,
@@ -71,6 +74,7 @@ impl Output {
                             factor = fader.next(&volume);
                         }
                         // A louder sound must not leave the range of the device.
+                        let value = night.next(value, volume.is_night());
                         out[i] = T::from_sample((value * factor).clamp(-1.0, 1.0));
                     };
                     timeline.read(&mut reading, Instant::now(), delay, give, count);

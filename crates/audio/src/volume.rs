@@ -1,12 +1,13 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// How loud every output is. It can change at any time, from any thread.
 #[derive(Debug)]
 pub struct Volume {
     /// The bits of the factor for each sample.
     factor: AtomicU32,
+    night: AtomicBool,
 }
 
 /// Going from silence to full volume takes this many seconds. A sudden change would click.
@@ -18,6 +19,7 @@ impl Volume {
     pub fn new(level: f64) -> Self {
         let volume = Self {
             factor: AtomicU32::new(0),
+            night: AtomicBool::new(false),
         };
         volume.set(level);
         volume
@@ -30,6 +32,15 @@ impl Volume {
         let level = level.clamp(0.0, 2.0);
         let factor = if level < 1.0 { level.powi(3) } else { level } as f32;
         self.factor.store(factor.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Whether quiet sound is made louder and loud sound softer.
+    pub fn set_night(&self, on: bool) {
+        self.night.store(on, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_night(&self) -> bool {
+        self.night.load(Ordering::Relaxed)
     }
 
     fn factor(&self) -> f32 {

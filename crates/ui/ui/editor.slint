@@ -4,7 +4,7 @@
 // pointer is and what was pressed.
 
 import { Look } from "look.slint";
-import { Drag, Icons, IconButton, Pressable } from "parts.slint";
+import { Drag, IconButton, Icons, Pressable, Slider } from "parts.slint";
 
 export enum EditorKind { none, picture, trim, convert }
 
@@ -31,6 +31,10 @@ export struct Editor {
     choice: int,
     format: int,
     quality: float,
+    /// From -100 to 100.
+    brightness: int,
+    contrast: int,
+    saturation: int,
     /// The two fields: width and height, or start and end.
     first: string,
     second: string,
@@ -232,6 +236,10 @@ component PictureEditor inherits Rectangle {
         width: root.side;
         background: Look.back;
         Flickable {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height - footer.height;
             content-height: column.preferred-height;
             column := VerticalLayout {
                 padding: 16px;
@@ -260,6 +268,19 @@ component PictureEditor inherits Rectangle {
                 Quiet { text: "Size"; }
                 Field { label: "Width"; value: root.editor.first; what: "first"; alignment: start; }
                 Field { label: "Height"; value: root.editor.second; what: "second"; alignment: start; }
+                for row in [
+                    { name: "Brightness", what: "brightness", value: root.editor.brightness },
+                    { name: "Contrast", what: "contrast", value: root.editor.contrast },
+                    { name: "Saturation", what: "saturation", value: root.editor.saturation },
+                ]: VerticalLayout {
+                    Quiet { text: row.name + (row.value == 0 ? "" : row.value > 0 ? " +" + row.value : " " + row.value); }
+                    Slider {
+                        value: (row.value + 100) / 200;
+                        label: row.name;
+                        value-text: row.value;
+                        changed(part, step) => { Editing.press(row.what, round(part * 200) - 100); }
+                    }
+                }
                 Quiet { text: "Save as"; }
                 Choices { texts: ["JPEG", "PNG", "WebP"]; what: "format"; chosen: root.editor.format; }
                 if root.editor.format == 0: HorizontalLayout {
@@ -280,16 +301,26 @@ component PictureEditor inherits Rectangle {
                         pressed => { Editing.press("quality", 5); }
                     }
                 }
-                Choice {
-                    text: root.editor.busy ? "Working…" : "Save a copy";
-                    main: true;
-                    enabled: !root.editor.busy;
-                    pressed => { Editing.press("go", 0); }
-                }
-                Quiet {
-                    text: root.editor.note == "" ? "The original is never changed." : root.editor.note;
-                    horizontal-alignment: center;
-                }
+            }
+        }
+        // Always in sight, also in a low window.
+        footer := VerticalLayout {
+            x: 0;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: self.preferred-height;
+            padding: 16px;
+            padding-top: 8px;
+            spacing: 8px;
+            Choice {
+                text: root.editor.busy ? "Working…" : "Save a copy";
+                main: true;
+                enabled: !root.editor.busy;
+                pressed => { Editing.press("go", 0); }
+            }
+            Quiet {
+                text: root.editor.note == "" ? "The original is never changed." : root.editor.note;
+                horizontal-alignment: center;
             }
         }
     }

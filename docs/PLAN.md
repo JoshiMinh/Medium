@@ -39,14 +39,14 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 
 | Area | What works | Known limits |
 |---|---|---|
-| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; no HDR tone mapping |
+| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, night mode, zoom and turn, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; no HDR tone mapping |
 | Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed, comma and period step one picture, P marks a part to repeat | Keys can't be changed |
 | Pictures | All core formats and the extended ones but HEIC (which add 0.44 MB to the installer), zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or HEIC; above about 50 MP nothing is prepared. EXR and HDR are clipped at white; of a DDS file only the first picture, and a few old kinds of pixel are refused |
 | Chapters, sound | Marks on the seek bar and keys for chapters, sound delay up to 2 s, volume up to 200% | Not tried on Windows; chapters have no list |
 | Editing from the command line | Crop, resize, turn, flip and convert pictures; cut, extract sound and remove sound without encoding | Only the colour profile is kept of a picture's details; muxers added to the trimmed FFmpeg, installer size not measured again; not tried on Windows |
 | Converting | Video to AV1 and Opus (MP4, MKV, WebM) and GIF; sound to MP3, Opus, FLAC, WAV; command line and panel | Progress only in the panel; CPU only; one sound track, no subtitles; encoders added to the trimmed FFmpeg, not yet built on Windows and installer size not measured |
 | Seek bar pictures | A picture of the keyframe under the pointer, decoded on its own thread on the CPU | Not stored; may come late for 4K video; not tried on Windows |
-| Panels | Crop, turn, resize and save a picture; trim without encoding; convert with progress and Stop | Not tried on Windows; fields take no clipboard; cue songs not tried |
+| Panels | Crop, turn, resize, adjust colours and save a picture; trim without encoding; convert with progress and Stop | Not tried on Windows; fields take no clipboard; cue songs not tried |
 | Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
 | Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |
@@ -216,10 +216,8 @@ Done when: every target in section 7 is met or changed by decision.
 
 - Seek bar thumbnails, made on demand and cached; keyframes first while dragging (M).
 - Gapless playback between separate files (M).
-- Night mode: even out quiet speech and loud effects (S).
 - Sound output over native WASAPI, exclusive mode later; test more than two channels (M).
 - Closed captions inside the picture stream (M).
-- Zoom, turn and pan for video, as for pictures (S).
 - **New:** volume boost to 200% and loudness matching between files (S).
 - **New:** sound delay keys, like subtitle delay (S).
 - **New:** chapters on the seek bar, with keys to jump between them (S).

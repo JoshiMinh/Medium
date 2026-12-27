@@ -382,15 +382,29 @@ impl App {
             Command::ShiftSound(seconds) => self.shift_sound(seconds),
             Command::Chapter(forward) => self.go_to_chapter(forward),
             Command::NextSoundTrack => self.next_sound_track(),
+            Command::NightMode => {
+                let on = !self.settings.is_on(Id::NightMode);
+                self.set(Id::NightMode, Value::Switch(on));
+                self.note(format!("Night mode: {}", if on { "on" } else { "off" }));
+            }
             Command::NextSubtitles => self.next_subtitles(),
             Command::ShiftSubtitles(seconds) => self.shift_subtitles(seconds),
             Command::SizeSubtitles(size) => self.size_subtitles(size),
             Command::GrowSubtitles(change) => {
                 self.size_subtitles(self.settings.part(Id::SubtitleSize) + change);
             }
-            Command::ZoomBy(factor) => self.look(|lens, room| lens.zoom_by(room, factor, None)),
-            Command::ZoomTo(scale) => self.look(|lens, room| lens.zoom_to(room, scale, None)),
-            Command::Fit => self.look(|lens, room| lens.zoom_to(room, 0.0, None)),
+            Command::ZoomBy(factor) => {
+                self.look(|lens, room| lens.zoom_by(room, factor, None));
+                self.note_zoom();
+            }
+            Command::ZoomTo(scale) => {
+                self.look(|lens, room| lens.zoom_to(room, scale, None));
+                self.note_zoom();
+            }
+            Command::Fit => {
+                self.look(|lens, room| lens.zoom_to(room, 0.0, None));
+                self.note_zoom();
+            }
             Command::Rotate(quarters) => self.look(|lens, _| lens.turn(quarters)),
             Command::Look(x, y) => self.look(|lens, room| {
                 let (width, height) = room.window;
@@ -407,13 +421,23 @@ impl App {
         }
     }
 
-    /// The open picture and the window, if there are both.
+    /// The open picture or video and the window, if there are both.
     fn room(&self) -> Option<Room> {
-        let (width, height) = self.file.as_ref()?.size()?;
+        let shape = match self.file.as_ref()?.size() {
+            Some((width, height)) => Shape::image(width, height),
+            None => {
+                let (width, height) = self.shown.video_size.filter(|_| self.has_video())?.shown;
+                Shape {
+                    width,
+                    height,
+                    can_grow: true,
+                }
+            }
+        };
         let window = self.window.as_ref()?.inner_size();
         // A minimised window has no size.
         (window.width > 0 && window.height > 0).then(|| Room {
-            shape: Shape::image(width, height),
+            shape,
             window: window.into(),
         })
     }
@@ -427,6 +451,21 @@ impl App {
         change(&mut current.lens, &room);
         if current.lens != before {
             self.stage.look(current.lens);
+        }
+    }
+
+    /// Says how large a video is shown. A picture has its size in the controls.
+    fn note_zoom(&mut self) {
+        if !self.has_video() {
+            return;
+        }
+        let lens = self.current.as_ref().map(|current| current.lens);
+        if let Some((lens, room)) = lens.zip(self.room()) {
+            let text = match lens.fits(&room) {
+                true => "Zoom: fit".into(),
+                false => format!("Zoom: {:.0}%", lens.scale(&room) * 100.0),
+            };
+            self.note(text);
         }
     }
 
@@ -1217,10 +1256,14 @@ impl App {
     /// Changes the volume, or the size of a picture.
     fn turn_wheel(&mut self, steps: f64) {
         self.controls.wake();
-        if self.shown.has_sound {
+        let at = self.pointer.map(|at| [at.x, at.y]);
+        // Ctrl and the wheel zoom a video, whose wheel otherwise changes the volume.
+        if self.has_video() && Os::primary_key(self.keys) {
+            self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
+            self.note_zoom();
+        } else if self.shown.has_sound {
             self.change_volume(steps);
         } else if self.shown.page == Some(Page::Picture) {
-            let at = self.pointer.map(|at| [at.x, at.y]);
             self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
         }
     }
@@ -1754,6 +1797,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         window: None,
     };
     app.set_volume(app.level, app.options.muted);
+    app.volume.set_night(app.settings.is_on(Id::NightMode));
     app.prefer_subtitles();
     for problem in [problem, history_problem].into_iter().flatten() {
         warn(&problem);

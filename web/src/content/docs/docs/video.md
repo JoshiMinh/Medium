@@ -56,6 +56,14 @@ Press <kbd>S</kbd> to go to the next subtitles. After the last ones, they are of
 
 <kbd>K</kbd> makes the sound come 0.1 seconds later and <kbd>J</kbd> earlier, up to 2 seconds. This starts again at zero with every file.
 
+## Zoom and turn
+
+<kbd>+</kbd> and <kbd>-</kbd> enlarge and reduce a video, as do <kbd>Ctrl</kbd> and the mouse wheel. Drag it, or use the arrow keys, to look around. <kbd>0</kbd> fits it in the window again and <kbd>R</kbd> turns it. Nothing changes in the file.
+
+## Night mode
+
+<kbd>N</kbd> makes quiet speech louder and loud effects softer. It is also in the settings, under Sound.
+
 ## Trim and convert
 
 Press <kbd>E</kbd>, or the pencil button, to trim. Drag the two ends of the strip, try the part with **Play the part**, choose what to keep and press **Save a copy**.
