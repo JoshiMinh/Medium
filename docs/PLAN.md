@@ -39,8 +39,8 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 
 | Area | What works | Known limits |
 |---|---|---|
-| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept | Seek bar dragging is slow in long 4K videos; a minimised window still decodes; no HDR tone mapping |
-| Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed | Keys can't be changed |
+| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; no HDR tone mapping |
+| Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed, comma and period step one picture, P marks a part to repeat | Keys can't be changed |
 | Pictures | All core formats, zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or extended formats; above about 50 MP nothing is prepared |
 | Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
 | Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
@@ -209,10 +209,7 @@ Done when: every target in section 7 is met or changed by decision.
 
 ### C. Playback
 
-- Frame by frame with `,` and `.` (S).
-- Repeat a part between two points (S).
 - Seek bar thumbnails, made on demand and cached; keyframes first while dragging (M).
-- Stop decoding while minimised (S).
 - Gapless playback between separate files (M).
 - Night mode: even out quiet speech and loud effects (S).
 - Sound output over native WASAPI, exclusive mode later; test more than two channels (M).

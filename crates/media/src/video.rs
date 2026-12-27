@@ -92,6 +92,14 @@ impl VideoDecoder {
         &self.failures
     }
 
+    /// When a packet of this stream is due for decoding, in seconds from the start of the file.
+    pub fn time_of(&self, packet: &Packet) -> Option<f64> {
+        let raw = packet.raw();
+        let stamp = [raw.dts, raw.pts];
+        let stamp = stamp.into_iter().find(|t| *t != ff::MEDIUM_NO_TIME)?;
+        Some(stamp as f64 * self.stream.time_unit - self.stream.start)
+    }
+
     /// Adds a packet, or nothing for the end of the file.
     pub fn push(&mut self, packet: Option<Packet>) {
         self.waiting.push_back(packet);

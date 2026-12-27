@@ -10,6 +10,9 @@ use std::sync::{Condvar, Mutex};
 use test_media::Recipe;
 use test_media::subtitles::{SRT, STYLED, WITH_SUBTITLES, styled_file, with_subtitles};
 
+#[path = "window/playing.rs"]
+mod playing;
+
 const PROGRAM: &str = env!("CARGO_BIN_EXE_medium");
 
 fn repository(path: &str) -> PathBuf {

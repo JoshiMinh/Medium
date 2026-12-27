@@ -23,6 +23,8 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | F2 | Rename the file. It keeps its extension |
 | F6, Shift+F6 | Move the file to a folder, or to the same folder as the last one |
 | Ctrl+Z | Undo a delete, rename or move |
+| , and . | Pause, and show the picture of a video before or after this one |
+| P | Repeat a part: press where it starts, again where it ends, and a third time to stop |
 | Home | Go to the start |
 | Up, Down, mouse wheel | Volume. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
 | + and -, 0, 1 | Enlarge or reduce a picture, fit it to the window, show it at full size |

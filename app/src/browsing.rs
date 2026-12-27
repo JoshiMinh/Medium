@@ -68,6 +68,7 @@ impl App {
         }
         self.record_shown();
         self.set_title(None);
+        self.part = Default::default();
     }
 
     /// Plays an entry. Without `resume`, it starts at its beginning even if the user once stopped
@@ -138,6 +139,9 @@ impl App {
         let is_named = self.organising.renaming.is_some();
         if self.file.is_none() || self.stage.is_paused() || is_named {
             return false;
+        }
+        if self.repeat_from_end() {
+            return true;
         }
         if self.queue.repeat() == Repeat::One && self.has_time() {
             self.restart();

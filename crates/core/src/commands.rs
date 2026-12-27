@@ -30,6 +30,10 @@ pub enum Command {
     Skip(f64),
     /// Jumps to a time in seconds.
     GoTo(f64),
+    /// Pauses and shows the picture after the one on the screen, or with `false` the one before.
+    StepFrame(bool),
+    /// Marks where the part to repeat starts, then where it ends, then repeats no part again.
+    RepeatPart,
     /// Plays faster by a number of steps, or slower if negative.
     ChangeSpeed(f64),
     /// Plays at a speed, where 1 is the usual one.
@@ -99,6 +103,7 @@ impl Command {
         matches!(
             self,
             Self::Skip(_)
+                | Self::StepFrame(_)
                 | Self::ChangeSpeed(_)
                 | Self::ChangeVolume(_)
                 | Self::Previous
@@ -273,6 +278,21 @@ pub const COMMANDS: &[Entry] = &[
         name: "Forward",
         shortcuts: &[plain(Key::Letter('d'))],
         make: Make::Plain(|| Command::Skip(1.0)),
+    },
+    Entry {
+        name: "Previous frame",
+        shortcuts: &[plain(Key::Letter(','))],
+        make: Make::Plain(|| Command::StepFrame(false)),
+    },
+    Entry {
+        name: "Next frame",
+        shortcuts: &[plain(Key::Letter('.'))],
+        make: Make::Plain(|| Command::StepFrame(true)),
+    },
+    Entry {
+        name: "Repeat a part",
+        shortcuts: &[plain(Key::Letter('p'))],
+        make: Make::Plain(|| Command::RepeatPart),
     },
     Entry {
         name: "Go to start",
@@ -635,6 +655,19 @@ mod tests {
         // "+" needs Shift on most keyboards.
         let plus = shifted(Key::Letter('+'));
         assert_eq!(from_shortcut(plus), Some(Command::ZoomBy(ZOOM_STEP)));
+    }
+
+    #[test]
+    fn stepping_and_repeating_keys_leave_the_others_alone() {
+        let comma = Key::Letter(',');
+        assert_eq!(from_shortcut(plain(comma)), Some(Command::StepFrame(false)));
+        assert_eq!(from_shortcut(primary(comma)), Some(Command::Settings));
+        // "." needs Shift on some keyboards.
+        let dot = shifted(Key::Letter('.'));
+        assert_eq!(from_shortcut(dot), Some(Command::StepFrame(true)));
+        let p = Key::Letter('p');
+        assert_eq!(from_shortcut(plain(p)), Some(Command::RepeatPart));
+        assert_eq!(from_shortcut(primary(p)), Some(Command::PrivateMode));
     }
 
     #[test]

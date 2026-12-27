@@ -6,18 +6,13 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use medium_audio::Volume;
-use medium_media::{
-    Error, Frame, Input, Message, Output, Reader, Seek, Size, Stream, StreamDetails, VideoDecoder,
-};
-use medium_platform::{Os, Platform};
-use medium_render::{Content, Gpu};
+use medium_media::{Error, Input, Reader, Size, Stream, StreamDetails, VideoDecoder};
+use medium_render::Gpu;
 
 use crate::names;
 use crate::sound::{self, Sounding};
-use crate::stage::{self, Stage};
-
-/// Frames this close before the requested time count as reaching it.
-const TOLERANCE: f64 = 0.0005;
+use crate::stage::Stage;
+use crate::watching::Watching;
 
 pub struct Settings {
     /// Where to start, in seconds.
@@ -115,15 +110,11 @@ impl Player {
         }
         if let Some(stream) = video {
             let device = settings.share_gpu.then(|| gpu.decoder_device()).flatten();
-            let task = Watching {
-                index: stream.index,
-                decoder: VideoDecoder::new(stream, device).map_err(|e| e.to_string())?,
-                seek,
-                reader: player.reader.clone(),
-                stage: player.stage.clone(),
-                skipped: None,
-                description: player.decoder.clone(),
-            };
+            let index = stream.index;
+            let decoder = VideoDecoder::new(stream, device).map_err(|e| e.to_string())?;
+            let (reader, stage) = (player.reader.clone(), player.stage.clone());
+            let description = player.decoder.clone();
+            let task = Watching::new(decoder, index, seek, reader, stage, description);
             player.start("video", move || task.run())?;
         }
         if let Some(stream) = sound {
@@ -146,6 +137,13 @@ impl Player {
     pub fn seek(&self, time: f64) {
         let last = self.duration.unwrap_or(f64::INFINITY);
         self.reader.seek(self.stage.seek(time.min(last).max(0.0)));
+    }
+
+    /// Goes to the picture before the one on the screen, if that is after `earliest`.
+    pub fn step_back(&self, earliest: f64) {
+        if let Some(seek) = self.stage.step_back(earliest) {
+            self.reader.seek(seek);
+        }
     }
 
     pub fn has_sound_choice(&self) -> bool {
@@ -197,75 +195,6 @@ impl Drop for Player {
         self.reader.stop();
         for thread in self.threads.drain(..) {
             let _ = thread.join();
-        }
-    }
-}
-
-/// The thread that decodes video.
-struct Watching {
-    decoder: VideoDecoder,
-    index: usize,
-    seek: Seek,
-    reader: Arc<Reader>,
-    stage: Arc<Stage>,
-    description: Arc<Mutex<String>>,
-    /// The last picture before the requested time. Shown if nothing follows.
-    skipped: Option<Frame>,
-}
-
-impl Watching {
-    fn show(&self, frame: Frame) {
-        let frame = stage::Frame {
-            time: frame.time,
-            content: Content::Video(frame),
-        };
-        self.stage.add(self.seek.generation, frame);
-    }
-
-    fn run(mut self) {
-        // The few pictures that wait cover only 50 ms. The GPU or other threads do the hard work.
-        Os::hurry_thread();
-        let mut name = "";
-        loop {
-            match self.decoder.decode() {
-                Ok(Output::Frame(frame)) => {
-                    if self.decoder.name() != name {
-                        name = self.decoder.name();
-                        let mut text = name.to_string();
-                        for failure in self.decoder.failures() {
-                            text += &format!(", gave up {failure}");
-                        }
-                        *self.description.lock().unwrap() = text;
-                    }
-                    if frame.time >= self.seek.time - TOLERANCE {
-                        // If the frame is refused, a seek or a stop is on its way to us.
-                        self.skipped = None;
-                        self.show(frame);
-                    } else {
-                        self.skipped = Some(frame);
-                    }
-                    continue;
-                }
-                Ok(Output::NeedsPacket) => {}
-                Ok(Output::End) | Err(_) => {
-                    if let Some(frame) = self.skipped.take() {
-                        self.show(frame);
-                    }
-                    self.stage.end_video(self.seek.generation);
-                }
-            }
-            match self.reader.take(self.index) {
-                Message::Packet(packet) => self.decoder.push(Some(packet)),
-                Message::End => self.decoder.push(None),
-                Message::Seeked(seek) => {
-                    self.decoder.flush();
-                    self.skipped = None;
-                    self.seek = seek;
-                }
-                // Only the sound thread gets the first.
-                Message::Switched { .. } => {}
-                Message::Stopped => return,
-            }
         }
     }
 }

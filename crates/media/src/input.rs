@@ -33,7 +33,8 @@ impl Packet {
         self.raw().size as usize
     }
 
-    pub(crate) fn is_key(&self) -> bool {
+    /// Whether decoding can start here.
+    pub fn is_key(&self) -> bool {
         self.raw().flags & ff::AV_PKT_FLAG_KEY as i32 != 0
     }
 }

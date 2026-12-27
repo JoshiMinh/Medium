@@ -21,7 +21,7 @@ impl App {
         match self.settings_page.take() {
             Some(paused_video) => {
                 if paused_video {
-                    self.stage.set_paused(false);
+                    self.resume_playing();
                 }
             }
             None => {

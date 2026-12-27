@@ -7,6 +7,18 @@ Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another momen
 
 Double click the video for full screen.
 
+## Frame by frame
+
+<kbd>.</kbd> shows the next picture of a video and <kbd>,</kbd> the one before. Both pause it. <kbd>Space</kbd> plays on from the picture you reached.
+
+## Repeat a part
+
+Press <kbd>P</kbd> where the part starts, and again where it ends. It then plays over and over. A third press stops repeating, and so does opening something else. If you jump past the end of the part, it plays on from there.
+
+## A minimised window
+
+Sound goes on. Pictures are not decoded until you bring the window back.
+
 ## Speed
 
 - **For a moment:** hold <kbd>D</kbd> to play at 2x, and let go to return.

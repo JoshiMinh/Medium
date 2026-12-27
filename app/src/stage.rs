@@ -6,6 +6,9 @@
 //! Playback starts once the first picture is visible and sound is ready. Then sound is the
 //! clock, and pictures follow it. Without sound, an ordinary clock takes its place.
 
+mod hiding;
+mod stepping;
+
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -133,6 +136,16 @@ struct State {
     redraw: bool,
     clear: bool,
     quit: bool,
+    /// Nobody can see the window, so no pictures are decoded.
+    hidden: bool,
+    /// The time of the last picture that was taken for the window.
+    picture: Option<f64>,
+    /// Where the user stepped to, frame by frame. Sound has not followed.
+    stepped: Option<f64>,
+    /// The next picture is wanted although playback is paused.
+    next_wanted: bool,
+    /// The picture before this time is wanted, after a step back.
+    before: Option<f64>,
     stats: Stats,
 }
 
@@ -215,7 +228,8 @@ impl Stage {
                 *part = Part::Preparing;
             }
         }
-        state.stats.asked = (state.video != Part::Missing).then(Instant::now);
+        let is_watched = state.video != Part::Missing && !state.hidden;
+        state.stats.asked = is_watched.then(Instant::now);
         let seek = state.restart(time);
         self.room.notify_all();
         seek
@@ -366,6 +380,7 @@ impl Stage {
     pub fn end_video(&self, generation: u64) {
         let mut state = self.state();
         if state.wants(generation) {
+            state.next_wanted = false;
             // With a frame still on its way, the clock starts when it is visible.
             if state.video == Part::Preparing && (state.first_taken || !state.frames.is_empty()) {
                 state.last_frame_added = true;
@@ -506,8 +521,10 @@ impl Stage {
     /// The position, and the number of the seek it belongs to, for `wait`.
     pub fn place(&self) -> (u64, f64) {
         let state = self.state();
-        // Before the first sound reaches the loudspeaker, the clock is a moment behind.
-        let position = state.position(Instant::now()).max(state.seek.time);
+        // Before the first sound reaches the loudspeaker, the clock is a moment behind. A step
+        // back goes to before the time that was asked for.
+        let position = state.position(Instant::now());
+        let position = state.stepped.unwrap_or(position.max(state.seek.time));
         (state.seek.generation, position)
     }
 
@@ -627,6 +644,9 @@ impl State {
     }
 
     fn position(&self, now: Instant) -> f64 {
+        if let Some(stepped) = self.stepped {
+            return stepped;
+        }
         match &self.timeline {
             Some(timeline) if self.started => timeline.position(now),
             _ => self.clock.position(now),
@@ -652,12 +672,15 @@ impl State {
         self.clock.stop_at(time);
         self.stats.last_picture = None;
         self.stats.track_asked = None;
+        (self.stepped, self.next_wanted, self.before) = (None, false, None);
         self.seek
     }
 
     /// Starts the clock if nothing is still being prepared.
     fn start(&mut self) {
-        if self.started || self.video == Part::Preparing || self.sound == Part::Preparing {
+        // Sound does not wait for a picture that nobody will see.
+        let awaits_picture = self.video == Part::Preparing && !self.hidden;
+        if self.started || awaits_picture || self.sound == Part::Preparing {
             return;
         }
         self.clock.stop_at(self.seek.time);
@@ -724,7 +747,9 @@ impl State {
     fn has_ended(&self) -> bool {
         let is_done = |part| matches!(part, Part::Missing | Part::Ended);
         let had_any = self.video != Part::Missing || self.sound != Part::Missing;
-        had_any && is_done(self.video) && is_done(self.sound) && self.frames.is_empty()
+        let is_over = is_done(self.video) && is_done(self.sound) && self.frames.is_empty();
+        // Someone who steps through the pictures has not reached the end yet.
+        had_any && is_over && self.stepped.is_none()
     }
 
     fn is_picture_soon(&self) -> bool {
@@ -734,13 +759,24 @@ impl State {
 
     /// The newest frame whose time has come. The first one is due at once.
     fn due(&mut self, now: Instant) -> Option<Frame> {
+        let frame = self.take_due(now)?;
+        self.picture = Some(frame.time);
+        if self.stepped.is_some() {
+            self.stepped = Some(frame.time);
+        }
+        Some(frame)
+    }
+
+    fn take_due(&mut self, now: Instant) -> Option<Frame> {
         if !self.first_taken {
             let first = self.frames.pop_front();
             self.first_taken = first.is_some();
             return first;
         }
         if !self.is_running() {
-            return None;
+            let next = self.next_wanted.then(|| self.frames.pop_front()).flatten();
+            self.next_wanted &= next.is_none();
+            return next;
         }
         let position = self.position(now);
         let mut due = None;

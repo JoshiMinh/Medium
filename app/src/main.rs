@@ -22,10 +22,13 @@ mod player;
 mod preloads;
 mod remembering;
 mod rendering;
+mod repeating;
 mod sound;
 mod stage;
+mod stepping;
 mod subtitles;
 mod viewer;
+mod watching;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -225,6 +228,8 @@ struct App {
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
     dragging: Option<Dragging>,
+    /// The part of the file that repeats.
+    part: repeating::Part,
     /// Where the pointer is in the window.
     pointer: Option<PhysicalPosition<f64>>,
     /// Someone holds a file over the window.
@@ -332,7 +337,10 @@ impl App {
                 self.note(format!("Repeat: {state}"));
             }
             Command::PlayOrPause if self.is_at_end() => self.restart(),
-            Command::PlayOrPause => self.stage.set_paused(!self.stage.is_paused()),
+            Command::PlayOrPause if self.stage.is_paused() => self.resume_playing(),
+            Command::PlayOrPause => self.stage.set_paused(true),
+            Command::StepFrame(forward) => self.step_frame(forward),
+            Command::RepeatPart => self.repeat_part(),
             Command::Skip(steps) => match self.shown.page {
                 Some(Page::Video | Page::Sound) => {
                     let seconds = steps * self.settings.number(Id::SkipTime);
@@ -448,6 +456,7 @@ impl App {
         self.current = Some(current);
         self.gpu_losses = 0;
         self.dragging = None;
+        self.part = repeating::Part::default();
         self.subtitles.close();
         self.stage.set_paused(false);
         self.open();
@@ -670,12 +679,13 @@ impl App {
     }
 
     /// A window in the background must stay where nobody sees it, and minimising may show a part
-    /// of it.
+    /// of it. There, the command only acts as if the window was minimised, and a second time as
+    /// if it was brought back.
     fn minimise(&self) {
-        if self.options.place == Place::Desktop
-            && let Some(window) = &self.window
-        {
-            window.set_minimized(true);
+        match (self.options.place, &self.window) {
+            (Place::Background, _) => self.stage.set_hidden(!self.stage.is_hidden()),
+            (Place::Desktop, Some(window)) => window.set_minimized(true),
+            (Place::Desktop, None) => {}
         }
     }
 
@@ -1083,6 +1093,7 @@ impl App {
                 self.settings.part(Id::SubtitleSize).to_string(),
             ),
             ("subtitle text", text),
+            ("part", self.describe_part()),
             ("subtitle changes", stats.subtitle_changes.to_string()),
             (
                 "latest subtitle",
@@ -1406,6 +1417,9 @@ impl ApplicationHandler<Event> for App {
                     if self.options.place == Place::Desktop && !self.full_screen {
                         self.maximised = window.is_maximized();
                     }
+                    if self.options.place == Place::Desktop {
+                        self.stage.set_hidden(window.is_minimized() == Some(true));
+                    }
                 }
             }
             WindowEvent::ScaleFactorChanged { .. } => {
@@ -1497,6 +1511,7 @@ impl ApplicationHandler<Event> for App {
             keeps_at,
             self.later.front().map(|(time, _)| *time),
             self.follow_drag(now),
+            self.follow_part(now),
             self.follow_songs(now),
         ];
         self.follow_strip();
@@ -1586,6 +1601,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,
+        part: repeating::Part::default(),
         pointer: None,
         dropping: false,
         choosing: false,
