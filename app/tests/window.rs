@@ -1590,6 +1590,13 @@ fn files_are_deleted_renamed_and_moved_and_that_can_be_undone() {
     let text = browse(&first, &["Delete", "Undo"]);
     assert_eq!(values(&text, ["file", "note"]), ["1 of 3", "1.png is back"]);
     assert!(inside("1.png"));
+    // An undo that comes before the delete has ended waits for it.
+    let path = first.to_str().unwrap();
+    let at_once = ["--at", "1", "Delete", "--at", "1", "Undo"];
+    let options = [&[path, "--stats", "--exit-after", "2"][..], &at_once].concat();
+    let text = assert_clean(&run(&options));
+    assert_eq!(values(&text, ["file", "note"]), ["1 of 3", "1.png is back"]);
+    assert!(inside("1.png"));
     let text = browse(&first, &["Rename to=cover", "Next", "Undo"]);
     assert_eq!(values(&text, ["file", "note"]), ["1 of 3", "1.png is back"]);
     assert!(inside("1.png") && !inside("cover.png"));

@@ -24,6 +24,9 @@ use crate::{App, Event, Shown, sentence};
 const PATIENCE: Duration = Duration::from_secs(3);
 const TRY_AGAIN: Duration = Duration::from_millis(50);
 
+/// How long `--exit-after` leaves the window open after a job, so what it led to can happen.
+const SETTLE: Duration = Duration::from_secs(2);
+
 /// What a thread does with a file.
 pub enum Job {
     Recycle(PathBuf),
@@ -94,6 +97,8 @@ pub struct Organising {
     done: Vec<Done>,
     /// The files that threads work on.
     busy: Vec<(PathBuf, JoinHandle<()>)>,
+    /// An undo was asked for while they did.
+    undo_waits: bool,
     /// The folder that a file was moved into last.
     moved_to: Option<PathBuf>,
     /// The file whose new name the user is typing.
@@ -101,6 +106,11 @@ pub struct Organising {
 }
 
 impl Organising {
+    /// Whether a file is being deleted, renamed or moved.
+    pub fn is_busy(&self) -> bool {
+        !self.busy.is_empty()
+    }
+
     /// Waits for the threads, so that the program doesn't end in the middle of a move.
     pub fn finish(&mut self) {
         for (_, thread) in self.busy.drain(..) {
@@ -209,8 +219,12 @@ impl App {
     }
 
     pub fn undo(&mut self) {
-        // A job that still runs would be taken back out of turn.
-        if self.are_settings_open() || !self.organising.busy.is_empty() {
+        if self.are_settings_open() {
+            return;
+        }
+        // A job that still runs would be taken back out of turn, so this waits for it.
+        if !self.organising.busy.is_empty() {
+            self.organising.undo_waits = true;
             return;
         }
         let Some(done) = self.organising.done.pop() else {
@@ -303,7 +317,20 @@ impl App {
         }
     }
 
+    /// A job has ended.
     pub fn changed(&mut self, finished: Finished) {
+        // After a failure, an undo would take back something from before.
+        self.organising.undo_waits &= finished.result.is_ok();
+        self.follow_job(finished);
+        let settled = Instant::now() + SETTLE;
+        self.close_at = self.close_at.map(|at| at.max(settled));
+        if self.organising.busy.is_empty() && std::mem::take(&mut self.organising.undo_waits) {
+            self.undo();
+        }
+    }
+
+    /// Shows what a job did, or why it could not.
+    fn follow_job(&mut self, finished: Finished) {
         let Finished {
             job,
             result,

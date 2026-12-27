@@ -1501,9 +1501,11 @@ impl ApplicationHandler<Event> for App {
         if self.history.due().is_some_and(|due| due <= now) {
             self.history.save();
         }
+        // A timed end waits for a change of files, and for the undo that may follow it.
+        let close_at = self.close_at.filter(|_| !self.organising.is_busy());
         let next = [
             self.follow_key(now),
-            self.close_at,
+            close_at,
             self.memory.due(),
             self.history.due(),
             self.confirm_clear,
@@ -1517,7 +1519,7 @@ impl ApplicationHandler<Event> for App {
         self.follow_strip();
         self.controls.show(self.interface_state());
         match next.into_iter().flatten().min() {
-            Some(_) if self.close_at.is_some_and(|time| time <= now) => events.exit(),
+            Some(_) if close_at.is_some_and(|time| time <= now) => events.exit(),
             Some(time) => events.set_control_flow(ControlFlow::WaitUntil(time)),
             None => events.set_control_flow(ControlFlow::Wait),
         }
