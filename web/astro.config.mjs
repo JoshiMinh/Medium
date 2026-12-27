@@ -1,5 +1,5 @@
 // @ts-check
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
@@ -7,7 +7,8 @@ import { name, origin, repo, summary } from './src/site.mjs';
 
 const path = (/** @type {string} */ relative) => fileURLToPath(new URL(relative, import.meta.url));
 
-// The logo is edited in one place only.
+// The logo is edited in one place only. A fresh checkout has no public folder yet.
+mkdirSync(path('./public'), { recursive: true });
 copyFileSync(path('../assets/logo.svg'), path('./public/favicon.svg'));
 
 /**
