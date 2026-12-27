@@ -2649,6 +2649,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "medium-thumbnails"
+version = "0.1.0"
+dependencies = [
+ "medium-core",
+ "medium-images",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "medium-ui"
 version = "0.1.0"
 dependencies = [

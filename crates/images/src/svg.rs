@@ -23,7 +23,11 @@ const MOST_TEXT: u64 = 64 << 20;
 
 pub fn draw(path: &Path) -> Result<Image, String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
-    let mut text = read(file)?;
+    draw_data(read(file)?, LONGEST_SIDE)
+}
+
+/// Draws the content of a file, with this many pixels on its longer side.
+pub fn draw_data(mut text: Vec<u8>, longest_side: u32) -> Result<Image, String> {
     if text.starts_with(b"\x1F\x8B") {
         text = read(GzDecoder::new(&text[..]))?;
     }
@@ -31,8 +35,8 @@ pub fn draw(path: &Path) -> Result<Image, String> {
     let tree = Tree::from_str(&text, &options(&text)).map_err(|e| e.to_string())?;
 
     let size = tree.size();
-    let scale = LONGEST_SIDE as f32 / size.width().max(size.height());
-    let pixels = |side: f32| ((side * scale).round() as u32).clamp(1, LONGEST_SIDE);
+    let scale = longest_side as f32 / size.width().max(size.height());
+    let pixels = |side: f32| ((side * scale).round() as u32).clamp(1, longest_side.max(1));
     let (width, height) = (pixels(size.width()), pixels(size.height()));
     let mut picture = Pixmap::new(width, height).ok_or("not enough memory")?;
     // Like a web page. Most of these files are black drawings on nothing, and would be invisible.

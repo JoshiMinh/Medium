@@ -1,0 +1,74 @@
+# Copyright © 2026 StackBase Inc. All rights reserved.
+#
+# Builds the Windows installer and leaves it in target\package.
+# Needs what the README lists for running the app, and Inno Setup 6.3 or later.
+
+#Requires -Version 7
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+
+$root = (Resolve-Path "$PSScriptRoot\..\..").Path
+Set-Location $root
+
+if (-not $env:FFMPEG_DIR) { throw 'Set FFMPEG_DIR to the folder of an LGPL shared FFmpeg build.' }
+
+$inno = @(
+    (Get-Command iscc -ErrorAction Ignore).Source
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if (-not $inno) { throw 'Inno Setup is missing: winget install JRSoftware.InnoSetup' }
+
+cargo build --release -p medium -p medium-thumbnails
+
+$package = "$root\target\package"
+$folder = "$package\Medium"
+if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+New-Item -ItemType Directory -Force "$folder\licences" | Out-Null
+
+Copy-Item target\release\medium.exe, target\release\medium_thumbnails.dll, assets\medium-file.ico $folder
+
+# FFmpeg: only the libraries that the app loads (crates\media\build.rs).
+foreach ($name in 'avutil', 'swresample', 'swscale', 'avcodec', 'avformat') {
+    $library = @(Get-ChildItem "$env:FFMPEG_DIR\bin\$name-*.dll")
+    if ($library.Count -ne 1) { throw "Expected one $name library in $env:FFMPEG_DIR\bin." }
+    Copy-Item $library[0] $folder
+}
+$notice = "$env:FFMPEG_DIR\LICENSE.txt"
+if (Test-Path $notice) { Copy-Item $notice "$folder\licences\ffmpeg.txt" }
+else { Write-Warning "No LICENSE.txt in FFMPEG_DIR: the package has no FFmpeg licence." }
+
+$version = & "$env:FFMPEG_DIR\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+if ($version -match 'version n?(\d+\.\d+)' -and [version]$Matches[1] -lt [version]'9.1') {
+    Write-Warning "FFmpeg $($Matches[1]) fails on some 4K HEVC (docs\PHASE0.md). Use 9.1 or later."
+}
+
+# libass and what it needs. Without them, ASS subtitles appear as simple text.
+$vcpkg = "$env:VCPKG_ROOT\installed\x64-windows"
+if ($env:VCPKG_ROOT -and (Test-Path "$vcpkg\bin\ass-9.dll")) {
+    foreach ($name in 'ass-9', 'freetype', 'fribidi-0', 'harfbuzz', 'libpng16', 'z', 'bz2',
+        'brotlidec', 'brotlicommon') {
+        Copy-Item "$vcpkg\bin\$name.dll" $folder
+    }
+    foreach ($port in 'libass', 'freetype', 'fribidi', 'harfbuzz', 'libpng', 'zlib', 'bzip2', 'brotli') {
+        Copy-Item "$vcpkg\share\$port\copyright" "$folder\licences\$port.txt"
+    }
+} else {
+    Write-Warning 'libass not found under VCPKG_ROOT: ASS subtitles will appear as simple text.'
+}
+
+# The C runtime, so that nothing else has to be installed first.
+Copy-Item "$env:SystemRoot\System32\vcruntime140.dll", "$env:SystemRoot\System32\vcruntime140_1.dll" $folder
+
+$types = "$package\file-types.iss"
+cargo run --release --quiet -p medium-core --example file-types |
+    Set-Content -Encoding utf8BOM $types
+
+$appVersion = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+    Where-Object name -EQ 'medium' | Select-Object -ExpandProperty version
+
+& $inno /Qp "/DVersion=$appVersion" "/DFolder=$folder" "/DTypes=$types" "$PSScriptRoot\medium.iss"
+
+$setup = Get-Item "$package\Medium-$appVersion-setup.exe"
+'{0} ({1:N1} MB)' -f $setup.FullName, ($setup.Length / 1MB)

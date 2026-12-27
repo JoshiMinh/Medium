@@ -16,6 +16,10 @@ pub mod text;
 /// The only place the product name is written. It may change before release.
 pub const PRODUCT_NAME: &str = "Medium";
 
+/// The class by which Windows Explorer finds our maker of thumbnails. The installer writes it to
+/// the registry. Never change it.
+pub const THUMBNAILS_CLASS: u128 = 0xB3F1C2A7_5D84_4E19_9A6B_2F7C0D4E8A51;
+
 /// How the system wants programs to look.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {

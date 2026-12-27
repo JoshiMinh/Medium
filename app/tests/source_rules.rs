@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 /// Where code may depend on the operating system.
 const OS_CODE: &[&str] = &[
     "crates/platform/",
+    // A DLL for Windows Explorer, empty on other systems.
+    "crates/thumbnails/",
     "crates/media/src/gpu/",
     "crates/render/src/gpu/",
     "tools/bench/src/process.rs",

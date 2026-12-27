@@ -4,6 +4,8 @@
 
 mod svg;
 
+pub use svg::draw_data as draw_svg;
+
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};

@@ -3,9 +3,9 @@ $ErrorActionPreference = 'Stop'
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) "medium-icons-$PID"
 New-Item -ItemType Directory -Force $temp | Out-Null
 
-function Export-Png([int]$size, [string]$target, [double]$scale = 1) {
+function Export-Png([int]$size, [string]$target, [double]$scale = 1, [string]$source = (Join-Path $PSScriptRoot 'logo.svg')) {
     $inner = [int][Math]::Round($size * $scale)
-    magick -background none (Join-Path $PSScriptRoot 'logo.svg') -resize "${inner}x${inner}" -gravity center -extent "${size}x${size}" "PNG32:$target"
+    magick -background none $source -resize "${inner}x${inner}" -gravity center -extent "${size}x${size}" "PNG32:$target"
     if ($LASTEXITCODE) { throw "magick failed for $target" }
 }
 
@@ -24,6 +24,23 @@ try {
     }
     magick $icoInputs (Join-Path $PSScriptRoot 'medium.ico')
     if ($LASTEXITCODE) { throw 'magick failed for medium.ico' }
+
+    # The icon of files that Windows opens with Medium: the logo without its tile, as large as it
+    # fits, with a dark edge so that it shows on light backgrounds too.
+    $logo = Get-Content -Raw (Join-Path $PSScriptRoot 'logo.svg')
+    $bare = $logo -replace '(?s)\s*<!-- Background tile -->\s*<path[^>]*/>', '' `
+        -replace 'viewBox="[^"]*"', 'viewBox="168 179 814 814"' `
+        -replace '(<path fill="#(?:FAFAFA|D4D4D8|A1A1AA)")', '$1 stroke="#27272A" stroke-width="28" stroke-linejoin="round"'
+    if ($bare -eq $logo -or $bare.Contains('Background tile')) { throw 'logo.svg no longer has the expected tile' }
+    $bareFile = Join-Path $temp 'file.svg'
+    [System.IO.File]::WriteAllText($bareFile, $bare)
+    $fileInputs = foreach ($s in 16, 20, 24, 32, 40, 48, 64, 128, 256) {
+        $file = Join-Path $temp "file-$s.png"
+        Export-Png $s $file 1 $bareFile
+        $file
+    }
+    magick $fileInputs (Join-Path $PSScriptRoot 'medium-file.ico')
+    if ($LASTEXITCODE) { throw 'magick failed for medium-file.ico' }
 
     # Linux (logo.svg itself is the scalable icon)
     Export-Png 256 (Join-Path $PSScriptRoot 'medium.png')

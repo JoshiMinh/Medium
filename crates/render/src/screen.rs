@@ -4,6 +4,7 @@
 //! display is attached to another GPU.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use wgpu::CurrentSurfaceTexture;
 
@@ -21,7 +22,12 @@ pub struct Screen {
     lens: Lens,
     overlay: Option<PreparedOverlay>,
     layer: Option<wgpu::BindGroup>,
+    /// Whether the surface has the size of `config`.
+    is_configured: bool,
 }
+
+/// Each try is a millisecond apart, and the interface draws for a few at most.
+const CONFIGURE_TRIES: u32 = 100;
 
 impl Screen {
     pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
@@ -43,8 +49,7 @@ impl Screen {
         } else {
             wgpu::PresentMode::Fifo
         };
-        surface.configure(&gpu.device, &config);
-        Ok(Self {
+        let mut screen = Self {
             compositor: Compositor::new(&gpu, Self::FORMAT),
             gpu,
             surface,
@@ -53,14 +58,34 @@ impl Screen {
             lens: Lens::default(),
             overlay: None,
             layer: None,
-        })
+            is_configured: false,
+        };
+        screen.configure();
+        Ok(screen)
     }
 
     /// A minimised window has no size. Its surface stays as it was.
     pub fn resize(&mut self, (width, height): (u32, u32)) {
         if width > 0 && height > 0 {
             (self.config.width, self.config.height) = (width, height);
+            self.configure();
+        }
+    }
+
+    /// Gives the surface the wanted size. wgpu refuses while another thread gives the GPU work, as
+    /// the interface does while the window is resized. That is no fault of the GPU, so we try again.
+    fn configure(&mut self) {
+        for _ in 0..CONFIGURE_TRIES {
+            let scope = self
+                .gpu
+                .device
+                .push_error_scope(wgpu::ErrorFilter::Validation);
             self.surface.configure(&self.gpu.device, &self.config);
+            self.is_configured = pollster::block_on(scope.pop()).is_none();
+            if self.is_configured {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 
@@ -96,9 +121,15 @@ impl Screen {
     /// Draws the picture and its cover. Returns whether it reached the window, which may be hidden or changing.
     pub fn draw(&mut self, before_present: impl FnOnce()) -> bool {
         use CurrentSurfaceTexture as Current;
+        if !self.is_configured {
+            self.configure();
+            if !self.is_configured {
+                return false;
+            }
+        }
         let mut current = self.surface.get_current_texture();
         if matches!(current, Current::Outdated | Current::Lost) {
-            self.surface.configure(&self.gpu.device, &self.config);
+            self.configure();
             current = self.surface.get_current_texture();
         }
         let (Current::Success(target) | Current::Suboptimal(target)) = current else {

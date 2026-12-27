@@ -128,6 +128,18 @@ After changing a shader or updating wgpu or Slint, rebuild the compiled shaders.
 cargo run -p medium-ui --example record-shaders
 ```
 
+## Building the Windows installer
+
+Besides what running the app needs, you need Inno Setup 6.3 or later (`winget install JRSoftware.InnoSetup`):
+
+```powershell
+./packaging/windows/build.ps1
+```
+
+It leaves the installer and the collected program in `target\package`. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Windows lets only the user choose the default app, under Settings, Default apps.
+
+It is not ready to give to others: it is not signed, the Slint notice is missing, and the legal questions of the [plan](docs/PLAN.md) are open.
+
 ## Running the prototypes
 
 You need Rust (stable, MSVC), Visual Studio Build Tools with the Windows SDK, and LLVM for libclang. Run these commands in `prototypes/`.
@@ -179,6 +191,7 @@ GitHub checks the same. Nothing is published until GitHub Pages is turned on in 
 ## Documentation
 
 - [Technical plan](docs/PLAN.md)
+- [Feature roadmap](docs/ROADMAP.md) (proposed)
 - [Phase 0 findings](docs/PHASE0.md)
 - [Phase 1 findings](docs/PHASE1.md)
 - [Phase 2 findings](docs/PHASE2.md)

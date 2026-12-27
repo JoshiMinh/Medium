@@ -30,7 +30,7 @@ Priorities, in order when they conflict: **speed, light weight, functionality**,
 
 **From the ground up** means we write the player: sync, buffering, rendering, colour, audio engine, subtitle logic, playlists and interface. We do not write codecs; FFmpeg, dav1d and libass are libraries. We do not embed libmpv or libVLC or port their code.
 
-**Not in 1.0:** transcoding, video editing, media server, casting, DRM streams, disc menus, plugins, mobile.
+**Not in 1.0:** transcoding, video editing, media server, casting, DRM streams, disc menus, plugins, mobile. The [feature roadmap](ROADMAP.md) proposes to change the first two to simple trimming and conversion; until it is approved, this line stands.
 
 ## 2. Stack
 
