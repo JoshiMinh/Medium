@@ -203,7 +203,7 @@ pnpm check
 pnpm build
 ```
 
-GitHub checks the same. Nothing is published until GitHub Pages is turned on in the settings of the repository and someone starts the `Website` workflow by hand on `main`.
+GitHub checks the same. Nothing is published until GitHub Pages is turned on in the settings of the repository and someone starts the `Web` workflow by hand on `main`.
 
 ## Icons
 
