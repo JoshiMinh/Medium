@@ -6,6 +6,7 @@
 //! The app describes what to show in a `View`. The interface draws it into a texture, which the
 //! render thread lays over the picture. What the user asked for waits in `take_actions`.
 
+mod filmstrip;
 mod settings;
 mod songs;
 mod subtitles;
@@ -32,6 +33,7 @@ mod generated {
     slint::include_modules!();
 }
 
+pub use filmstrip::{STRIP_HEIGHT, Tile, strip_reach};
 pub use generated::Page;
 use generated::{App, Drag, Main};
 use songs::Songs;
@@ -106,6 +108,9 @@ pub struct View<'a> {
     pub shape: f64,
     /// How a picture is looked at.
     pub zoom: Option<Zoom>,
+    /// The files beside the open picture, as many places before the middle as after it. Empty
+    /// without a strip.
+    pub strip: &'a [Tile],
     /// For the page that changes them.
     pub settings: Option<&'a Settings>,
     /// What a command just did. Empty if there is nothing to say.
@@ -154,6 +159,8 @@ pub enum Action {
     Move(f64, f64),
     /// The mouse wheel was turned where the interface has no use for it, by this many steps.
     Wheel(f64),
+    /// The mouse wheel was turned over the strip of pictures, by this many steps.
+    Scroll(f64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -216,6 +223,7 @@ pub struct Interface {
     subtitles: RefCell<Vec<Arc<Content>>>,
     /// The songs in the list, and which one plays.
     songs: RefCell<(Entries, usize)>,
+    strip: RefCell<filmstrip::Strip>,
     /// What the pages show of the past.
     recent: RefCell<Option<Recent>>,
     settings: settings::Page,
@@ -280,6 +288,11 @@ impl Interface {
             let actions = actions.clone();
             move |steps| actions.borrow_mut().push(Action::Wheel(steps.into()))
         });
+        main.on_strip_scrolled({
+            let actions = actions.clone();
+            move |steps| actions.borrow_mut().push(Action::Scroll(steps.into()))
+        });
+        let strip = RefCell::new(filmstrip::Strip::open(&main));
         let interface = Self {
             canvas,
             main,
@@ -287,6 +300,7 @@ impl Interface {
             duration,
             subtitles: RefCell::default(),
             songs: RefCell::default(),
+            strip,
             recent: RefCell::default(),
             settings: settings::Page::default(),
         };
@@ -364,6 +378,9 @@ impl Interface {
         main.set_active(view.active);
         main.set_dropping(view.dropping);
         self.show_queue(view);
+        self.strip.borrow_mut().show(main, view.strip);
+        let has_strip = view.page == Page::Picture && !view.strip.is_empty();
+        main.global::<App>().set_low_hints(has_strip);
         main.set_sound_track(view.sound_track.into());
         main.set_has_subtitles(view.has_subtitles);
         main.set_subtitles(view.subtitles_name.into());

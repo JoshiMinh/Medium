@@ -94,6 +94,11 @@ fn open(path: &Path) -> Result<(Images, (Image, f64)), String> {
     Ok((images, first))
 }
 
+/// The picture of a file, or the first one of a moving picture.
+pub fn first_image(path: &Path) -> Result<Image, String> {
+    open(path).map(|(_, (image, _))| image)
+}
+
 /// How many bytes a picture takes once it is decoded, if that is known.
 pub fn size(path: &Path) -> Option<u64> {
     match is_avif(path) {

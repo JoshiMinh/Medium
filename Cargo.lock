@@ -2665,6 +2665,7 @@ dependencies = [
  "i-slint-core",
  "image",
  "medium-core",
+ "medium-images",
  "medium-render",
  "medium-subtitles",
  "slint",

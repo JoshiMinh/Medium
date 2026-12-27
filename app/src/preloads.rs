@@ -4,20 +4,29 @@
 //! once.
 
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::mpsc::channel;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::viewer::{self, Prepared};
 
 /// The most memory all of them may take together. Enough for two photos of 24 million pixels.
-const MOST_MEMORY: u64 = 200_000_000;
+pub const MOST_MEMORY: u64 = 200_000_000;
 
 #[derive(Default)]
-pub struct Preloads(Mutex<Vec<Prepared>>);
+pub struct Preloads {
+    waiting: Mutex<Vec<Prepared>>,
+    /// Held while a picture is decoded in the background, so that only one is at a time.
+    turn: Mutex<()>,
+}
 
 impl Preloads {
+    /// Waits until nothing else is decoded in the background.
+    pub fn turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn take(&self, path: &Path) -> Option<Prepared> {
-        let mut waiting = self.0.lock().unwrap();
+        let mut waiting = self.waiting.lock().unwrap();
         let at = waiting.iter().position(|picture| picture.path == path)?;
         Some(waiting.swap_remove(at))
     }
@@ -26,7 +35,7 @@ impl Preloads {
     /// done or `is_wanted` says no.
     pub fn prepare(&self, paths: &[&Path], is_wanted: impl Fn() -> bool) {
         {
-            let mut waiting = self.0.lock().unwrap();
+            let mut waiting = self.waiting.lock().unwrap();
             if !is_wanted() {
                 return;
             }
@@ -40,8 +49,9 @@ impl Preloads {
             };
             room -= size;
             let (decoded, is_decoded) = channel();
+            let _turn = self.turn();
             {
-                let mut waiting = self.0.lock().unwrap();
+                let mut waiting = self.waiting.lock().unwrap();
                 if !is_wanted() {
                     return;
                 }

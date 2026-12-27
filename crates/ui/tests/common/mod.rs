@@ -12,7 +12,7 @@ use medium_core::queue::Queue;
 use medium_core::settings::{Id, Settings, Value};
 use medium_render::{Gpu, GpuChoice, Layer};
 use medium_subtitles::{Content, Image, Place, Side, Span, Style, Text};
-use medium_ui::{Interface, Page, Recent, View, Zoom};
+use medium_ui::{Interface, Page, Recent, Tile, View, Zoom};
 
 pub const SIZE: (u32, u32) = (1280, 720);
 
@@ -74,6 +74,7 @@ pub const VIDEO: View = View {
     subtitle_size: 1.0,
     shape: 16.0 / 9.0,
     zoom: None,
+    strip: &[],
     settings: None,
     note: "",
     recent: &NOTHING,
@@ -133,8 +134,40 @@ static MANY_SONGS: LazyLock<Queue> = LazyLock::new(|| {
     queue
 });
 
+/// The strip below one of many files, with plain colours for thumbnails. The third file is a video,
+/// and the fourth has no thumbnail.
+pub fn strip(open: usize, count: usize, reach: usize) -> Vec<Tile> {
+    let tile = |slot: usize| {
+        let Some(number) = (open + slot)
+            .checked_sub(reach)
+            .filter(|number| (1..=count).contains(number))
+        else {
+            return Tile::default();
+        };
+        let shade = (number * 37 % 200) as u8;
+        let pixel = move |i: u32| [shade, 120, 255 - shade - (i / 216 / 2) as u8 / 2, 255];
+        let picture = medium_images::Image {
+            width: 216,
+            height: 144,
+            pixels: (0..216 * 144).flat_map(pixel).collect(),
+        };
+        Tile {
+            number,
+            name: format!("{number}.jpg"),
+            picture: (number != 3 && number != 4).then(|| Arc::new(picture)),
+            is_current: number == open,
+            is_video: number == 3,
+        }
+    };
+    (0..=2 * reach).map(tile).collect()
+}
+
+static STRIP: LazyLock<Vec<Tile>> = LazyLock::new(|| strip(7, 48, 5));
+static FIRST: LazyLock<Vec<Tile>> = LazyLock::new(|| strip(2, 48, 5));
+
 pub static PICTURE: LazyLock<View> = LazyLock::new(|| View {
     page: Page::Picture,
+    strip: &STRIP,
     can_play: false,
     has_sound: false,
     duration: None,
@@ -242,6 +275,11 @@ pub fn views() -> Vec<View<'static>> {
             ..VIDEO
         },
         PICTURE.clone(),
+        // The first files of a folder, one of them a video.
+        View {
+            strip: &FIRST,
+            ..PICTURE.clone()
+        },
         View {
             zoom: Some(Zoom {
                 size: (6000, 4000),

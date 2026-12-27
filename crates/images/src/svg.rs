@@ -22,8 +22,13 @@ pub const LONGEST_SIDE: u32 = 2560;
 const MOST_TEXT: u64 = 64 << 20;
 
 pub fn draw(path: &Path) -> Result<Image, String> {
+    draw_at(path, LONGEST_SIDE)
+}
+
+/// Draws a file with this many pixels on its longer side.
+pub fn draw_at(path: &Path, longest_side: u32) -> Result<Image, String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
-    draw_data(read(file)?, LONGEST_SIDE)
+    draw_data(read(file)?, longest_side)
 }
 
 /// Draws the content of a file, with this many pixels on its longer side.

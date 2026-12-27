@@ -10,6 +10,7 @@ use crate::{Look, PRODUCT_NAME, languages};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Id {
     Theme,
+    Thumbnails,
     Remember,
     FullScreen,
     NextVideo,
@@ -87,6 +88,15 @@ pub const SETTINGS: &[Entry] = &[
         section: LOOKS,
         level: Level::Short,
         kind: Kind::Choice(&[("system", "System"), ("light", "Light"), ("dark", "Dark")]),
+    },
+    Entry {
+        id: Id::Thumbnails,
+        key: "thumbnails",
+        title: "Thumbnails under pictures",
+        detail: "Of the other files in the folder, above the controls. T shows or hides them.",
+        section: LOOKS,
+        level: Level::Short,
+        kind: Kind::Switch { usual: true },
     },
     Entry {
         id: Id::Motion,

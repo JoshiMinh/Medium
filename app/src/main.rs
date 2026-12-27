@@ -7,6 +7,7 @@ mod adjusting;
 mod browsing;
 mod controls;
 mod files;
+mod filmstrip;
 mod history;
 mod keys;
 mod memory;
@@ -52,6 +53,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 use controls::{Controls, State};
+use filmstrip::Filmstrip;
 use memory::Memory;
 use messages::{say, warn};
 use opening::{GpuPlace, Opened, Turns};
@@ -107,6 +109,9 @@ enum Event {
     Missing(PathBuf),
     /// A file that could not be opened was moved or deleted.
     Gone(PathBuf),
+    /// The neighbours of the file with this number are decoded.
+    Preloaded(u32),
+    Thumbnail(filmstrip::Made),
 }
 
 /// The file that is open or being opened.
@@ -203,6 +208,7 @@ struct App {
     /// How many files in a row could not be opened and were passed over.
     passed_over: usize,
     preloads: Arc<Preloads>,
+    filmstrip: Filmstrip,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
@@ -333,6 +339,7 @@ impl App {
                 let (width, height) = room.window;
                 lens.move_by(room, [-x * width as f64, -y * height as f64]);
             }),
+            Command::Thumbnails => self.toggle_thumbnails(),
             Command::FullScreen => self.fill_screen(!self.full_screen),
             Command::LeaveFullScreen => self.fill_screen(false),
             Command::Minimise => self.minimise(),
@@ -650,6 +657,7 @@ impl App {
             return;
         };
         let number = self.turns.ask();
+        self.filmstrip.hold();
         let old = self.file.take();
         let (stage, events) = (self.stage.clone(), self.events.clone());
         let (gpu, turns) = (self.gpu.clone(), self.turns.clone());
@@ -714,7 +722,26 @@ impl App {
             // Decoding would slow down the way of this picture to the window.
             stage.wait_for_picture();
             preloads.prepare(&wanted.collect::<Vec<_>>(), is_current);
+            let _ = events.send_event(Event::Preloaded(number));
         });
+    }
+
+    /// Chooses what the strip below a picture shows.
+    fn follow_strip(&mut self) {
+        let is_wanted =
+            self.shown.page == Some(Page::Picture) && self.settings.is_on(Id::Thumbnails);
+        let window = self.window.as_ref().filter(|_| is_wanted);
+        let reach = window.and_then(|window| {
+            let size: LogicalSize<f64> = window.inner_size().to_logical(window.scale_factor());
+            medium_ui::strip_reach(size.width, size.height)
+        });
+        let events = self.events.clone();
+        self.filmstrip
+            .update(&self.queue, reach, &self.preloads, move || {
+                Box::new(move |made| {
+                    let _ = events.send_event(Event::Thumbnail(made));
+                })
+            });
     }
 
     /// Needs both the window and the GPU, whichever comes last.
@@ -786,6 +813,7 @@ impl App {
             subtitles: self.subtitles.track(),
             video_size: shown.video_size,
             zoom: self.zoom(),
+            strip: self.filmstrip.tiles(),
             settings: self.settings,
             note: self.note.clone(),
             // Only these pages show it, and it takes a moment to gather.
@@ -934,6 +962,8 @@ impl App {
             ("slowest look", ms(stats.slowest_look)),
             ("zoom", zoom),
             ("middle", middle),
+            ("filmstrip", self.filmstrip.describe()),
+            ("filmstrip filled", between(asked, self.filmstrip.filled())),
             ("picture", format!("{:.3} s", stats.picture.unwrap_or(-1.0))),
             ("position", format!("{:.3} s", self.stage.position())),
             ("interface", between(start, self.interface_drawn)),
@@ -1183,6 +1213,7 @@ impl ApplicationHandler<Event> for App {
                 Action::Seek(step, part) => self.drag(step, part),
                 Action::Zoom(part) => self.look(|lens, room| lens.zoom_to_part(room, part)),
                 Action::Wheel(steps) => self.turn_wheel(steps),
+                Action::Scroll(steps) => self.filmstrip.scroll(steps),
                 Action::Move(x, y) => {
                     let scale = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
                     self.look(|lens, room| lens.move_by(room, [x * scale, y * scale]));
@@ -1196,6 +1227,12 @@ impl ApplicationHandler<Event> for App {
             }
             Event::History(problem) => self.note(sentence(&problem)),
             Event::Missing(path) => self.missing.push(path),
+            Event::Preloaded(number) => {
+                if self.turns.is_current(number) {
+                    self.filmstrip.resume();
+                }
+            }
+            Event::Thumbnail(made) => self.filmstrip.take(made),
             Event::Gone(path) => {
                 if self.remembers() {
                     let path = std::path::absolute(&path).unwrap_or(path);
@@ -1261,8 +1298,12 @@ impl ApplicationHandler<Event> for App {
                     MouseScrollDelta::LineDelta(_, y) => f64::from(y),
                     MouseScrollDelta::PixelDelta(to) => to.y / WHEEL_PIXELS,
                 };
-                // It may move a list. Only the interface knows.
-                match self.shown.page == Some(Page::Sound) || self.are_settings_open() {
+                // It may move a list or the strip of pictures. Only the interface knows.
+                let has_strip = self.shown.page == Some(Page::Picture)
+                    && self.filmstrip.is_shown()
+                    && self.controls.is_open();
+                match self.shown.page == Some(Page::Sound) || has_strip || self.are_settings_open()
+                {
                     true => self.controls.turn_wheel(steps),
                     false => self.turn_wheel(steps),
                 }
@@ -1309,6 +1350,7 @@ impl ApplicationHandler<Event> for App {
             self.follow_drag(now),
             self.follow_songs(now),
         ];
+        self.follow_strip();
         self.controls.show(self.interface_state());
         match next.into_iter().flatten().min() {
             Some(_) if self.close_at.is_some_and(|time| time <= now) => events.exit(),
@@ -1390,6 +1432,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         forward: true,
         passed_over: 0,
         preloads: Arc::default(),
+        filmstrip: Filmstrip::default(),
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,

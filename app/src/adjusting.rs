@@ -34,6 +34,13 @@ impl App {
         }
     }
 
+    pub fn toggle_thumbnails(&mut self) {
+        let shows = !self.settings.is_on(Id::Thumbnails);
+        self.set(Id::Thumbnails, Value::Switch(shows));
+        let state = if shows { "on" } else { "off" };
+        self.note(format!("Thumbnails: {state}"));
+    }
+
     /// The user changed a setting.
     pub fn set(&mut self, id: Id, value: Value) {
         if !self.settings.set(id, value) {

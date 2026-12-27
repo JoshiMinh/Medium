@@ -10,6 +10,8 @@ export global App {
     pure callback hint(name: string) -> string;
     /// Writes a part of the duration, from 0 to 1, as a time.
     pure callback time-at(part: float) -> string;
+    /// Something lies close above the buttons, so their names appear closer to them.
+    in property <bool> low-hints;
 }
 
 export enum Drag { start, move, end }
@@ -187,7 +189,7 @@ export component IconButton inherits Pressable {
     note := Bubble {
         property <bool> wanted: root.has-hover || root.has-focus;
         x: root.at-edge ? root.width - self.width : (root.width - self.width) / 2;
-        y: -44px;
+        y: App.low-hints ? -32px : -44px;
         text: root.hint;
         opacity: 0;
         states [

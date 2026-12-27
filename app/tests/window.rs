@@ -209,6 +209,45 @@ fn going_through_a_folder_quickly_ends_at_the_right_file() {
 }
 
 #[test]
+fn a_strip_shows_the_files_beside_a_picture() {
+    let [png, jpeg, ..] = &test_media::STILLS;
+    let files = [
+        ("1.png", png),
+        ("2.jpg", jpeg),
+        ("3.mp4", &test_media::SEEKING[0]),
+    ];
+    let folder = test_media::folder("strip", &files).unwrap();
+    std::fs::write(folder.join("4.png"), b"\x89PNG\r\n\x1A\n and then nothing").unwrap();
+    let first = folder.join("1.png");
+    // The video has no thumbnail, and the broken file keeps a plain place.
+    let all = "11 places, 4 files from 1, 2 pictures, ";
+    for commands in [&[][..], &["Play entry=2"], &["Thumbnails", "Thumbnails"]] {
+        let text = browse(&first, commands);
+        let strip = value(&text, "filmstrip");
+        assert!(strip.starts_with(all), "{commands:?}: {strip}");
+        assert_ne!(value(&text, "filmstrip filled"), "-", "{commands:?}");
+    }
+    let text = browse(&first, &["Thumbnails"]);
+    assert_eq!(value(&text, "filmstrip"), "-");
+    assert_eq!(value(&text, "note"), "Thumbnails: off");
+    let file = first.to_str().unwrap();
+    let off = [
+        file,
+        "--stats",
+        "--set",
+        "thumbnails=off",
+        "--exit-after",
+        "1",
+    ];
+    assert_eq!(value(&assert_clean(&run(&off)), "filmstrip"), "-");
+    // A video and a file on its own have none.
+    let alone = test_media::folder("one picture", &[("1.png", png)]).unwrap();
+    for file in [folder.join("3.mp4"), alone.join("1.png")] {
+        assert_eq!(value(&browse(&file, &[]), "filmstrip"), "-", "{file:?}");
+    }
+}
+
+#[test]
 fn music_goes_on_with_the_next_song() {
     let song = &test_media::FLAC;
     let folder = test_media::folder("songs", &[("1.flac", song), ("2.flac", song)]).unwrap();

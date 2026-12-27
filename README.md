@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
+Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder, and below a picture, thumbnails of the files beside it open any of them with one click. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
 
 Open a file with the button, with Ctrl+O, or by dropping it on the window.
 
@@ -22,6 +22,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Up, Down, mouse wheel | Volume. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
 | + and -, 0, 1 | Enlarge or reduce a picture, fit it to the window, show it at full size |
 | R, L | Turn a picture right or left |
+| T | Show or hide the thumbnails below pictures. The wheel over them moves along the folder |
 | M | Mute |
 | A | Next sound track |
 | S | Next subtitles, or none |

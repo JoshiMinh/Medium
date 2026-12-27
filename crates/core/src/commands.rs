@@ -56,6 +56,8 @@ pub enum Command {
     Rotate(u8),
     /// Looks further right and down in an enlarged picture, by parts of the window.
     Look(f64, f64),
+    /// Shows the thumbnails under pictures, or hides them.
+    Thumbnails,
     /// Fills the screen, or returns to the window.
     FullScreen,
     LeaveFullScreen,
@@ -360,6 +362,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Look down",
         shortcuts: &[zoomed(Key::Down)],
         make: Make::Plain(|| Command::Look(0.0, LOOK_STEP)),
+    },
+    Entry {
+        name: "Thumbnails",
+        shortcuts: &[plain(Key::Letter('t'))],
+        make: Make::Plain(|| Command::Thumbnails),
     },
     Entry {
         name: "Full screen",

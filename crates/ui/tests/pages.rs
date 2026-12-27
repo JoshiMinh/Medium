@@ -7,7 +7,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    BOX, Drawing, NOTHING, PICTURE, RECENT, SETTINGS, SIZE, VIDEO, WORDS, album, folder, views,
+    BOX, Drawing, NOTHING, PICTURE, RECENT, SETTINGS, SIZE, VIDEO, WORDS, album, folder, strip,
+    views,
 };
 use medium_core::Look;
 use medium_core::commands::{self, Command, ZOOM_STEP};
@@ -681,6 +682,123 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
     });
     let places: Vec<f64> = places.collect();
     assert!(places.len() > 6 && places.is_sorted(), "{places:?}");
+}
+
+/// The middle of the strip of pictures, and of its places beside the open one.
+const STRIP: f64 = SIZE.1 as f64 - 138.0;
+
+fn place(slot: i32) -> f64 {
+    SIZE.0 as f64 / 2.0 + 92.0 * f64::from(slot) + 14.0 * f64::from(slot.signum())
+}
+
+#[test]
+fn a_click_on_a_thumbnail_opens_its_file() {
+    let drawing = open(&PICTURE);
+    // The seventh of 48 is open, and has five on each side.
+    for (slot, number) in [(-5, 2), (-1, 6), (1, 8), (5, 12)] {
+        let found = click(&drawing, place(slot), STRIP);
+        assert_eq!(found, [Action::Run(Command::PlayEntry(number))], "{slot}");
+    }
+    // The open one is there already, and between the places nothing happens, not even twice.
+    for x in [place(0), place(0), place(1) + 46.0, place(1) + 46.0] {
+        assert_eq!(click(&drawing, x, STRIP), []);
+    }
+    // A hand only where a click does something.
+    let at = |x| {
+        drawing.interface.point(Pointer::Moved(x, STRIP));
+        drawing.interface.cursor()
+    };
+    assert_eq!(at(place(2)), Cursor::Hand);
+    assert_eq!(at(place(0)), Cursor::Arrow);
+}
+
+#[test]
+fn places_without_a_file_do_nothing() {
+    let first = strip(2, 48, 5);
+    let drawing = open(&View {
+        strip: &first,
+        ..PICTURE.clone()
+    });
+    for slot in [-5, -2] {
+        assert_eq!(click(&drawing, place(slot), STRIP), []);
+    }
+    let found = click(&drawing, place(-1), STRIP);
+    assert_eq!(found, [Action::Run(Command::PlayEntry(1))]);
+    // Without a strip, its place is part of the picture.
+    drawing.interface.show(
+        &View {
+            strip: &[],
+            ..PICTURE.clone()
+        },
+        &LOOK,
+    );
+    assert_eq!(click(&drawing, place(-1), STRIP), []);
+}
+
+#[test]
+fn the_wheel_scrolls_the_strip_and_zooms_elsewhere() {
+    let drawing = open(&PICTURE);
+    let wheel = |x, y| {
+        drawing.interface.point(Pointer::Wheel(x, y, -1.0));
+        drawing.interface.take_actions()
+    };
+    for x in [place(0), place(3), place(3) + 46.0, 40.0] {
+        assert_eq!(wheel(x, STRIP), [Action::Scroll(-1.0)], "{x}");
+    }
+    assert_eq!(wheel(640.0, 300.0), [Action::Wheel(-1.0)]);
+    // Nobody sees a hidden strip, so there the wheel means the picture.
+    drawing.interface.show(
+        &View {
+            awake: false,
+            ..PICTURE.clone()
+        },
+        &LOOK,
+    );
+    assert_eq!(wheel(place(3), STRIP), [Action::Wheel(-1.0)]);
+}
+
+#[test]
+fn the_keyboard_reaches_the_thumbnails_and_stays_with_the_file() {
+    let drawing = open(&PICTURE);
+    let next = || {
+        drawing.interface.move_focus(false);
+        drawing.interface.press_focused();
+        drawing.interface.take_actions()
+    };
+    let play = |number| [Action::Run(Command::PlayEntry(number))];
+    // After the buttons. A picture that fits can't get smaller, so there are eight.
+    let buttons: Vec<_> = (0..8).flat_map(|_| next()).collect();
+    assert_eq!(buttons.last(), Some(&Action::Run(Command::FullScreen)));
+    for number in 2..=6 {
+        assert_eq!(next(), play(number));
+    }
+    assert_eq!(next(), [], "the open one");
+    assert_eq!(next(), play(8));
+    assert_eq!(next(), play(9));
+    // That file opens, and the strip moves along. The keyboard stays on it, so pressing it again
+    // does nothing, and the next one is the one after it.
+    let moved = strip(9, 48, 5);
+    drawing.interface.show(
+        &View {
+            strip: &moved,
+            ..PICTURE.clone()
+        },
+        &LOOK,
+    );
+    drawing.interface.press_focused();
+    assert_eq!(drawing.interface.take_actions(), []);
+    assert_eq!(next(), play(10));
+    // And back the other way, with the same file under the keyboard.
+    let moved = strip(7, 48, 5);
+    drawing.interface.show(
+        &View {
+            strip: &moved,
+            ..PICTURE.clone()
+        },
+        &LOOK,
+    );
+    drawing.interface.press_focused();
+    assert_eq!(drawing.interface.take_actions(), play(10));
 }
 
 /// The first and last row where the picture is at least this red, green and blue.

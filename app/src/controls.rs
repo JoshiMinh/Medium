@@ -19,8 +19,8 @@ use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_ui::{
-    Action, CONTROLS_HEIGHT, Cursor, Interface, Page, Pointer, Recent, TITLE_BAR_HEIGHT, Typed,
-    View, Zoom, covered,
+    Action, CONTROLS_HEIGHT, Cursor, Interface, Page, Pointer, Recent, STRIP_HEIGHT,
+    TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
@@ -78,6 +78,8 @@ pub struct State {
     pub video_size: Option<Size>,
     /// How a picture is looked at.
     pub zoom: Option<Zoom>,
+    /// The files beside the open picture, if a strip shows them.
+    pub strip: Arc<[Tile]>,
     pub settings: Settings,
     /// What a command just did, and until when to show it.
     pub note: Option<(String, Instant)>,
@@ -449,7 +451,14 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
 
     /// When the controls hide, if they do.
     fn hides_at(&self) -> Option<Instant> {
-        let bar = self.size.height - CONTROLS_HEIGHT;
+        // The controls stay while the pointer is on them.
+        let has_strip = self.state.page == Page::Picture && !self.state.strip.is_empty();
+        let bar = self.size.height
+            - if has_strip {
+                STRIP_HEIGHT
+            } else {
+                CONTROLS_HEIGHT
+            };
         let has_title_bar = Os::DRAWS_TITLE_BAR && !self.state.full_screen;
         let title_bar = if has_title_bar { TITLE_BAR_HEIGHT } else { 0.0 };
         let is_over = |at: LogicalPosition<f64>| at.y >= bar || at.y < title_bar;
@@ -511,6 +520,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
                 .video_size
                 .map_or(16.0 / 9.0, |size| size.shown.0 / size.shown.1),
             zoom: state.zoom,
+            strip: &state.strip,
             settings: Some(&state.settings),
             note: note.map_or("", |(text, _)| text),
             recent: &state.recent,

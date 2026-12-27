@@ -1,6 +1,6 @@
 # Phase 2 findings
 
-Status: the basic controls, our own title bar on Windows, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures, playlists, settings, history and resume work. The filmstrip for pictures has not been started.
+Status: the basic controls, our own title bar on Windows, folder browsing, all core picture formats, subtitles, sound tracks, zoom for pictures, the filmstrip below them, playlists, settings, history and resume work.
 
 ## Basic controls
 
@@ -51,6 +51,26 @@ Limits:
 
 - **Pictures of more than about 50 megapixels are not prepared,** because one alone would take more than the 200 MB.
 - **Camera RAW, HEIC and the other extended formats are in the list but can't be shown yet.** A folder with a RAW file beside each JPEG shows a message at every second step.
+
+## Filmstrip
+
+Below a picture, a row of thumbnails shows the files beside it, as in the mock-ups. The open one is larger, outlined and in the middle, and the others are dimmed. A window 1280 wide shows 11.
+
+- **When it shows:** with a picture among two or more files, in a window at least 480 high. It fades with the controls, and they stay while the pointer is on it.
+- **Mouse:** a click opens a file. The wheel over the strip moves along the folder without opening anything, until another file is open. Elsewhere the wheel still enlarges the picture.
+- **Keyboard:** the arrow keys, Page Up and Page Down work as before, and the strip follows. Tab reaches the thumbnails after the buttons, Enter opens one, and the keyboard stays on that file.
+- **Videos get a play symbol** instead of a frame of theirs.
+- **Off:** the key T, or the setting "Thumbnails under pictures".
+- **Camera pictures show the small preview stored in them** (Exif), so nothing large is decoded. It is not used if it stands upright where the picture lies flat, or if it is shorter than 120 pixels on its longer side. Pictures of up to 4 megapixels are always decoded as a whole.
+- **Other pictures are decoded and shrunk** by one thread, only those that the strip shows, the nearest first (`app/src/filmstrip.rs`). It waits for the open picture and the ones decoded in advance, so only one picture at a time is decoded in the background.
+- **Thumbnails are kept in memory only,** at most 16 MB. Nothing is written to disk. A changed file gets a new one.
+
+Limits:
+
+- **Stored previews can be soft or old:** soft on displays with a high scale, and old if an editor changed the picture and left the preview.
+- **Some files have a plain place:** pictures that would take more than 200 MB decoded, and files that can't be shown.
+- **A thumbnail that has been started is finished,** also if the strip has moved on or another file is being opened.
+- **The row lies 12 pixels higher than in the mock-up,** so that the names of the buttons fit below it.
 
 ## Picture formats
 
@@ -454,6 +474,43 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - **Medium chooses the GPU that has the main display,** so this extra cost appears only with `--gpu`, or probably when the window is on a display of the other GPU.
 - **Not measured:** 10 minutes of 4K60 with the interface, the first start after booting, and Intel with the main display on Intel.
 
+### Filmstrip
+
+Release build on 2026-12-27 on NVIDIA, a 1280x720 window off the desktop, in turns with the same source without the filmstrip. Times are the middle and the range of 7 runs, with other programs taking 11 to 27% of the processors. The folders hold 12 photos of 24 megapixels.
+
+| | Before | With the strip |
+|---|---|---|
+| Start screen visible | 311 ms (298 to 517) | 305 ms (291 to 345) |
+| First picture, one photo in its folder | 322 ms (315 to 487) | 361 ms (324 to 439) |
+| First picture, one of 12 photos | 380 ms (317 to 453) | 324 ms (312 to 374) |
+| Next picture, while thumbnails are made | 23 ms (22 to 26) | 32 ms (26 to 35) |
+| Next picture, afterwards (5 runs) | 28 ms (23 to 32) | 30 ms (23 to 32) |
+| A picture not decoded in advance, while thumbnails are made | 181 ms (175 to 198) | 188 ms (180 to 228) |
+| The same, afterwards (5 runs) | 186 ms (184 to 190) | 199 ms (184 to 235) |
+
+Until all 11 thumbnails are there, from the request to open the file, 5 runs:
+
+| Folder | Time |
+|---|---|
+| 24 megapixels without a stored preview | 2.97 s (2.92 to 3.61) |
+| 24 megapixels with a stored preview | 0.65 s (0.64 to 0.74), mostly spent on the open photo and the two decoded in advance |
+| Small pictures | 0.31 s (0.30 to 0.32) |
+
+Memory, private and total, the middle of 3 runs:
+
+| | Before | With the strip | Strip switched off |
+|---|---|---|---|
+| Idle | 63 and 109 MB | 63 and 109 MB | |
+| A photo among 12, without previews | 360 and 407 MB | 363 and 410 MB | 360 and 407 MB |
+| A photo among 12, with previews | 360 and 407 MB | 361 and 409 MB | 360 and 407 MB |
+
+- **Start times show no consistent change.** The ranges overlap, and another round of runs had the differences the other way round.
+- **The next picture takes 5 to 9 ms longer while thumbnails are made,** because decoding them takes processor time. Two rounds showed it. It stays under the 50 ms target.
+- **The thumbnails take little:** 1.3 MB for 11, or 0.7 MB from previews. At rest the processor is not used, as before.
+- **Clipping the corners in Slint cost about 2 MB for every thumbnail,** more than 20 MB for 11. They are now rounded in the pixels.
+- **The program grew by 0.29 MB,** from 28.85 to 29.13 MB.
+- **Not measured:** Intel, a 4K window, folders with thousands of files, photos from real cameras, and the first start after booting.
+
 ## Tests
 
 - `crates/ui/tests/pages.rs` uses the interface without a window: clicks, a double click, dragging, the keyboard, and every page in dark and light at three sizes.
@@ -480,6 +537,9 @@ With the controls visible for 40 s of 4K60 with sound, nothing was dropped eithe
 - `crates/ui/tests/pages.rs` opens the panels of the start page and the buttons below them by click and by keyboard. `app/tests/window.rs` runs the real program with history files of its own: going on, private mode, clearing, a missing file, a playlist, two windows at once, and a program that is killed.
 - **Not tested for the history:** a removed or network drive, a crash or power cut in the middle of writing, the usual place of the file, and the new pages in a visible window.
 - `crates/platform` checks that only a start at the usual priority gets a higher one, and gives it back. That the running program does so was watched by hand, for the start screen, a video, a song, a picture and a missing file.
+- **The filmstrip:** `crates/images/src/thumbnail.rs` tests cropping and stored previews, also damaged ones. `app/src/filmstrip.rs` tests which files are shown, scrolling, the order in which thumbnails are made and the memory limit. `crates/ui/tests/pages.rs` clicks the strip, turns the wheel over it and uses the keyboard, and `app/tests/window.rs` opens folders with the real program.
+- **The mouse on the strip was tried with messages to the hidden window,** on NVIDIA. A click on either side opened that file, the wheel over the strip moved it both ways, and over the picture it still enlarged. That was a trial by hand.
+- **Not tested for the filmstrip:** a visible window, so hovering and how it moves; that the controls stay while the pointer rests on it; display scales other than 100%; macOS and Linux.
 
 ## Lessons
 

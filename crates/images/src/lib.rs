@@ -3,6 +3,7 @@
 //! Decodes pictures, moving ones too.
 
 mod svg;
+pub mod thumbnail;
 
 pub use svg::draw_data as draw_svg;
 

@@ -1,5 +1,6 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+import { Filmstrip, Tile } from "filmstrip.slint";
 import { Look } from "look.slint";
 import { App, Bubble, Drag, IconButton, Icons, PlainButton, Pressable, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
@@ -493,6 +494,10 @@ export component Main inherits Window {
     in property <bool> fits: true;
     /// The place of the scale on its slider.
     in property <float> zoom-part;
+    /// The files beside the open picture, if a strip shows them, and which of them is open.
+    in property <[Tile]> strip;
+    in property <int> strip-current;
+    in property <bool> strip-has-current;
     in property <[Setting]> settings;
     in-out property <string> settings-search;
     in-out property <bool> all-settings;
@@ -514,6 +519,9 @@ export component Main inherits Window {
     callback move-picture(x: float, y: float);
     /// The wheel was turned where nothing else needs it, by this many steps.
     callback wheel-turned(steps: float);
+    /// The wheel was turned over the strip.
+    callback strip-scrolled(steps: float);
+    property <bool> has-strip: root.page == Page.picture && root.strip.length > 0;
 
     /// The list of songs needs room beside the name of the open one.
     property <bool> has-queue: root.page == Page.sound && root.can-browse && root.width >= 880px;
@@ -575,7 +583,7 @@ export component Main inherits Window {
     // The shade behind the controls. Subtitles lie over it, but under everything that takes clicks.
     if root.over-picture: Rectangle {
         y: parent.height - self.height;
-        height: min(220px, parent.height);
+        height: min(root.has-strip ? 260px : 220px, parent.height);
         opacity: root.awake ? 1 : 0;
         animate opacity { duration: Look.fade; }
         background: @linear-gradient(0deg, Look.shade 0%, transparent 100%);
@@ -675,6 +683,20 @@ export component Main inherits Window {
             zoom(part) => { root.zoom(part); }
             seek(part, step) => { root.seek(part, step); }
             set-volume(volume) => { root.set-volume(volume); }
+        }
+        // After the buttons, which the keyboard reaches first.
+        if root.has-strip: Filmstrip {
+            property <length> margin: root.width < 640px ? 16px : 32px;
+            x: self.margin;
+            y: root.height - 176px;
+            width: root.width - 2 * self.margin;
+            height: 76px;
+            // Hidden, it leaves the wheel to the picture.
+            enabled: root.awake;
+            tiles: root.strip;
+            current: root.strip-current;
+            has-current: root.strip-has-current;
+            scrolled(steps) => { root.strip-scrolled(steps); }
         }
     }
 
