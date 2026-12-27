@@ -13,7 +13,9 @@ The app is in development. This page says what to expect today.
 
 ## Pictures
 
-- **Camera RAW, HEIC and other less common formats** are recognised but can't be shown yet. In a folder with a RAW file beside each JPEG, every second step shows a message.
+- **Camera RAW and HEIC** are recognised but can't be shown yet. In a folder with a RAW file beside each JPEG, every second step shows a message.
+- **OpenEXR and Radiance HDR pictures lose their highlights.** Whatever is brighter than white shows as white.
+- **Of a DDS texture only the first picture shows,** and a few old kinds are not supported.
 - **Turning a picture is not saved.**
 - **Colour profiles are ignored.**
 

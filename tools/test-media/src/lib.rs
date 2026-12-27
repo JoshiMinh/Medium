@@ -192,6 +192,87 @@ pub const STILLS: [Recipe; 7] = [
         "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -c:v libjxl -distance 0 -pix_fmt rgb24",
     ),
 ];
+/// The picture of `STILLS` again, in the extended formats that ffmpeg can write. OpenEXR and
+/// Radiance files hold amounts of light, so their colours are turned into those first.
+pub const EXTENDED_STILLS: [Recipe; 10] = [
+    recipe(
+        "still.qoi",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -pix_fmt rgb24",
+    ),
+    recipe(
+        "still.tga",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -pix_fmt bgr24",
+    ),
+    recipe(
+        "still.ppm",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -pix_fmt rgb24",
+    ),
+    recipe(
+        "still.pnm",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -c:v ppm -pix_fmt rgb24 -f image2",
+    ),
+    recipe(
+        "still.pcx",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -pix_fmt rgb24",
+    ),
+    // With the 256 colours of a palette at its end.
+    recipe(
+        "palette.pcx",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 \
+         -vf split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none -pix_fmt pal8",
+    ),
+    recipe(
+        "still.jp2",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -c:v libopenjpeg -pix_fmt rgb24",
+    ),
+    recipe(
+        "still.j2k",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 -c:v libopenjpeg -format j2k -pix_fmt rgb24 -f image2",
+    ),
+    recipe(
+        "still.exr",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 \
+         -vf format=gbrpf32le,zscale=tin=iec61966-2-1:t=linear:pin=bt709:p=bt709:min=gbr:m=gbr \
+         -pix_fmt gbrpf32le",
+    ),
+    recipe(
+        "still.hdr",
+        "-f lavfi -i smptebars=s=300x200:r=1:d=1 -frames:v 1 \
+         -vf format=gbrpf32le,zscale=tin=iec61966-2-1:t=linear:pin=bt709:p=bt709:min=gbr:m=gbr \
+         -pix_fmt gbrpf32le",
+    ),
+];
+/// The left half white and the right half black, in the forms with one channel.
+pub const GREY_STILLS: [Recipe; 4] = [
+    recipe(
+        "halves.pgm",
+        "-f lavfi -i color=black:s=30x20:r=1:d=1,drawbox=w=15:h=20:t=fill:color=white \
+         -frames:v 1 -pix_fmt gray",
+    ),
+    // 16 bits.
+    recipe(
+        "halves-16.pgm",
+        "-f lavfi -i color=black:s=30x20:r=1:d=1,drawbox=w=15:h=20:t=fill:color=white \
+         -frames:v 1 -pix_fmt gray16be",
+    ),
+    recipe(
+        "halves.pbm",
+        "-f lavfi -i color=black:s=30x20:r=1:d=1,drawbox=w=15:h=20:t=fill:color=white \
+         -frames:v 1 -pix_fmt monow",
+    ),
+    recipe(
+        "halves.pcx",
+        "-f lavfi -i color=black:s=30x20:r=1:d=1,drawbox=w=15:h=20:t=fill:color=white \
+         -frames:v 1 -pix_fmt monob",
+    ),
+];
+/// Half see-through grey. The file holds an eighth for each colour, which OpenEXR means as a quarter
+/// multiplied by the opacity of a half.
+pub const CLEAR_EXR: Recipe = recipe(
+    "clear.exr",
+    "-f lavfi -i color=black:s=30x20:r=1:d=1,format=gbrapf32le,geq=r=0.25:g=0.25:b=0.25:a=0.5 \
+     -frames:v 1 -pix_fmt gbrapf32le",
+);
 /// An icon can't be larger than 256 pixels.
 pub const ICON: Recipe = recipe(
     "icon.ico",

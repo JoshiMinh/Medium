@@ -46,8 +46,8 @@ skip = [
     { crate = "skrifa@0.44.0", reason = "Slint" },
     # Newer versions come through wgpu 30, which Slint requires.
     { crate = "hashbrown@0.16.1", reason = "wgpu 30" },
-    { crate = "thiserror@1.0.69", reason = "Linux only: winit" },
-    { crate = "thiserror-impl@1.0.69", reason = "Linux only: winit" },
+    { crate = "thiserror@1.0.69", reason = "image_dds, and winit on Linux" },
+    { crate = "thiserror-impl@1.0.69", reason = "image_dds, and winit on Linux" },
     { crate = "block2@0.5.1", reason = "macOS only: winit" },
     { crate = "objc2@0.5.3", reason = "macOS only: winit" },
     { crate = "objc2-foundation@0.2.2", reason = "macOS only: winit" },
@@ -60,6 +60,7 @@ skip = [
     { crate = "rustix@0.38.44", reason = "Linux only: Wayland support" },
     { crate = "linux-raw-sys@0.4.15", reason = "Linux only: rustix 0.38" },
     { crate = "syn@2.0.119", reason = "Used while building, not shipped" },
+    { crate = "syn@1.0.109", reason = "ddsfile 0.5, which image_dds needs. Not shipped" },
     # Windows halves of Linux libraries. No build contains them, except 0.61 for the file dialog.
     { crate = "windows-sys@0.59.0", reason = "rustix 0.38" },
     { crate = "windows-sys@0.61.2", reason = "rfd, errno" },
