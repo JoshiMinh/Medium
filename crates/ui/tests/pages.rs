@@ -544,10 +544,10 @@ fn settings_change_with_the_keyboard() {
     let interface = &drawing.interface;
     let write = |text: &str| interface.write(Typed::Text(text.into()));
     // The search has the keyboard at first.
-    write("arrow keys gi");
+    write("a and d juxx");
     interface.write(Typed::Backspace);
     interface.write(Typed::Backspace);
-    write("g");
+    write("m");
     assert_eq!(follow(&drawing, &mut settings), []);
     // Done, then back to the usual value, then the number itself.
     interface.move_focus(false);
