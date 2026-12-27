@@ -8,7 +8,7 @@ Medium is a working name. It needs a trademark check before any public release.
 
 ## Status
 
-Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder, and below a picture, thumbnails of the files beside it open any of them with one click. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in [docs/PHASE1.md](docs/PHASE1.md) and [docs/PHASE2.md](docs/PHASE2.md).
+Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files. From an open file you can go through the rest of its folder, and below a picture, thumbnails of the files beside it open any of them with one click. Videos show subtitles, from inside the file or from a file beside it, and ASS subtitles with all their styles. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in the [plan](docs/PLAN.md#7-performance-targets-and-measurements).
 
 Open a file with the button, with Ctrl+O, or by dropping it on the window.
 
@@ -53,7 +53,7 @@ Phase 0 results, on Windows:
 - HDR output has not been verified on an HDR display.
 - macOS and Linux have not been tested.
 
-Details are in [docs/PHASE0.md](docs/PHASE0.md).
+Details are in [docs/PLAN.md](docs/PLAN.md#8-lessons).
 
 ## Goals
 
@@ -196,11 +196,7 @@ GitHub checks the same. Nothing is published until GitHub Pages is turned on in 
 
 ## Documentation
 
-- [Technical plan](docs/PLAN.md)
-- [Feature roadmap](docs/ROADMAP.md) (proposed)
-- [Phase 0 findings](docs/PHASE0.md)
-- [Phase 1 findings](docs/PHASE1.md)
-- [Phase 2 findings](docs/PHASE2.md)
+- [Plan](docs/PLAN.md): what is built, measurements, and the work left, in tracks
 
 ## Licence
 

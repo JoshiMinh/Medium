@@ -1,165 +1,125 @@
-# Medium: technical plan
+# Medium: plan
 
-Status: revision 2, approved. Phase 1 built, with idle memory above target, see [PHASE1.md](PHASE1.md); Phase 0 results in [PHASE0.md](PHASE0.md).
-Date: 2026-12-22. Owner: StackBase Inc.
+The one planning document: what Medium is, what is built, and what is left. It replaces the technical plan, the feature roadmap and the phase findings; their full text stays in the git history. Date: 2026-12-27. Owner: StackBase Inc.
 
-**Changed in this revision:** Rust is decided. Scope is Windows, macOS and Linux; mobile is out of the plan. Added the Windows replacement goal (section 1), interface direction (4), full format list (5), rules against duplicate code (3) and ranked suggestions (6).
+Work is split into **tracks** that separate sessions can do at the same time, not into phases.
+
+- [1. Product](#1-product)
+- [2. Where things stand](#2-where-things-stand)
+- [3. Architecture and rules](#3-architecture-and-rules)
+- [4. Interface](#4-interface)
+- [5. Formats](#5-formats)
+- [6. Work tracks](#6-work-tracks)
+- [7. Performance targets and measurements](#7-performance-targets-and-measurements)
+- [8. Lessons](#8-lessons)
+- [9. Legal and naming](#9-legal-and-naming)
+- [10. Decisions](#10-decisions)
 
 ## 1. Product
 
-One small, fast app that opens any video, audio file or picture on Windows, macOS and Linux. No account, ads, subscription or telemetry.
+One small, fast app that opens any video, audio file or picture on Windows, macOS and Linux. No account, ads, subscription or telemetry. On Windows it replaces Media Player, legacy Windows Media Player and Photos.
 
-On Windows it replaces three built-in apps at once: Media Player, legacy Windows Media Player and Photos.
-
-### What the Windows apps get wrong, and our answer
-
-| Weakness | Medium |
+| Weakness of the Windows apps | Medium |
 |---|---|
-| Media Player idles at about 377 MB of memory, against 103 MB for the legacy player (one publication's test, hardware not stated) | Under 100 MB idle |
-| HEVC needs a $0.99 Store extension. MPEG-2, VP9, AV1 and Ogg support also come as Store extensions | Works on first launch, no codec packs (HEVC subject to section 9) |
-| Dolby Digital (AC-3) is no longer included with Windows from 11 24H2 | Built in |
-| The modern player opens videos noticeably slower than the legacy one | First frame time is a release-blocking measurement |
+| Media Player idles at about 377 MB, the legacy player at 103 MB (one publication's test) | Under 100 MB idle |
+| HEVC needs a paid Store extension; MPEG-2, VP9, AV1 and Ogg come as extensions | Works on first launch, no codec packs (HEVC subject to section 9) |
+| Dolby Digital is no longer included from Windows 11 24H2 | Built in |
+| The modern player opens videos slower than the legacy one | First frame time blocks a release |
 | Separate apps for pictures and media | One app, one set of shortcuts |
-| Legacy player is losing features, such as captions in a recent Insider build | One maintained app, and it imports Windows playlists |
 
-Microsoft is improving Photos: a September 2026 update claims loading almost twice as fast. We should measure against current versions, not old complaints.
+**Priorities,** in this order when they conflict: speed, light weight, functionality, then polish.
 
-### Principles
+**From the ground up** means we write the player: sync, buffering, rendering, colour, sound, subtitle logic, playlists and interface. We do not write codecs (FFmpeg, dav1d and libass are libraries), and we do not embed or port libmpv or libVLC.
 
-Priorities, in order when they conflict: **speed, light weight, functionality**, then polish.
+**Not planned:** a multi-clip video editor, effects and transitions, accounts, cloud, AI chat, downloading from streaming sites, disc menus, DRM streams, plugins, mobile.
 
-**From the ground up** means we write the player: sync, buffering, rendering, colour, audio engine, subtitle logic, playlists and interface. We do not write codecs; FFmpeg, dav1d and libass are libraries. We do not embed libmpv or libVLC or port their code.
+## 2. Where things stand
 
-**Not in 1.0:** transcoding, video editing, media server, casting, DRM streams, disc menus, plugins, mobile. The [feature roadmap](ROADMAP.md) proposes to change the first two to simple trimming and conversion; until it is approved, this line stands.
+### Built (Windows)
 
-## 2. Stack
+| Area | What works | Known limits |
+|---|---|---|
+| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept | Seek bar dragging is slow in long 4K videos; a minimised window still decodes; no HDR tone mapping |
+| Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed | Keys can't be changed |
+| Pictures | All core formats, zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or extended formats; above about 50 MP nothing is prepared |
+| Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
+| Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
+| Sound tracks | Switch while playing, preferred language | Short silence at each change |
+| Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can't be made or changed; no internet entries; short pause between files |
+| Settings and history | Settings page and TOML file, history, private mode | Window size not remembered; panels have no thumbnails |
+| Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
+| Packaging | Windows installer and Explorer thumbnail DLL | Not signed, Slint notice missing |
+
+### In progress
+
+| What | Where | State |
+|---|---|---|
+| Keys, speed, delete, rename and move | `phase1-engine` | Keys and speed committed; file actions not committed |
+| Smaller installer (measured 2026-12-27, NVIDIA): trimmed FFmpeg 9.1, full link-time optimisation, DX12 only, previews before decoding, large JPEGs decoded at reduced size. Installer 18.1 MB from 49.6, installed 55 MB from 155. Strip filled: with previews 334 ms from 658, without 2.4 s from 2.8 (aim was 1.2). Next picture while thumbnails are made 21 ms from 28. Start and memory unchanged | branch `smaller-installer` | Checks pass (292 tests with the trimmed FFmpeg, 88 formats). Not committed; installer itself not run. Open: keep reduced JPEG decoding, which missed its aim |
+
+## 3. Architecture and rules
 
 | Layer | Choice | Licence |
 |---|---|---|
 | Language | Rust | n/a |
 | Containers and codecs | FFmpeg 9.1 or later, our own trimmed LGPL build, dynamically linked | LGPL-2.1+ |
 | AV1 and AVIF | dav1d | BSD-2 |
-| GPU | wgpu (DX12, Metal, Vulkan), our own shaders | MIT/Apache-2.0 |
-| Interface | Slint | Royalty-free licence, attribution required |
-| Audio output | cpal first, native WASAPI later | Apache-2.0 |
-| Speed change without pitch shift | Signalsmith Stretch | MIT |
-| Styled subtitles | libass, dynamic because of its FriBidi dependency | ISC / LGPL |
-| Common images | `image` crate | MIT/Apache-2.0 |
-| JPEG XL | `jxl`, a pure Rust decoder | BSD-3 |
-| SVG | `resvg` | MIT/Apache-2.0 |
-| Camera RAW | Embedded preview first, LibRaw (dynamic) for full decoding | LGPL-2.1 or CDDL |
-| Local data | A text file of our own for history (SQLite if a library needs it), TOML for settings | MIT/Apache-2.0 (toml) |
-
-### Interface framework
-
-| Framework | For | Against |
-|---|---|---|
-| **Slint (recommended)** | Compiled UI, small runtime, native menus, tray icon and accessibility on all three OSes, can render to a texture we control, live preview while designing | Own markup language, attribution required, HDR overlay unproven |
-| **iced (fallback)** | Pure Rust, draws with wgpu like we do, permissive licence | Pre-1.0, more work for accessibility and native feel |
-| **GPUI** | Very fast, proven by the Zed editor | API shaped around Zed, uses its own renderer, so sharing the GPU with video is harder |
-| **egui** | Simplest to combine with video | Looks like a developer tool; a modern interface takes heavy styling |
-| **Tauri** | Easiest route to a modern look | Web view beside the video path: heavier, less frame control |
-
-**Main technical risk:** Slint does not document this exact setup over HDR video. We own the window's swapchain, draw video ourselves, and lay the UI on top as a texture. Phase 0 confirmed this works on Windows. If macOS or Linux disagrees, only the `ui` crate changes to iced and the engine is kept.
-
-wgpu is at 31.0.1 but Slint 1.19 supports wgpu 30, so we pin 30 until Slint moves.
-
-## 3. Architecture
+| GPU | wgpu 30 (pinned until Slint moves), our own shaders | MIT/Apache-2.0 |
+| Interface | Slint (iced is the fallback) | Royalty-free, attribution required |
+| Sound | cpal; native WASAPI later | Apache-2.0 |
+| Speed without pitch change | Signalsmith Stretch | MIT |
+| Styled subtitles | libass, dynamic because of FriBidi | ISC / LGPL |
+| Pictures | `image`, `jxl`, `resvg`; LibRaw (dynamic) for RAW | MIT/Apache, BSD-3, LGPL or CDDL |
+| Local data | TOML settings, a text file for history | MIT/Apache-2.0 |
 
 ```
- file / URL ─► reader ─► demuxer ─┬─► video decoder ─► frame queue ─┐
-                                  ├─► audio decoder ─► audio engine ─┼─► master clock
-                                  └─► subtitles ─► cue store ────────┤
- picture ───► image decoder ─► tiles ───────────────────────────────►┤
-                                                                     ▼
-              UI ─► texture ─────────────────────────────► compositor ─► display
-              ▲
-              └── events ◄── player core ◄── commands ◄── UI, shortcuts, media keys, CLI
+ file or URL -> reader -> demuxer -> video decoder -> frame queue -.
+                                  -> audio decoder -> audio engine -+-> clock
+                                  -> subtitles ----> cue store ----'     |
+ picture ------> image decoder ------------------------------------> compositor -> display
+ interface -> texture ----------------------------------------------'
 ```
 
-Pictures and video share one compositor, so zoom, pan, rotation, colour management, HDR and screenshots are each written once.
+```
+app/          the one program
+crates/       core, media (only FFmpeg), render, audio, subtitles, styled (only libass),
+              images, platform (only OS code), ui (only Slint), thumbnails
+packaging/    installers
+tools/        bench, test-media
+third_party/  patched crates and their reasons
+prototypes/   Phase 0 experiments, not reused
+```
 
-Rules that keep it fast:
+**Speed rules**
 
-1. The UI and playback never block each other. They exchange only commands and events.
-2. Audio is the master clock. The audio callback never allocates, locks or does I/O.
-3. Decoded frames stay on the GPU. Falling back to system memory is shown in the stats overlay.
+1. Interface and playback never block each other; they exchange only commands and events.
+2. Sound is the master clock. The audio callback never allocates, locks or does I/O.
+3. Decoded frames stay on the GPU. A fall back to system memory is visible in the statistics.
 4. Every queue is bounded by bytes.
-5. Nothing loads until needed. Opening a picture never loads the audio engine or the video decoders.
-6. Every seek carries a generation number, so stale frames are discarded.
-7. Paused or minimised means close to zero CPU and GPU use.
+5. Nothing loads until needed. A picture never loads the audio engine or FFmpeg's video decoders.
+6. Every seek carries a generation number, so stale frames are dropped.
+7. Paused or minimised means close to zero CPU and GPU.
 
-### Hardware decoding
+**One source for each fact:** the format registry (`crates/core/src/formats.rs`), the command registry (`commands.rs`), the settings schema (`settings.rs`), design tokens and, later, one translation catalogue.
 
-| OS | Decoder | Fallback |
-|---|---|---|
-| Windows | D3D12VA on the renderer's own DX12 device | D3D11VA, then software |
-| macOS | VideoToolbox to Metal | Software |
-| Linux | VA-API, Vulkan Video on NVIDIA | Software |
+**Code rules:** OS code only in `platform` and the named backends (`app/tests/source_rules.rs`); one library per job; no GPL or AGPL (`cargo deny`); no copied code; new files carry the StackBase copyright line; tests never open a visible window or take focus.
 
-The Windows path is confirmed. A decoder error must move to the next fallback without stopping playback. The Metal import path is not confirmed in wgpu's documentation and still needs a test on a Mac. On two-GPU laptops, decoding and rendering must use the same GPU.
+**Hardware decoding:** Windows D3D12VA on the renderer's device, then D3D11VA, then software. macOS VideoToolbox to Metal (not proven in wgpu). Linux VA-API, or Vulkan Video on NVIDIA. A decoder error moves to the next without stopping playback. Decoding and drawing use the same GPU.
 
-### Colour and HDR
-
-Linear 16-bit float working space. SDR, wide gamut, HDR10 and HLG input. HDR output where the OS and display support it; otherwise our own tone mapping based on ITU-R BT.2390. ICC profiles for pictures and SDR video. Verified with reference images in tests.
-
-### No duplicate code
-
-One repository, one Cargo workspace, one application. Each fact lives in one place and everything else is generated from or reads it:
-
-| Single source | Used by |
-|---|---|
-| **Format registry** | Decoder choice, open dialogs, folder browsing, Windows associations, macOS `Info.plist`, Linux MIME file, user documentation |
-| **Command registry** | Menus, buttons, shortcuts, media keys, command palette, CLI |
-| **Settings schema** | Storage, settings screen, defaults, CLI flags |
-| **Design tokens** | Every colour, size and animation, light and dark |
-| **Translation catalogue** | All text on all platforms |
-
-Enforced automatically, not by good intentions:
-
-- OS-specific code (`cfg(target_os)`) is allowed only in `platform` and in named decoder and audio backends. CI fails if it appears elsewhere.
-- Each OS backend implements the same Rust trait and passes the same shared tests.
-- One library per job. `cargo-deny` rejects duplicate dependency versions, GPL and AGPL licences, and known vulnerabilities.
-- Shared code is extracted at the second real use, not in advance. Too many abstractions also make an app heavy.
-
-```
-Medium/
-  app/            the one executable for all three OSes
-  assets/         logo.svg (the only hand-edited source), app icons, build-icons.ps1
-  crates/
-    core/         state, commands, events, clock, playlists, format registry
-    media/        reading, demuxing, decoding; the only crate touching FFmpeg
-    render/       compositor, shaders, colour, HDR
-    audio/        mixing, resampling, speed, output
-    subtitles/    parsing, styling
-    images/       picture decoding, tiling, metadata
-    platform/     all OS integration
-    ui/           interface; replaceable without touching the rest
-  packaging/      installers, generated from the format registry
-  tools/
-    bench/        performance tests
-    test-media/   makes the files for tests
-  third_party/    FFmpeg build recipe and licence texts
-  docs/
-```
+**Colour:** linear 16-bit float working space; SDR, wide gamut, HDR10 and HLG in; HDR out where the display supports it, otherwise tone mapping after ITU-R BT.2390; ICC profiles; checked with reference images.
 
 ## 4. Interface
 
-**Content first.** The window is the video or picture. Controls float over it and fade out after a moment. No permanent sidebar, no ribbon.
-
-- **One window that adapts.** Video gets a seek bar with thumbnails. Music gets cover art, waveform and queue. Pictures get a filmstrip and zoom. Same layout grid, buttons and shortcuts in all three.
-- **Native touches:** Mica on Windows 11, vibrancy on macOS, a plain solid surface on Linux; system accent colour, light and dark, correct window buttons on each OS.
-- **Command palette** (Ctrl+K): type "subtitle delay" or "speed 1.5" instead of searching menus.
-- **Two levels of settings:** a short page for most people, and a searchable advanced page.
-- **Motion** under 200 ms, never delays an action, and respects the system's reduced motion setting.
+- **Content first:** the window is the video or picture; controls float and fade. No permanent sidebar or ribbon.
+- **One window that adapts:** video gets a seek bar with thumbnails, music cover art, waveform and queue, pictures a filmstrip and zoom.
+- **Native:** Mica on Windows 11, vibrancy on macOS, plain surfaces on Linux; system accent, light and dark.
+- **Two levels of settings.** Motion under 200 ms that never delays an action and respects reduced motion.
 - **Accessible:** full keyboard use, screen reader labels, high contrast, scaling to 200%.
-- **First launch:** opens straight to a drop area with recent files. No welcome tour, no sign-in.
-
-Mock-ups of the video, music and picture views come before UI work in Phase 2.
+- **First start** opens to a drop area with recent files. No tour, no sign-in.
 
 ## 5. Formats
 
-Files are identified by content, not extension, so a wrongly named file still opens. **Core** is tested on every change and offered as a file association. **Extended** plays through the same code but is tested less often. **Later** needs extra work.
+Files are identified by content, not name. **Core** is tested on every change and offered as a file association. **Extended** uses the same code and is tested less. **Later** needs extra work. A test (`formats.rs`) holds these tables and the registry together.
 
 ### Video
 
@@ -177,7 +137,7 @@ Codecs: H.264, HEVC, AV1, VP8, VP9, MPEG-1/2/4, VC-1, WMV, Theora, ProRes, DNxHD
 |---|---|
 | Core | mp3, m4a, aac, flac, wav, wma, ogg, oga, opus, aiff, aif, m4b, mka, ac3 |
 | Extended | alac, eac3, dts, thd, ape, wv, tta, tak, mpc, mp2, caf, au, w64, rf64, amr, awb, dsf, dff, ra, spx, voc, shn |
-| Later | mod, xm, it, s3m (libopenmpt, BSD); mid (needs a bundled instrument set) |
+| Later | mod, xm, it, s3m (libopenmpt), mid (needs an instrument set) |
 
 ### Pictures
 
@@ -186,135 +146,251 @@ Codecs: H.264, HEVC, AV1, VP8, VP9, MPEG-1/2/4, VC-1, WMV, Theora, ProRes, DNxHD
 | Core | jpg, jpeg, jfif, png, apng, gif, webp, avif, bmp, tif, tiff, ico, svg, svgz, jxl |
 | Extended | heic, heif (subject to section 9), jp2, j2k, qoi, tga, dds, exr, hdr, pnm, ppm, pgm, pbm, pcx, cur |
 | Camera RAW | dng, cr2, cr3, nef, nrw, arw, sr2, orf, rw2, raf, pef, srw, 3fr, iiq, x3f |
-| Later | psd (flattened), kra and ora (flattened), cbz comic books, Ultra HDR JPEG, motion photos |
+| Later | psd, kra and ora (flattened), cbz comic books, Ultra HDR JPEG, motion photos |
 
-RAW files show their embedded preview immediately, then the full decode if the user zooms. HEIC goes through the OS or FFmpeg rather than libheif, whose own project page reports 89 security advisories in 2026.
+RAW shows the embedded preview first, then the full decode on zoom. HEIC goes through the OS or FFmpeg, not libheif.
 
-### Subtitles, lyrics and playlists
+### Subtitles, lyrics, playlists, network
 
 | Type | Extensions |
 |---|---|
 | Subtitles | srt, ass, ssa, vtt, sub/idx, sup, smi, ttml, dfxp, sbv; embedded text, PGS, VobSub and closed captions |
 | Lyrics | lrc, embedded tags |
-| Playlists | m3u, m3u8, pls, xspf, cue; **wpl, asx and zpl**, so Windows Media Player users keep their playlists |
+| Playlists | m3u, m3u8, pls, xspf, cue; wpl, asx and zpl, so Windows Media Player users keep theirs |
 
-### Network
+Network, for 1.0: HTTP(S), HLS, DASH, RTSP. Mounted drives work already. Later: SMB, DLNA.
 
-HTTP(S), HLS, DASH and RTSP in 1.0. Files on network drives already mounted by the OS work from the start. Later: direct SMB, DLNA.
+## 6. Work tracks
 
-## 6. Suggestions
+Each track is meant for one session in its own git worktree. Sizes: S, M, L. **New** marks an idea that was not in the earlier plans; new items are proposals.
 
-Ideas beyond the brief, ranked by value for effort.
+### How to run tracks side by side
 
-### Put in 1.0
+- One session per track, one branch per session, merged often.
+- `app/src/main.rs`, `crates/ui/ui/main.slint`, `commands.rs` and `settings.rs` are touched by many tracks. Keep changes there small, put the work in a new module, and merge the smallest change first.
+- A release build or test run slows the others' timings. Measure only on a calm computer.
 
-| Suggestion | Why |
+| Track | Owns | Size | Can start | Waits for |
+|---|---|---|---|---|
+| A. Finish what is open | the two open branches | S | now | nothing |
+| B. Size, speed and memory | `packaging/windows`, build settings, `bench` | M | after A | nothing |
+| C. Playback | `media`, `audio`, `player.rs` | M | now | nothing |
+| D. Picture formats and colour | `images`, new decoders | L | now | nothing |
+| E. HDR and video colour | `render` | L | now | an HDR display to verify |
+| F. Redesign and tabs | `ui`, `app` | L | mock-ups now | approved mock-ups |
+| G. Editing and converting | new `edit` and `convert` crates | L | engine now | F for the panels |
+| H. Library, playlists and network | `core`, `subtitles` | M | now | nothing |
+| I. Windows integration | `platform`, `thumbnails` | M | now | nothing |
+| J. macOS and Linux | OS backends, packaging | L | now | a Mac and a Linux machine |
+| K. Release readiness | `.github`, licences, translations, fuzzing | M | now | legal answers |
+
+Good first set to run together: C, D, H, K and the mock-ups of F. They share almost no files.
+
+### A. Finish what is open
+
+- Commit and merge the file actions, then the `smaller-installer` branch (`main.rs` changed on both).
+- Finish its checks: tests with the development and the trimmed FFmpeg, one sample of every format, installer size, a run of the packaged program without FFmpeg in `PATH`, timings before and after.
+- Show the list of decoders, demuxers and protocols that the trimmed build lacks (vendor decoders, Japanese captions and teletext, AVS3, tracker music, all network protocols), before shipping it. Track H needs the protocols back.
+- Fix the crash of video decoding tests under load.
+
+Done when: one branch, all checks pass, installer under 40 MB, measured.
+
+### B. Size, speed and memory
+
+- Idle memory under 100 MB (103 MB on NVIDIA, 178 MB on Intel when last measured; a bare DX12 program on Intel already uses 104 MB, so decide on a target for each GPU).
+- No dropped pictures on Intel over 10 minutes of 4K60; give each frame a presentation time and draw only on change.
+- Next picture under 50 ms on a busy Intel: upload neighbours to the GPU in advance.
+- Hold fewer frames for 4K (about 25 MB each).
+- Word-breaking tables of the text engine are about 3 MB of the program; removing them breaks lines worse in Thai, Khmer and similar. Owner's decision.
+- Explain the single starts of about 1 s on a calm computer.
+- **New:** a performance check in CI that fails on a regression over 10%.
+
+Done when: every target in section 7 is met or changed by decision.
+
+### C. Playback
+
+- Frame by frame with `,` and `.` (S).
+- Repeat a part between two points (S).
+- Seek bar thumbnails, made on demand and cached; keyframes first while dragging (M).
+- Stop decoding while minimised (S).
+- Gapless playback between separate files (M).
+- Night mode: even out quiet speech and loud effects (S).
+- Sound output over native WASAPI, exclusive mode later; test more than two channels (M).
+- Closed captions inside the picture stream (M).
+- Zoom, turn and pan for video, as for pictures (S).
+- **New:** volume boost to 200% and loudness matching between files (S).
+- **New:** sound delay keys, like subtitle delay (S).
+- **New:** chapters on the seek bar, with keys to jump between them (S).
+- **New:** a "why won't this play?" panel naming the codec and reason, with dropped frame counts (S).
+
+Done when: each has tests and playback targets still hold.
+
+### D. Picture formats and colour
+
+- Camera RAW: embedded preview, then LibRaw on zoom (L). A RAW beside a JPEG must no longer show a message.
+- Extended formats: heic and heif, jp2, j2k, qoi, tga, dds, exr, hdr, pnm, pcx, cur (M).
+- ICC colour profiles and more than 8 bits (M).
+- AVIF made of tiles; more than the first page of TIFF and first image of moving JPEG XL (S).
+- Tiles for very large pictures (M).
+- Later tier: psd, kra, ora, cbz, Ultra HDR, motion photos.
+- **New:** picture details panel: camera, lens, exposure, date, place (S).
+- **New:** slideshow with a set time and simple transitions (S).
+
+Done when: reference images match and damaged files never crash.
+
+### E. HDR and video colour
+
+- Linear 16-bit working space, wide gamut, HDR10 and HLG input (M).
+- HDR output through scRGB, and tone mapping after BT.2390 otherwise (M).
+- Colour matrix of ASS subtitles (S).
+- Check frame sharing with the DX12 debug layer (S).
+
+Done when: reference images pass and a real HDR display looks right.
+
+### F. Redesign and tabs
+
+Mock-ups first: one top row for tabs, name and window buttons; one bottom bar with fewer buttons; rare actions in a "more" menu and a command palette; one side panel at a time for queue, information, editing or converting. Draw start, video, music, picture, edit, convert and settings, with two tabs and in a narrow window.
+
+Then build:
+
+- Tabs, each with its own file, position, zoom and tracks. Only one plays; the others keep no decoder or frames. Music can go on while looking at pictures.
+- Ctrl+T, Ctrl+W, Ctrl+Shift+T, Ctrl+Tab, Ctrl+1 to 9, drag to reorder. Repeat moves to Ctrl+L; "Full size" keeps 1 and gives up Ctrl+1.
+- One running instance, so a file from Explorer becomes a tab; a setting keeps one window per file.
+- Tabs return after a restart if wanted; private tabs are never saved.
+- Command palette (Ctrl+K), with values, such as "speed 1.5".
+- Remember window size and place; a small always-on-top window.
+- Cover art and waveform for music; thumbnails on the start panels.
+- **New:** changeable keyboard shortcuts, from the command registry.
+
+Done when: mock-ups are approved; 10 tabs add less than 5 MB over one; switching to a video takes under 150 ms.
+
+### G. Editing and converting
+
+The engine can be built and tested without an interface; the panels come with F.
+
+**Pictures:** crop with fixed ratios, straighten, rotate and flip saved to the file, resize, brightness, contrast, saturation, warmth, auto; arrows, boxes, text, blur an area; remove location and other metadata. Undo and redo. "Save a copy" is the default; replacing asks first and keeps profile and metadata. Lossless JPEG rotation and crop where the block grid allows. Convert to JPEG, PNG, WebP, TIFF, BMP, ICO; AVIF and JPEG XL after measuring their size. Many files at once, with name pattern and output folder.
+
+**Video and sound:** trim or cut out a part without re-encoding, with cuts shown on keyframes; exact cut that re-encodes and says so; extract sound, remove a track, save the frame. Presets ("Plays everywhere", "Smaller file", "Sound only", "GIF") with details under "Advanced". A queue with progress, pause and cancel, at low priority, never overwriting.
+
+| Output | Encoder |
 |---|---|
-| **Quick preview:** select a file in Explorer, press a hotkey, see it, press again to close | Windows has no built-in equal of macOS Quick Look. Makes Medium a daily habit |
-| **Folder as playlist:** open one file, arrow keys move through the rest, preloaded | Biggest single improvement for picture viewing |
-| **Seek bar thumbnails**, made on demand and cached | Expected in a modern player |
-| **Night mode:** evens out quiet speech and loud effects | Cheap to build, constantly useful |
-| **Resume and history**, with a private mode that records nothing | Useful, and honest about privacy |
-| **"Why won't this play?"** panel naming the exact codec and reason, plus stats for dropped frames | Windows says little more than "can't open" |
-| **System media controls** and media keys, taskbar buttons, lock screen art | Small work, feels native |
-| **Portable version** for Windows | Lightweight users expect it |
+| H.264, HEVC | Hardware or OS only, not x264 or x265 |
+| AV1 | Hardware, else SVT-AV1 |
+| VP9 | libvpx |
+| AAC | OS, else FFmpeg's own |
+| Opus, FLAC, WAV, MP3 | libopus, FFmpeg, FFmpeg, LAME |
 
-### Soon after 1.0
+Also: copy the picture or frame to the clipboard; **new:** combine pictures into one PDF. Encoders load only when used, and the installer is measured again.
 
-| Suggestion | Why |
-|---|---|
-| **Explorer thumbnails** for MKV, WebM, FLAC covers, RAW, JXL and others | Strong reason to install. Runs inside Explorer, so it must be extremely stable first |
-| **Simple picture edits:** crop, rotate, resize, convert, strip location data | Needed to fully replace Photos |
-| **Trim and export without re-encoding** | Instant, and no encoder licences |
-| **Side-by-side compare** for two pictures or videos in sync | Useful to creators, rare in free apps |
-| **On-device speech-to-text subtitles**, optional download | Strong feature; optional keeps the app small |
-| **Music library** with tag reading | Only if users ask; it can bloat the app |
+Done when: saved files match references; no test can lose an original, also on a full disk or a killed program; each preset plays in Medium and the Windows player with sound within 20 ms.
 
-### Advise against
+### H. Library, playlists and network
 
-| Idea | Why not |
-|---|---|
-| Built-in codec packs or plugin store in 1.0 | Security risk and support load |
-| Cloud sync, accounts, AI chat | The clutter people dislike in the Windows apps |
-| Downloading from streaming sites | Breaks their terms and puts store listings at risk |
-| Full video editor | A different product |
+- Make, change and save playlists; open several files at once.
+- Internet addresses: HTTP(S), HLS, DASH, RTSP. Needs TLS in the FFmpeg build and a security review.
+- Lyrics: lrc and tags.
+- A list of everything opened, with removal of single entries; follow moved files.
+- Order as File Explorer shows it.
+- Music library with tag reading, only if users ask.
+- **New:** search the folder or playlist by name.
+- **New:** bookmarks in long videos and books.
+- **New:** star or rate files while browsing, and move the chosen ones together.
 
-## 7. Performance targets
+### I. Windows integration
 
-Proposed goals, not measurements. Phase 0 sets the baseline and we adjust once. Reference machine: i7-11800H laptop, Intel UHD and RTX 3050 Ti.
+- File associations from the format registry, and the Settings page to confirm defaults.
+- System media controls, media keys, taskbar buttons and progress, lock screen art.
+- Quick preview: a hotkey in Explorer shows the file. Needs a small resident helper, so it is off by default.
+- Explorer thumbnails for more formats; "Convert with Medium" in the menu (with G).
+- Portable version that keeps settings beside the program.
+- Ship libass, HarfBuzz, FreeType and FriBidi with their licences.
+- **New:** "compare" two files side by side in step (S to M).
 
-| Measure | Target |
-|---|---|
-| Cold start to usable window | under 400 ms |
-| Double-click a video to first frame, app closed | under 600 ms |
-| Same, app already open | under 150 ms |
-| Double-click a 24 MP JPEG to visible, app closed | under 500 ms |
-| Next picture in folder, preloaded | under 50 ms |
-| Seek to keyframe, 1080p | under 50 ms |
-| Dropped frames, 4K60 HDR, hardware decoding, 10 minutes | 0 |
-| CPU for the same file | under 5% |
-| Memory, idle | under 100 MB |
-| Memory, 1080p playback | under 200 MB |
-| Audio to video sync error | within 20 ms |
-| Installer | under 40 MB |
-| Background processes when closed | none |
+### J. macOS and Linux
 
-Quick preview needs a small resident helper for its hotkey. It is therefore off by default, and is the one exception to the last row.
+- Build `media`, `render` and `ui` there; `core`, `images` and `platform` pass a type check, nothing has run.
+- Hardware decoding paths; keep the title bar of the system, tabs below it.
+- Packages: macOS universal DMG; Linux Flatpak and AppImage; one format registry feeds `Info.plist` and MIME files.
+- CI on all three systems.
 
-From Phase 1, a regression over 10% on the reference machine blocks a release. Media Player, Photos, VLC and mpv are measured on the same machine with the same files, so any claim of being faster is backed by data.
+Done when: the same test set passes on all three.
 
-## 8. Phases
+### K. Release readiness
 
-Each phase ends with something that runs and must meet its exit test.
+- CI that builds and tests the app (only the website has a workflow).
+- Screen reader support (Slint offers it only through its own window code).
+- Translations from one catalogue.
+- Signing, updates, winget.
+- Fuzzing of every parser we write.
+- About page with Slint's notice and all licences; the legal items of section 9.
+- **New:** a crash report written to a local file, sent only if the user chooses.
 
-| Phase | Work | Exit test |
-|---|---|---|
-| **0. Prove the risky parts** | Throwaway programs: hardware-decoded frame without a CPU copy, HDR output, Slint over that video. Measure the Windows apps | Works on Windows with a baseline; Metal and Linux paths confirmed or a fallback chosen; UI framework final |
-| **1. Engine** | Registries, reader, decode, clock, audio, seeking, picture display, plain window. Builds on all three OSes from the first commit. `app/` uses the icons in `assets/`: `medium.ico` embedded on Windows, `medium.icns` in the macOS bundle, `logo.svg` and `medium.png` on Linux | Test set plays in sync; speed targets met on Windows |
-| **2. Usable app** | Mock-ups, then the interface, subtitles, tracks, playlists, folder browsing, settings | Replaces Media Player and Photos for daily local files |
-| **3. macOS and Linux** | Hardware decoding, packaging, native touches | Same test set passes on all three |
-| **4. Colour, HDR, more formats** | HDR output, tone mapping, ICC, RAW, extended formats, network streams | Reference images pass; correct on real displays |
-| **5. Release** | 1.0 suggestions, accessibility, translations, signing, updates, fuzzing, legal checks | Public 1.0 |
+Done when: a signed public 1.0.
 
-macOS and Linux now come before HDR, because all three are launch platforms and late porting is where duplicate code usually appears.
+### Later ideas
 
-**Packages:** Windows installer, portable zip and winget; macOS universal DMG; Linux Flatpak and AppImage.
+Speech-to-text subtitles on the device as an optional download; **new:** subtitle search by file beside folders already used; **new:** casting to a television, if asked for.
 
-**Testing:** generated and freely licensed sample files including damaged ones; unit tests; image comparison for colour; fuzzing of every parser we write; CI on all three OSes. HDR, macOS and Linux graphics also need real hardware.
+## 7. Performance targets and measurements
+
+Reference: i7-11800H laptop, Intel UHD and RTX 3050 Ti. A regression over 10% blocks a release. Compare with Media Player, Photos, VLC and mpv on the same files before claiming to be faster.
+
+Last full benchmark: 2026-12-23, release build, 1280x720 off-screen, computer 29% busy, slowest of 5 warm starts. Later runs are noted.
+
+| Measure | Target | NVIDIA | Intel |
+|---|---|---|---|
+| Window with the start screen | under 400 ms | 296 to 497 ms (calm, 2026-12-27: about 300) | 258 to 298 ms |
+| 1080p video, app closed | under 600 ms | 310 to 388 ms | 300 to 336 ms |
+| 1080p video, app open | under 150 ms | 55 to 73 ms | 47 to 111 ms |
+| 24 MP JPEG, app closed | under 500 ms | 309 to 409 ms | 308 to 333 ms |
+| Next picture, prepared | under 50 ms | 19 to 39 ms | 24 to 63 ms |
+| Seek to a keyframe, 1080p | under 50 ms | 5 to 10 ms | 3 to 10 ms |
+| Dropped, 4K60 HDR, 10 minutes | 0 | 0 (2026-12-23) | 0 to 14 |
+| CPU, 4K60 | under 5% | 0.5% | 0.6% |
+| Memory, idle | under 100 MB | **103 MB** | **178 MB** |
+| Memory, 1080p60 | under 200 MB | 166 MB | **265 MB** |
+| Sound and picture apart | 20 ms | 3 to 20 ms | 4 to 7 ms |
+| Installer | under 40 MB | 18.1 MB on `smaller-installer`, 49.6 MB before | |
+| Processes left when closed | none | none | |
+
+- **Start time is mostly the driver:** creating the first DirectX 12 device takes about 0.25 s on NVIDIA, also in an empty program. The GPU already opens before the window.
+- **Filmstrip (2026-12-27, before `smaller-installer`):** 11 thumbnails of 24 MP photos in 3.0 s without stored previews, 0.65 s with; next picture 5 to 9 ms slower meanwhile.
+- **Not measured:** first start after booting, a real display, a 4K window, camera photos, folders with thousands of files, network drives, macOS and Linux.
+- **Not tested by automatic tests:** real full screen, file dialog, dropping files, sound as heard, anything that needs a visible window. Tests that depend on time can fail on an overloaded computer.
+
+## 8. Lessons
+
+1. Use FFmpeg 9.1 or later: 9.0.2 fails on 4K HEVC from NVIDIA's encoder with DX12, and recorders use that encoder.
+2. A failing decoder can remove the GPU. Open the GPU again and continue with the next decoder. FFmpeg 9.0 keeps a reference to the device, which we release ourselves.
+3. Close decoders before the GPU. wgpu can panic if the GPU is lost during a copy; the render thread catches it.
+4. After a panic Slint can't be used again on that thread, so the interface thread ends with the lost GPU.
+5. Compile shaders in advance, without debug information, so they fit the build that ships. Open only one GPU. Turn off indirect draw checks.
+6. FFmpeg's import libraries can't delay loading; `medium-media` makes its own from the `.def` files. A missing library names itself and pictures still open.
+7. Drawing and decoding threads register as media playback, or busy computers drop pictures.
+8. Off-screen windows can still take focus unless styled not to.
+9. Restoring a source file with its old date makes cargo keep the previous build.
 
 ## 9. Legal and naming
 
-Not legal advice. **Blocker** means needed before public release, not before Phase 0.
+Not legal advice. **Blocker** means needed before public release.
 
-1. **Name: blocker.** A Medium Corporation (medium.com) holds live US registrations for MEDIUM that include class 9, the software class. The name is also hard to search for. Keep it as the working name, get a trademark check, and store the product name in one constant.
-2. **HEVC and HEIC patents: blocker.** Access Advance licenses HEVC decoders in software. Its July 2026 overview describes a royalty per copy "sold" and a $25,000 yearly credit for compliant licensees, but does not say how a free download, or use of the operating system's decoder, is treated. Plan: prefer the OS or hardware decoder, and make software HEVC a separable component. Our "no codec packs" promise depends on this answer. Other codecs need the same check.
-3. **FFmpeg (LGPL).** No `--enable-gpl` or `--enable-nonfree`, dynamic linking, publish the exact matching source and build line, credit it in the About box and licence, and do not forbid reverse engineering.
-4. **Excluded as GPL:** libdvdcss, libdvdread, libdvdnav, Rubber Band, x264, x265, libmpv's default build. Hence no DVD menus.
-5. **Slint** needs its attribution in the About screen or on the download page.
-6. **Setting defaults on Windows.** Windows requires the user to confirm default apps, so Medium registers its formats and opens the right Settings page.
+1. **Name, blocker.** A Medium Corporation holds live US registrations for MEDIUM in class 9, software. The name is also hard to search for. Get a trademark check; the product name is one constant.
+2. **HEVC and HEIC patents, blocker.** Access Advance licenses software HEVC decoders, and how a free download or the OS decoder is treated is unclear. Prefer OS or hardware decoding and keep software HEVC separable. Other codecs and any encoder need the same check.
+3. **FFmpeg (LGPL).** No GPL or nonfree switches, dynamic linking, publish the exact source and build line, credit it, don't forbid reverse engineering.
+4. **Excluded as GPL:** libdvdcss, libdvdread, libdvdnav, Rubber Band, x264, x265, libmpv's default build.
+5. **Slint** needs its attribution in the About page or on the download page.
+6. **Default apps on Windows** are confirmed by the user; Medium registers formats and opens the Settings page.
 
 ## 10. Decisions
 
-| Decision | Proposed default | Needed by |
+| Question | Proposed | Needed by |
 |---|---|---|
-| UI framework | Slint, iced as fallback | Now, confirmed in Phase 0 |
-| Source licence | Proprietary freeware, matching StackBase policy. Open source would build trust but is hard to reverse | Before the repository is public |
-| Oldest OS versions | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Phase 1 |
-| 1.0 suggestions | All eight in section 6 | Phase 2 |
-| Test hardware | A Mac, a Linux machine with AMD or Intel graphics, an HDR display | Phases 3 and 4 |
-| Product name | Working name for now | Before public release |
+| Redesign before macOS and Linux? | Yes, but keep every change building on all three | Track F |
+| Left and Right for video | Change files; A and D jump (built) | settled |
+| Video conversion in 1.0 | Trim without re-encoding in 1.0, conversion after | Track G |
+| Source licence | Proprietary freeware, per StackBase policy | before the repository is public |
+| Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Track J |
+| Test hardware | A Mac, a Linux machine with AMD or Intel graphics, an HDR display | Tracks E and J |
+| Product name | Working name for now | before release |
 
-**Tools, installed 2026-12-22:** Rust (stable, MSVC), Visual Studio Build Tools with the Windows SDK, and LLVM/libclang. The `ffmpeg` on the development machine is a GPL build. It may be used to make test files but must not be linked or shipped.
-
-## 11. Sources
-
-Checked 2026-12-22.
-
-- Windows apps: [Media Player memory test and HEVC price](https://windowslatest.com/2026/08/19/windows-11-is-breaking-legacy-media-player-features-to-push-you-to-a-modern-app-that-uses-3x-more-ram/), [opening speed](https://www.windowslatest.com/2026/06/16/microsoft-reveals-windows-11s-media-player-isnt-dead-but-legacy-still-opens-videos-instantly/), [Photos update](https://www.windowslatest.com/2026/09/04/microsoft-just-made-windows-11s-photo-viewer-less-annoying-and-its-noticeably-faster/), [Microsoft's codec list](https://support.microsoft.com/en-au/windows/codecs-in-media-player-d5c2cdcd-83a2-4805-abb0-c6888138e456)
-- wgpu: [releases](https://github.com/gfx-rs/wgpu/releases), [surface colour spaces](https://docs.rs/wgpu/latest/wgpu/enum.SurfaceColorSpace.html)
-- Interface: [Slint licence](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), [Slint platform API](https://docs.rs/slint/latest/slint/platform/index.html), [framework comparison](https://ruststudio.org/rust-gui-framework-comparison)
-- FFmpeg: [legal checklist](https://ffmpeg.org/legal.html), [9.1 release](https://phoronix.com/news/FFmpeg-9.1-Released)
-- Pictures: [jxl](https://lib.rs/crates/jxl), [image](https://lib.rs/crates/image), [resvg](https://lib.rs/crates/resvg), [libheif](https://github.com/strukturag/libheif), [LibRaw binding](https://github.com/Kilerd/libraw-rs)
-- Legal: [HEVC Advance overview, July 2026](https://accessadvance.com/wp-content/uploads/2025/07/HEVC-Advance-Program-Overview-July-2026.pdf), [MEDIUM trademark, serial 85893084](https://trademark.justia.com/858/93/medium-85893084.html)
-
-The format lists, and the licences of dav1d, cpal, libass, SQLite and libopenmpt, are from general knowledge. Formats are confirmed by the Phase 1 test set, and licences by the automated gate when each library is added. Framework judgements beyond the linked facts are our assessment.
+Checked 2026-12-22: [FFmpeg legal checklist](https://ffmpeg.org/legal.html), [Slint licence](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), [HEVC Advance overview](https://accessadvance.com/wp-content/uploads/2025/07/HEVC-Advance-Program-Overview-July-2026.pdf), [MEDIUM trademark](https://trademark.justia.com/858/93/medium-85893084.html), [Microsoft's codec list](https://support.microsoft.com/en-au/windows/codecs-in-media-player-d5c2cdcd-83a2-4805-abb0-c6888138e456).

@@ -57,7 +57,7 @@ const kinds: {
     formats: list('Picture'),
   },
 ];
-// From docs/PHASE2.md, the slowest run on the NVIDIA card. Each bar shows how much of its limit is used.
+// From docs/PLAN.md, the slowest run on the NVIDIA card. Each bar shows how much of its limit is used.
 const measured: { icon: Shape; what: string; value: number; limit: number; unit: string }[] = [
   { icon: 'video', what: '1080p video, from closed to first picture', value: 388, limit: 600, unit: ' ms' },
   { icon: 'picture', what: '24-megapixel photo, from closed to visible', value: 409, limit: 500, unit: ' ms' },
@@ -135,7 +135,7 @@ const missing = [
       <h2>Fast, and measured</h2>
       <p>Each measure has a limit, the line on its bar. Memory when idle is 3 MB over it. The rest stay under.</p>
       <p class="small">
-        Slowest of the benchmark runs on 23 December 2026, on a laptop with an i7-11800H and an RTX 3050 Ti, after an earlier start. Starts took longer when the computer was busy. On its Intel graphics, idle memory was 178 MB. <a href={`${repo}/blob/main/docs/PHASE2.md#measurements`}>All measurements</a>
+        Slowest of the benchmark runs on 23 December 2026, on a laptop with an i7-11800H and an RTX 3050 Ti, after an earlier start. Starts took longer when the computer was busy. On its Intel graphics, idle memory was 178 MB. <a href={`${repo}/blob/main/docs/PLAN.md#7-performance-targets-and-measurements`}>All measurements</a>
       </p>
     </div>
     <ul>

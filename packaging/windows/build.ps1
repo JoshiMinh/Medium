@@ -41,7 +41,7 @@ else { Write-Warning "No LICENSE.txt in FFMPEG_DIR: the package has no FFmpeg li
 
 $version = & "$env:FFMPEG_DIR\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
 if ($version -match 'version n?(\d+\.\d+)' -and [version]$Matches[1] -lt [version]'9.1') {
-    Write-Warning "FFmpeg $($Matches[1]) fails on some 4K HEVC (docs\PHASE0.md). Use 9.1 or later."
+    Write-Warning "FFmpeg $($Matches[1]) fails on some 4K HEVC (docs\PLAN.md). Use 9.1 or later."
 }
 
 # libass and what it needs. Without them, ASS subtitles appear as simple text.
