@@ -214,12 +214,10 @@ Done when: every target in section 7 is met or changed by decision.
 
 ### C. Playback
 
-- Seek bar thumbnails, made on demand and cached; keyframes first while dragging (M).
+- Keep the seek bar pictures once made, and show keyframes first while dragging (S).
 - Sound output over native WASAPI, exclusive mode later; test more than two channels (M).
 - Closed captions inside the picture stream (M).
-- **New:** volume boost to 200% and loudness matching between files (S).
-- **New:** sound delay keys, like subtitle delay (S).
-- **New:** chapters on the seek bar, with keys to jump between them (S).
+- **New:** loudness matching between files (S).
 - **New:** a "why won't this play?" panel naming the codec and reason, with dropped frame counts (S).
 
 Done when: each has tests and playback targets still hold.
@@ -264,9 +262,11 @@ Done when: mock-ups are approved; switching to a video takes under 150 ms.
 
 The engine can be built and tested without an interface; the panels come with F.
 
-**Pictures:** crop with fixed ratios, straighten, rotate and flip saved to the file, resize, brightness, contrast, saturation, warmth, auto; arrows, boxes, text, blur an area; remove location and other metadata. Undo and redo. "Save a copy" is the default; replacing asks first and keeps profile and metadata. Lossless JPEG rotation and crop where the block grid allows. Convert to JPEG, PNG, WebP, TIFF, BMP, ICO; AVIF and JPEG XL after measuring their size. Many files at once, with name pattern and output folder.
+Built: cropping, turning, flipping, resizing, brightness, contrast and saturation, and saving a copy; converting pictures, video and sound; trimming without re-encoding, extracting and removing sound. See section 2.
 
-**Video and sound:** trim or cut out a part without re-encoding, with cuts shown on keyframes; exact cut that re-encodes and says so; extract sound, remove a track, save the frame. Presets ("Plays everywhere", "Smaller file", "Sound only", "GIF") with details under "Advanced". A queue with progress, pause and cancel, at low priority, never overwriting.
+**Pictures, left:** straighten; warmth and auto; arrows, boxes, text, blur an area; undo and redo; replacing the original, which asks first; keeping a picture's other details or removing them by choice (a saved copy now keeps only the colour profile); lossless JPEG rotation and crop where the block grid allows; AVIF and JPEG XL output after measuring their size; many files at once, with name pattern and output folder.
+
+**Video and sound, left:** exact cut that re-encodes and says so; save the frame. Presets ("Plays everywhere", "Smaller file", "Sound only", "GIF") with details under "Advanced". A queue with pause, at low priority.
 
 | Output | Encoder |
 |---|---|
@@ -282,7 +282,7 @@ Done when: saved files match references; no test can lose an original, also on a
 
 ### H. Library, playlists and network
 
-- Make, change and save playlists; open several files at once.
+- Open several files at once.
 - Internet addresses: HTTP(S), HLS, DASH, RTSP. Needs TLS in the FFmpeg build and a security review.
 - Lyrics: lrc and tags.
 - A list of everything opened, with removal of single entries; follow moved files.
@@ -294,7 +294,7 @@ Done when: saved files match references; no test can lose an original, also on a
 
 ### I. Windows integration
 
-- File associations from the format registry, and the Settings page to confirm defaults.
+- A way from the Settings page to the default apps of Windows. File types are already registered by the installer.
 - System media controls, media keys, taskbar buttons and progress, lock screen art.
 - Quick preview: a hotkey in Explorer shows the file. Needs a small resident helper, so it is off by default.
 - Explorer thumbnails for more formats; "Convert with Medium" in the menu (with G).
@@ -313,7 +313,7 @@ Done when: the same test set passes on all three.
 
 ### K. Release readiness
 
-- CI that builds and tests the app: `.github/workflows/app.yml`, not yet run on GitHub. Its runners have no GPU or sound device, so `.github/test.ps1` leaves out the tests that need one. `.github/workflows/release.yml` adds the installer to a published release, not yet run.
+- CI that builds and tests the app: `.github/workflows/app.yml`, last passed before the newest features. Its runners have no GPU or sound device, so `.github/test.ps1` leaves out the tests that need one. `.github/workflows/release.yml` adds the installer to a published release, not yet run.
 - Screen reader support (Slint offers it only through its own window code).
 - Translations from one catalogue.
 - Signing, updates, winget.
