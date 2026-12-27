@@ -9,24 +9,28 @@ mod audio;
 mod codec;
 mod copy;
 mod details;
+mod encode;
 mod error;
 mod frame;
 mod gpu;
 mod input;
 mod pictures;
 mod reader;
+mod shots;
 mod subtitles;
 mod video;
 
 pub use audio::{AudioDecoder, Samples, Sound};
 pub use copy::{Copied, Cut, Keep, copy};
 pub use details::StreamDetails;
+pub use encode::convert;
 pub use error::Error;
 pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
 pub use gpu::{GpuDevice, GpuTexture, check_libraries};
 pub use input::{Input, Packet, Size, Stream};
 pub use pictures::{Picture, Pictures};
 pub use reader::{Message, Reader, Seek};
+pub use shots::{Shot, Shots};
 pub use subtitles::{Event, Progress, SubtitleReader};
 pub use video::{Output, VideoDecoder};
 

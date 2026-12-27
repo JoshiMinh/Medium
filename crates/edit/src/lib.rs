@@ -8,10 +8,13 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Write};
 use std::path::Path;
 
+use image::codecs::gif::{GifEncoder, Repeat};
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
+use image::metadata::Orientation;
 use image::{
-    DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits, RgbaImage,
+    Delay, DynamicImage, Frame, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits,
+    RgbaImage,
 };
 
 /// How good a JPEG is if nobody says.
@@ -298,6 +301,43 @@ impl Picture {
         }
         file.flush()?;
         Ok(())
+    }
+}
+
+/// A moving GIF that plays over and over, written one picture at a time.
+pub struct Gif {
+    encoder: GifEncoder<BufWriter<File>>,
+    /// Milliseconds for each picture.
+    delay: u32,
+}
+
+impl Gif {
+    /// GIF counts in hundredths of a second, so `delay`, in milliseconds, is best a multiple of 10.
+    pub fn new(file: File, delay: u32) -> Result<Self, String> {
+        let mut encoder = GifEncoder::new_with_speed(BufWriter::new(file), 10);
+        encoder
+            .set_repeat(Repeat::Infinite)
+            .map_err(|e| e.to_string())?;
+        Ok(Self { encoder, delay })
+    }
+
+    /// Adds a picture: red, green, blue and opacity in rows from the top, turned as the Exif
+    /// standard numbers it.
+    pub fn add(
+        &mut self,
+        (width, height): (u32, u32),
+        pixels: Vec<u8>,
+        orientation: u8,
+    ) -> Result<(), String> {
+        let image =
+            RgbaImage::from_raw(width, height, pixels).ok_or("the picture is incomplete")?;
+        let mut image = DynamicImage::from(image);
+        if let Some(orientation) = Orientation::from_exif(orientation) {
+            image.apply_orientation(orientation);
+        }
+        let delay = Delay::from_numer_denom_ms(self.delay, 1);
+        let frame = Frame::from_parts(image.into_rgba8(), 0, 0, delay);
+        self.encoder.encode_frame(frame).map_err(|e| e.to_string())
     }
 }
 

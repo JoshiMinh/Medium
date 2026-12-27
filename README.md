@@ -43,7 +43,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Ctrl+P | Private mode: nothing is remembered |
 | Tab, Enter | Move between buttons and press one |
 
-Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
+Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. `medium convert` also makes MP4, MKV, WebM (all with AV1 and Opus), GIF, MP3, Opus, FLAC and WAV files from video and music. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
 
 The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
 
@@ -146,7 +146,7 @@ cargo run -p medium-ui --example record-shaders
 First build the FFmpeg that the installer ships. It has decoders but no encoders, muxers, filters or network, which makes it about a fifth as large as a full build. You need Git for Windows, GCC with `mingw32-make` and `pkgconf` (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), nasm, and vcpkg with `VCPKG_ROOT` set:
 
 ```powershell
-vcpkg install dav1d:x64-mingw-static-release zlib:x64-mingw-static-release bzip2:x64-mingw-static-release --host-triplet=x64-windows
+vcpkg install dav1d:x64-mingw-static-release zlib:x64-mingw-static-release bzip2:x64-mingw-static-release mp3lame:x64-mingw-static-release opus:x64-mingw-static-release aom:x64-mingw-static-release --host-triplet=x64-windows
 ```
 
 ```powershell

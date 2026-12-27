@@ -39,7 +39,7 @@ pub struct Copied {
     pub left_out: usize,
 }
 
-struct Writer(*mut ff::AVFormatContext);
+pub(crate) struct Writer(pub(crate) *mut ff::AVFormatContext);
 
 impl Drop for Writer {
     fn drop(&mut self) {

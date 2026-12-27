@@ -105,11 +105,16 @@ impl Raw {
 
     /// Converts to another pixel format.
     fn convert(&self, format: ff::AVPixelFormat) -> Result<Self, Error> {
+        self.scale(format, self.get().width, self.get().height)
+    }
+
+    /// Converts to another pixel format and size.
+    fn scale(&self, format: ff::AVPixelFormat, width: i32, height: i32) -> Result<Self, Error> {
         let copy = Self::new()?;
         unsafe {
             (*copy.0).format = format;
-            (*copy.0).width = self.get().width;
-            (*copy.0).height = self.get().height;
+            (*copy.0).width = width;
+            (*copy.0).height = height;
             copy.copy_details(self)?;
             if format == ff::AV_PIX_FMT_RGBA {
                 (*copy.0).color_range = ff::AVCOL_RANGE_JPEG;
@@ -266,12 +271,27 @@ impl Frame {
         self.raw.get().duration as f64
     }
 
+    /// The picture in another size and pixel format, for an encoder.
+    pub(crate) fn scaled(
+        &self,
+        format: ff::AVPixelFormat,
+        width: u32,
+        height: u32,
+    ) -> Result<Raw, Error> {
+        self.raw.scale(format, width as i32, height as i32)
+    }
+
     /// Converts a picture in normal memory to red, green, blue and opacity in rows without gaps.
     pub(crate) fn rgba(&self) -> Result<Vec<u8>, Error> {
-        let copy = self.raw.convert(ff::AV_PIX_FMT_RGBA)?;
-        let (picture, row) = (copy.get(), self.layout.width as usize * 4);
-        let mut pixels = Vec::with_capacity(row * self.layout.height as usize);
-        for y in 0..self.layout.height as usize {
+        self.rgba_at(self.layout.width, self.layout.height)
+    }
+
+    /// The same, in another size.
+    pub(crate) fn rgba_at(&self, width: u32, height: u32) -> Result<Vec<u8>, Error> {
+        let copy = self.scaled(ff::AV_PIX_FMT_RGBA, width, height)?;
+        let (picture, row) = (copy.get(), width as usize * 4);
+        let mut pixels = Vec::with_capacity(row * height as usize);
+        for y in 0..height as usize {
             // FFmpeg allocated this many rows of this length.
             let row = unsafe {
                 let start = picture.data[0].add(y * picture.linesize[0] as usize);

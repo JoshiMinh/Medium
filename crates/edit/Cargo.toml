@@ -9,6 +9,7 @@ publish.workspace = true
 # The same as `medium-images`, which also says which formats are built.
 image = { version = "0.25.10", default-features = false, features = [
     "bmp",
+    "gif",
     "ico",
     "jpeg",
     "png",

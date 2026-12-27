@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! medium convert FILE -o NEW [--quality 1..100]
+//! medium convert VIDEO_OR_SOUND -o NEW [--from TIME] [--to TIME]
 //! medium crop FILE (--rect X,Y,WIDTH,HEIGHT | --ratio 16:9) -o NEW
 //! medium resize FILE (--width N | --height N | --max N) -o NEW
 //! medium rotate FILE 90|180|270 -o NEW
@@ -20,11 +21,11 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use medium_edit::{Change, Output, Picture, USUAL_QUALITY};
-use medium_media::{Cut, Keep};
+use medium_edit::{Change, Gif, Output, Picture, USUAL_QUALITY};
+use medium_media::{Cut, Keep, Shots};
 
 const USAGE: &str = "\
-convert FILE -o NEW [--quality 1..100]
+convert FILE -o NEW [--quality 1..100] [--from TIME] [--to TIME]
 crop FILE (--rect X,Y,WIDTH,HEIGHT | --ratio 16:9) -o NEW
 resize FILE (--width N | --height N | --max N) -o NEW
 rotate FILE 90|180|270 -o NEW
@@ -37,6 +38,8 @@ remove-audio FILE -o NEW";
 pub enum Task {
     Picture { change: Option<Change>, quality: u8 },
     Copy(Cut),
+    Convert { from: Option<f64>, to: Option<f64> },
+    Gif { from: Option<f64>, to: Option<f64> },
 }
 
 #[derive(Debug, PartialEq)]
@@ -44,6 +47,19 @@ pub struct Tool {
     pub task: Task,
     pub input: PathBuf,
     pub output: PathBuf,
+}
+
+/// The files that `convert` makes from video and sound. The others are pictures.
+const MEDIA: [&str; 8] = ["mp4", "mkv", "webm", "mp3", "opus", "ogg", "flac", "wav"];
+
+/// A GIF has a picture this often, in milliseconds, and is at most this wide and this long.
+const GIF_DELAY: u32 = 80;
+const GIF_WIDTH: u32 = 480;
+const GIF_SECONDS: f64 = 30.0;
+
+fn extension(path: &Path) -> String {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    extension.to_ascii_lowercase()
 }
 
 /// Whether the command line asks for a tool. A file with the name of one still opens when it is
@@ -82,8 +98,8 @@ impl Tool {
             let value = value.to_str().ok_or_else(wrong)?;
             let number = || value.parse::<u32>().map_err(|_| wrong());
             match (tool, option) {
-                ("cut", "--from") => from = Some(time(value).ok_or_else(wrong)?),
-                ("cut", "--to") => to = Some(time(value).ok_or_else(wrong)?),
+                ("cut" | "convert", "--from") => from = Some(time(value).ok_or_else(wrong)?),
+                ("cut" | "convert", "--to") => to = Some(time(value).ok_or_else(wrong)?),
                 ("convert", "--quality") => {
                     quality = value
                         .parse()
@@ -136,11 +152,20 @@ impl Tool {
             });
         }
         let copy = |keep| Task::Copy(Cut { from, to, keep });
+        let output = output.ok_or_else(wrong)?;
+        // An M4A or AAC file is sound too: converting says why it can't be made.
+        let kind = extension(&output);
+        let is_media = MEDIA.contains(&kind.as_str()) || ["m4a", "aac"].contains(&kind.as_str());
+        let is_timed = from.is_some() || to.is_some();
         let task = match tool {
             "cut" if from.is_none() && to.is_none() => return Err(wrong()),
             "cut" => copy(Keep::All),
             "extract-audio" => copy(Keep::SoundOnly),
             "remove-audio" => copy(Keep::NoSound),
+            "convert" if is_media => Task::Convert { from, to },
+            // From a video. A picture becomes no GIF.
+            "convert" if kind == "gif" => Task::Gif { from, to },
+            "convert" if is_timed => return Err(wrong()),
             "convert" => Task::Picture {
                 change: None,
                 quality,
@@ -151,7 +176,7 @@ impl Tool {
         Ok(Self {
             task,
             input: files[0].into(),
-            output: output.ok_or_else(wrong)?,
+            output,
         })
     }
 
@@ -193,6 +218,14 @@ impl Tool {
                 let (width, height) = picture.size();
                 Ok(format!("{saved}, {width}x{height}"))
             }
+            Task::Convert { from, to: until } => {
+                medium_media::convert(&self.input, to, *from, *until)?;
+                Ok(saved)
+            }
+            Task::Gif { from, to: until } => {
+                let count = write_gif(&self.input, to, *from, *until)?;
+                Ok(format!("{saved}, {count} pictures"))
+            }
             Task::Copy(cut) => {
                 let copied = medium_media::copy(&self.input, to, *cut)?;
                 let mut done = saved;
@@ -208,6 +241,51 @@ impl Tool {
                 Ok(done)
             }
         }
+    }
+}
+
+fn write_gif(
+    input: &Path,
+    output: &Path,
+    from: Option<f64>,
+    to: Option<f64>,
+) -> Result<u32, String> {
+    let from = from.unwrap_or(0.0);
+    let to = to.unwrap_or(f64::INFINITY);
+    if to <= from {
+        return Err("the end has to come after the start".into());
+    }
+    let mut shots = Shots::open(input, GIF_WIDTH)?;
+    if from > 0.0 {
+        shots.seek(from)?;
+    }
+    let file = File::create_new(output).map_err(|e| e.to_string())?;
+    let mut gif = Gif::new(file, GIF_DELAY)?;
+    let step = f64::from(GIF_DELAY) / 1000.0;
+    // When the next picture of the GIF is due.
+    let (mut due, mut count) = (from, 0);
+    while let Some(shot) = shots.next(due - 0.001)? {
+        if shot.time >= to {
+            break;
+        }
+        // Longer ones take very much room.
+        if due - from >= GIF_SECONDS {
+            return Err("a GIF is at most 30 seconds. Say which part with --from and --to".into());
+        }
+        // A video with few pictures a second shows one of them more than once.
+        while due <= shot.time + 0.001 && due < to {
+            gif.add(
+                (shot.width, shot.height),
+                shot.pixels.clone(),
+                shot.orientation,
+            )?;
+            due += step;
+            count += 1;
+        }
+    }
+    match count {
+        0 => Err("that part of the file has no pictures".into()),
+        _ => Ok(count),
     }
 }
 
@@ -256,6 +334,8 @@ mod tests {
             &["cut", "a.mp4", "-o", "b.mp4"][..],
             &["crop", "a.png", "-o", "b.png"],
             &["convert", "a.png"],
+            &["convert", "a.png", "--from", "1", "-o", "b.jpg"],
+            &["convert", "a.png", "--from", "1", "-o", "b.jpg"],
             &["convert", "a.png", "--quality", "0", "-o", "b.jpg"],
             &["flip", "a.png", "sideways", "-o", "b.png"],
         ] {

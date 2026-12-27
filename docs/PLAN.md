@@ -44,6 +44,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Pictures | All core formats and the extended ones but HEIC (which add 0.44 MB to the installer), zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or HEIC; above about 50 MP nothing is prepared. EXR and HDR are clipped at white; of a DDS file only the first picture, and a few old kinds of pixel are refused |
 | Chapters, sound | Marks on the seek bar and keys for chapters, sound delay up to 2 s, volume up to 200% | Not tried on Windows; chapters have no list |
 | Editing from the command line | Crop, resize, turn, flip and convert pictures; cut, extract sound and remove sound without encoding | No panels; only the colour profile is kept of a picture's details; muxers added to the trimmed FFmpeg, installer size not measured again; not tried on Windows |
+| Converting | Video to AV1 and Opus (MP4, MKV, WebM) and GIF; sound to MP3, Opus, FLAC, WAV; command line only | No progress shown; CPU only; one sound track, no subtitles; encoders added to the trimmed FFmpeg, not yet built on Windows and installer size not measured |
 | Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
 | Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |

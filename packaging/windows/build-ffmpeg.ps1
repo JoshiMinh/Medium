@@ -1,13 +1,15 @@
 # Copyright © 2026 StackBase Inc. All rights reserved.
 #
-# Builds the FFmpeg libraries that the installer ships: LGPL, shared, with decoders but without
-# encoders, filters, devices or network, and with only the muxers that lossless cutting writes. The result is in target\ffmpeg, laid out as
+# Builds the FFmpeg libraries that the installer ships: LGPL, shared, with decoders, without filters,
+# devices or network, and with only the encoders and muxers that cutting and converting use. No
+# encoder is for a format with patents to license. The result is in target\ffmpeg, laid out as
 # FFMPEG_DIR expects.
 #
 # Needs Git for Windows (for its shell), GCC with mingw32-make and pkgconf (WinLibs has all three),
 # nasm, and vcpkg with VCPKG_ROOT set and these installed:
 #   vcpkg install dav1d:x64-mingw-static-release zlib:x64-mingw-static-release
-#       bzip2:x64-mingw-static-release --host-triplet=x64-windows
+#       bzip2:x64-mingw-static-release mp3lame:x64-mingw-static-release
+#       opus:x64-mingw-static-release aom:x64-mingw-static-release --host-triplet=x64-windows
 
 #Requires -Version 7
 $ErrorActionPreference = 'Stop'
@@ -51,6 +53,10 @@ $source = "$work\ffmpeg-$version"
 Copy-Item -Recurse "$deps\include", "$deps\lib" "$work\deps"
 # FFmpeg asks for -lz, and newer builds of zlib name the static library otherwise.
 if (Test-Path "$work\deps\lib\libzs.a") { Copy-Item "$work\deps\lib\libzs.a" "$work\deps\lib\libz.a" }
+# FFmpeg asks for -lmp3lame, and LAME's static library can be named otherwise.
+if (Test-Path "$work\deps\lib\libmp3lame-static.a") {
+    Copy-Item "$work\deps\lib\libmp3lame-static.a" "$work\deps\lib\libmp3lame.a"
+}
 
 $options = @(
     '--arch=x86_64', '--target-os=mingw32', '--prefix=../install'
@@ -59,6 +65,8 @@ $options = @(
     '--disable-autodetect'
     '--disable-programs', '--disable-doc', '--disable-debug', '--disable-network'
     '--disable-avdevice', '--disable-avfilter', '--disable-encoders', '--disable-muxers'
+    '--enable-libmp3lame', '--enable-libopus', '--enable-libaom'
+    '--enable-encoder=libmp3lame,libopus,libaom_av1,flac,pcm_s16le,pcm_s24le'
     '--enable-muxer=mp4,mov,ipod,matroska,matroska_audio,webm,mp3,flac,wav,ogg,opus,adts,ac3'
     '--enable-w32threads', '--enable-d3d11va', '--enable-d3d12va', '--enable-dxva2'
     '--enable-zlib', '--enable-bzlib', '--enable-libdav1d'
@@ -104,7 +112,7 @@ $notice = @(
 )
 Set-Content "$output\LICENSE.txt" $notice
 New-Item -ItemType Directory -Force "$output\licences" | Out-Null
-foreach ($port in 'dav1d', 'zlib', 'bzip2') {
+foreach ($port in 'dav1d', 'zlib', 'bzip2', 'mp3lame', 'opus', 'aom') {
     Copy-Item "$env:VCPKG_ROOT\installed\x64-mingw-static-release\share\$port\copyright" `
         "$output\licences\$port.txt"
 }

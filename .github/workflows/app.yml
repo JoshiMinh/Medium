@@ -92,7 +92,9 @@ jobs:
           $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin;$env:PATH"
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
           & "$env:VCPKG_ROOT\vcpkg.exe" install dav1d:x64-mingw-static-release `
-              zlib:x64-mingw-static-release bzip2:x64-mingw-static-release --host-triplet=x64-windows
+              zlib:x64-mingw-static-release bzip2:x64-mingw-static-release `
+              mp3lame:x64-mingw-static-release opus:x64-mingw-static-release `
+              aom:x64-mingw-static-release --host-triplet=x64-windows
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./packaging/windows/build-ffmpeg.ps1
 
