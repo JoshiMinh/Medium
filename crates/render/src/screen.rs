@@ -9,7 +9,7 @@ use std::time::Duration;
 use wgpu::CurrentSurfaceTexture;
 
 use crate::Layer;
-use crate::compositor::{Compositor, Content, Overlay, Picture, PreparedOverlay};
+use crate::compositor::{Compositor, Content, Overlay, Picture, PreparedLayer, PreparedOverlay};
 use crate::gpu::Gpu;
 use crate::lens::Lens;
 
@@ -21,7 +21,7 @@ pub struct Screen {
     picture: Option<Picture>,
     lens: Lens,
     overlay: Option<PreparedOverlay>,
-    layer: Option<wgpu::BindGroup>,
+    layer: Option<PreparedLayer>,
     /// Whether the surface has the size of `config`.
     is_configured: bool,
 }

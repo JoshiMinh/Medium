@@ -22,6 +22,12 @@ const IMAGE_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 /// The sides of a texture for overlays are a multiple of this.
 const OVERLAY_STEP: u32 = 256;
 
+/// A layer that is ready to be drawn.
+pub struct PreparedLayer {
+    bind: wgpu::BindGroup,
+    size: (u32, u32),
+}
+
 pub struct Compositor {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -411,9 +417,12 @@ impl Compositor {
     }
 
     /// Makes a layer drawable.
-    pub fn prepare_layer(&self, layer: &Layer) -> wgpu::BindGroup {
+    pub fn prepare_layer(&self, layer: &Layer) -> PreparedLayer {
         let view = layer.create_view(&Default::default());
-        self.bind(&self.whole, &[view])
+        PreparedLayer {
+            bind: self.bind(&self.whole, &[view]),
+            size: (layer.width(), layer.height()),
+        }
     }
 
     /// Missing textures repeat the last one, and the shader ignores them.
@@ -505,7 +514,7 @@ impl Compositor {
         size: (u32, u32),
         picture: Option<(&Picture, &Lens)>,
         overlay: Option<&PreparedOverlay>,
-        layer: Option<&wgpu::BindGroup>,
+        layer: Option<&PreparedLayer>,
     ) {
         let mut pass = begin(encoder, target);
         if let Some((picture, lens)) = picture {
@@ -541,9 +550,12 @@ impl Compositor {
             }
         }
         if let Some(layer) = layer {
-            pass.set_viewport(0.0, 0.0, size.0 as f32, size.1 as f32, 0.0, 1.0);
+            // At its own size. While the window changes size, the layer is still the old one for a
+            // moment, and stretching it would distort everything on it.
+            let (width, height) = layer.size;
+            pass.set_viewport(0.0, 0.0, width as f32, height as f32, 0.0, 1.0);
             pass.set_pipeline(&self.layer);
-            pass.set_bind_group(0, layer, &[]);
+            pass.set_bind_group(0, &layer.bind, &[]);
             pass.draw(0..3, 0..1);
         }
     }

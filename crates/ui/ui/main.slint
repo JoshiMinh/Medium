@@ -3,7 +3,7 @@
 import { Filmstrip, Tile } from "filmstrip.slint";
 import { Look } from "look.slint";
 import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
-import { App, Bubble, Drag, IconButton, Icons, PlainButton, Pressable, Slider, TextButton } from "parts.slint";
+import { App, Bubble, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
 import { Rename } from "rename.slint";
 import { Setting, Settings } from "settings.slint";
@@ -51,6 +51,8 @@ component Card inherits VerticalLayout {
     in property <Recent> card;
     in property <length> wide;
     in property <length> high;
+    in property <Shape> shape;
+    property <length> symbol: min(64px, root.wide * 45%);
     property <bool> has-file: root.card.title != "";
 
     width: root.wide;
@@ -64,9 +66,16 @@ component Card inherits VerticalLayout {
         border-width: 1px;
         border-color: Look.line;
         background: Look.panel;
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: root.symbol;
+            shape: root.shape;
+            colour: Look.quiet;
+        }
         Text {
             x: 16px;
-            y: parent.height - self.height - 16px;
+            y: 16px;
             text: root.card.kind;
             color: Look.quiet;
             font-size: Look.small;
@@ -81,6 +90,13 @@ component Card inherits VerticalLayout {
         border-width: 1px;
         border-color: Look.line;
         background: self.has-hover ? Look.hover : Look.panel;
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: root.symbol;
+            shape: root.shape;
+            colour: root.card.is-missing ? Look.quiet : Look.ink;
+        }
         Text {
             x: 16px;
             y: 16px;
@@ -170,6 +186,7 @@ component Start {
         spacing: 16px;
         for card[i] in root.cards: Card {
             card: card;
+            shape: i == 0 ? Icons.video : i == 1 ? Icons.music : Icons.picture;
             wide: (i == 0 ? 304px : i == 1 ? 176px : 104px) * root.scale;
             high: min(i == 0 ? 432px : i == 1 ? 344px : 264px, root.height * 0.8 - 80px);
         }
