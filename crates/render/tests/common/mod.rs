@@ -71,7 +71,8 @@ impl Player {
 /// Every GPU in this computer, found by name so a missing one is only skipped.
 #[allow(dead_code)] // Not every test program uses it.
 pub fn gpus() -> Vec<Gpu> {
-    let names = ["NVIDIA", "Intel", "AMD"];
+    // The last is Windows' software renderer, found only when MEDIUM_SOFTWARE_GPU is set.
+    let names = ["NVIDIA", "Intel", "AMD", "Basic Render"];
     let found: Vec<Gpu> = names
         .iter()
         .filter_map(|name| Gpu::open(&GpuChoice::Named(name.to_string())).ok())

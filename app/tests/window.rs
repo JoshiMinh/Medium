@@ -357,7 +357,9 @@ fn a_playlist_without_files_that_open_says_why() {
     let text = assert_clean(&output);
     assert_eq!(values(&text, ["repeat", "page"]), ["All", "Problem"]);
     let errors = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(errors.lines().count(), 3, "{errors}");
+    // A computer without a sound device says so too.
+    let passed_over = errors.lines().filter(|line| !line.starts_with("no sound:"));
+    assert_eq!(passed_over.count(), 3, "{errors}");
 }
 
 /// One file with three songs of a second.

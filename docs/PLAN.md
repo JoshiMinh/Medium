@@ -318,7 +318,7 @@ Done when: the same test set passes on all three.
 
 ### K. Release readiness
 
-- CI that builds and tests the app (only the website has a workflow).
+- CI that builds and tests the app: `.github/workflows/app.yml`, not yet run on GitHub. Its runners have no GPU or sound device, so `.github/test.ps1` leaves out the tests that need one.
 - Screen reader support (Slint offers it only through its own window code).
 - Translations from one catalogue.
 - Signing, updates, winget.
