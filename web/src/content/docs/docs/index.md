@@ -20,8 +20,8 @@ There is no installer yet, so you have to [build the app yourself](./build/). It
 | Key | What it does |
 |---|---|
 | <kbd>Space</kbd> | Play or pause |
-| <kbd>Left</kbd> and <kbd>Right</kbd> | Skip five seconds, or change the picture |
-| <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Previous or next file in the folder |
+| <kbd>A</kbd> and <kbd>D</kbd> | Jump five seconds back or forward. Hold <kbd>D</kbd> to play faster |
+| <kbd>Left</kbd> and <kbd>Right</kbd> | Previous or next file in the folder |
 | <kbd>F</kbd> | Full screen |
 | <kbd>M</kbd> | Mute |
 

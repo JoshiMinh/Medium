@@ -172,7 +172,7 @@ impl App {
     }
 
     /// Whether a video or music is open.
-    fn has_time(&self) -> bool {
+    pub fn has_time(&self) -> bool {
         matches!(self.file, Some(Opened::Media(_)))
     }
 

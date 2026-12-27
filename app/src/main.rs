@@ -9,6 +9,7 @@ mod controls;
 mod files;
 mod filmstrip;
 mod history;
+mod holding;
 mod keys;
 mod memory;
 mod messages;
@@ -49,11 +50,12 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 use controls::{Controls, State};
 use filmstrip::Filmstrip;
+use holding::{Held, Release};
 use memory::Memory;
 use messages::{say, warn};
 use opening::{GpuPlace, Opened, Turns};
@@ -195,6 +197,8 @@ struct App {
     options: Options,
     events: EventLoopProxy<Event>,
     keys: ModifiersState,
+    /// The key that is down and may play faster.
+    held: Option<Held>,
     close_at: Option<Instant>,
     /// Commands to run at their time.
     later: VecDeque<(Instant, Command)>,
@@ -320,6 +324,16 @@ impl App {
                 _ => self.browse(steps > 0.0),
             },
             Command::GoTo(time) => self.seek(time),
+            Command::ChangeSpeed(steps) => {
+                if self.has_time() {
+                    self.held = None;
+                    self.set_speed(self.stage.pace().0 + steps * commands::SPEED_STEP);
+                }
+            }
+            Command::SetSpeed(speed) => {
+                self.held = None;
+                self.set_speed(speed);
+            }
             Command::ChooseFile => self.choose_file(),
             Command::SetVolume(level) => self.set_volume(level, false),
             Command::ChangeVolume(steps) => self.change_volume(steps),
@@ -392,6 +406,7 @@ impl App {
     }
 
     fn open_new(&mut self, entry: Entry, resume: bool) {
+        self.abandon_key();
         self.keep_position();
         self.kept_at = None;
         let mut current = Current::new(entry);
@@ -494,6 +509,51 @@ impl App {
             file.seek(self.start() + time.max(0.0));
             self.controls.refresh();
         }
+    }
+
+    fn set_speed(&mut self, speed: f64) {
+        let speed = speed.clamp(*commands::SPEEDS.start(), *commands::SPEEDS.end());
+        self.stage.set_speed(speed);
+        self.controls.refresh();
+        if self.has_time() {
+            self.note(format!("Speed: {speed}x"));
+        }
+    }
+
+    /// Whether holding the key for jumping forward can play faster instead.
+    fn can_hold(&self) -> bool {
+        matches!(self.shown.page, Some(Page::Video | Page::Sound))
+            && !self.stage.is_paused()
+            && !self.is_at_end()
+    }
+
+    fn release_key(&mut self, events: &ActiveEventLoop, event: &KeyEvent, is_synthetic: bool) {
+        let held = self
+            .held
+            .take_if(|held| event.physical_key == PhysicalKey::Code(held.key));
+        match held.map(Held::release) {
+            Some(Release::Speed(speed)) => self.set_speed(speed),
+            // The system lets keys go when the window loses the keyboard. That is no tap.
+            Some(Release::Jump(steps)) if !is_synthetic => self.run(events, Command::Skip(steps)),
+            _ => {}
+        }
+    }
+
+    /// Forgets a held key without doing what letting it go would do.
+    fn abandon_key(&mut self) {
+        if let Some(speed) = self.held.take().and_then(Held::abandon) {
+            self.set_speed(speed);
+        }
+    }
+
+    /// Starts to play faster once a key was held long enough. Returns when to look again.
+    fn follow_key(&mut self, now: Instant) -> Option<Instant> {
+        let speed = self.stage.pace().0;
+        let held = self.held.as_mut()?;
+        if let Some(faster) = held.follow(now, speed) {
+            self.set_speed(faster);
+        }
+        self.held.as_ref().and_then(Held::due)
     }
 
     /// Follows the seek bar. Playback rests meanwhile.
@@ -796,6 +856,7 @@ impl App {
             problem: shown.problem.clone(),
             start: self.start(),
             duration: self.duration(),
+            speed: self.stage.pace().0,
             can_play: shown.can_play,
             has_sound: shown.has_sound,
             playing: !is_paused && (dragging.is_some() || !self.stage.is_at_end()),
@@ -1038,7 +1099,8 @@ impl App {
                 return self.controls.write(typed);
             }
         }
-        let key = keys::translate(&event.logical_key);
+        let by_place = keys::by_place(event.physical_key).filter(|_| !primary);
+        let key = by_place.or_else(|| keys::translate(&event.logical_key));
         // Nothing that one can write may control what plays behind the page.
         let is_function = matches!(key, None | Some(commands::Key::Function(_)));
         if self.are_settings_open() && !primary && !is_function {
@@ -1048,9 +1110,25 @@ impl App {
         let shortcut = key.map(|key| Shortcut {
             primary,
             zoomed,
+            shift: self.keys.shift_key(),
             key,
         });
         let command = shortcut.and_then(commands::from_shortcut);
+        if let PhysicalKey::Code(code) = event.physical_key {
+            // A key that is held does not repeat.
+            if event.repeat && self.held.is_some_and(|held| held.key == code) {
+                return;
+            }
+            if code == KeyCode::KeyD
+                && let Some(Command::Skip(steps)) = command
+                && self.can_hold()
+            {
+                if !event.repeat {
+                    self.held = Some(Held::new(code, steps, Instant::now()));
+                }
+                return;
+            }
+        }
         match (command, &event.logical_key) {
             (Some(command), _) if command.repeats() || !event.repeat => self.run(events, command),
             (None, Key::Named(NamedKey::Tab)) => self.controls.move_focus(self.keys.shift_key()),
@@ -1275,9 +1353,14 @@ impl ApplicationHandler<Event> for App {
             WindowEvent::ThemeChanged(_) => self.refresh_look(),
             WindowEvent::RedrawRequested => self.stage.redraw(),
             WindowEvent::ModifiersChanged(keys) => self.keys = keys.state(),
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                self.press_key(events, &event);
-            }
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic,
+                ..
+            } => match event.state {
+                ElementState::Pressed => self.press_key(events, &event),
+                ElementState::Released => self.release_key(events, &event, is_synthetic),
+            },
             WindowEvent::CursorMoved { position, .. } => {
                 self.pointer = Some(position);
                 self.controls.move_pointer(position);
@@ -1317,6 +1400,8 @@ impl ApplicationHandler<Event> for App {
                 self.active = active;
                 if active {
                     self.refresh_look();
+                } else {
+                    self.abandon_key();
                 }
             }
             _ => {}
@@ -1340,6 +1425,7 @@ impl ApplicationHandler<Event> for App {
             self.history.save();
         }
         let next = [
+            self.follow_key(now),
             self.close_at,
             self.memory.due(),
             self.history.due(),
@@ -1424,6 +1510,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         options,
         events: events.create_proxy(),
         keys: ModifiersState::empty(),
+        held: None,
         close_at: None,
         later: VecDeque::new(),
         problem: None,

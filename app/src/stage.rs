@@ -105,6 +105,8 @@ struct State {
     seek: Seek,
     /// Counts the changes of the sound track.
     track: u64,
+    /// Counts the changes of the playback speed, which `clock` holds.
+    pace: u64,
     frames: VecDeque<Frame>,
     /// The first frame is on its way to the window.
     first_taken: bool,
@@ -217,6 +219,25 @@ impl Stage {
         let seek = state.restart(time);
         self.room.notify_all();
         seek
+    }
+
+    /// Plays everything this many times as fast from now on. The sound thread notices by itself.
+    pub fn set_speed(&self, speed: f64) {
+        let mut state = self.state();
+        if state.clock.speed() == speed {
+            return;
+        }
+        // Its samples were made for the old speed.
+        state.leave_timeline();
+        state.clock.set_speed(speed, Instant::now());
+        state.pace += 1;
+        self.task.notify_one();
+    }
+
+    /// The playback speed, and a number that goes up with each change of it.
+    pub fn pace(&self) -> (f64, u64) {
+        let state = self.state();
+        (state.clock.speed(), state.pace)
     }
 
     pub fn set_paused(&self, paused: bool) {
@@ -546,7 +567,7 @@ impl Stage {
                 state = self.task.wait(state).unwrap();
                 continue;
             };
-            let wait = next - state.position(Instant::now());
+            let wait = (next - state.position(Instant::now())) / state.clock.speed();
             drop(state);
             // Waiting on a lock would oversleep by up to 16 ms on Windows. This sleep is precise.
             std::thread::sleep(Duration::from_secs_f64(wait.max(0.0)).min(LONGEST_SLEEP));
@@ -707,7 +728,7 @@ impl State {
     }
 
     fn is_picture_soon(&self) -> bool {
-        let soon = self.position(Instant::now()) + SOON;
+        let soon = self.position(Instant::now()) + SOON * self.clock.speed();
         self.is_running() && self.frames.front().is_some_and(|f| f.time < soon)
     }
 

@@ -12,7 +12,7 @@ The app looks at the content of a file, not only at its name. A video that is wr
 
 ## Go through the folder
 
-Opening one file makes the rest of its folder reachable. Press <kbd>Page Down</kbd> for the next file and <kbd>Page Up</kbd> for the previous one, or use the buttons. With a picture, <kbd>Right</kbd> and <kbd>Left</kbd> do the same.
+Opening one file makes the rest of its folder reachable. Press <kbd>Right</kbd> or <kbd>Page Down</kbd> for the next file and <kbd>Left</kbd> or <kbd>Page Up</kbd> for the previous one, or use the buttons.
 
 - **Order:** by name, with 2 before 10. The order in a File Explorer window does not matter.
 - **Pictures and videos go together,** as cameras store them. Music stays apart, so an album does not stop at its cover.

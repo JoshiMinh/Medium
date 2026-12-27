@@ -59,6 +59,7 @@ pub const VIDEO: View = View {
     playing: true,
     position: 5047.0,
     duration: Some(7900.0),
+    speed: 1.0,
     volume: 0.72,
     muted: false,
     full_screen: false,
@@ -171,6 +172,7 @@ pub static PICTURE: LazyLock<View> = LazyLock::new(|| View {
     can_play: false,
     has_sound: false,
     duration: None,
+    speed: 1.0,
     queue: Some(&PICTURES),
     zoom: Some(Zoom {
         size: (6000, 4000),

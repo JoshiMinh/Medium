@@ -37,7 +37,7 @@ Limits:
 
 ## Folder browsing
 
-Opening one file makes the rest of its folder reachable, with buttons, Page Up and Page Down. With a picture, the left and right arrow keys do the same.
+Opening one file makes the rest of its folder reachable, with buttons, the left and right arrow keys or Page Up and Page Down. A and D jump within a video or song.
 
 - **Order:** by name, as a person would sort: capitals don't matter and 2 comes before 10. It does not follow how a File Explorer window is sorted.
 - **What belongs together:** pictures and videos, as cameras store them. Music stays apart, because albums often come with a cover. Hidden files that start with a dot are left out.
@@ -155,7 +155,7 @@ Limits:
 
 ## Sound tracks
 
-The A key and a button go to the next sound track of a file, and from the last one to the first. A short note names it. The button appears only if there is more than one.
+The B key and a button go to the next sound track of a file, and from the last one to the first. A short note names it. The button appears only if there is more than one.
 
 - **The picture goes on.** The reader keeps the packets of all sound tracks around the current time (`crates/media/src/reader.rs`), so a change needs no jump in the file. The new decoder starts at the current time, and the usual clock counts until its sound is ready.
 - **At first, the track that the file marks as default plays,** otherwise the first one. Until now it was the one with the most data, which could be another language.

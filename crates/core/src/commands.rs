@@ -30,6 +30,10 @@ pub enum Command {
     Skip(f64),
     /// Jumps to a time in seconds.
     GoTo(f64),
+    /// Plays faster by a number of steps, or slower if negative.
+    ChangeSpeed(f64),
+    /// Plays at a speed, where 1 is the usual one.
+    SetSpeed(f64),
     /// Sets the volume, from 0 to 1.
     SetVolume(f64),
     /// Makes it louder by a number of steps, or quieter if negative. The user sets their size.
@@ -83,6 +87,7 @@ impl Command {
         matches!(
             self,
             Self::Skip(_)
+                | Self::ChangeSpeed(_)
                 | Self::ChangeVolume(_)
                 | Self::Previous
                 | Self::Next
@@ -130,6 +135,8 @@ pub struct Shortcut {
     /// Counts only while a picture is larger than the window. Then it goes before the same key
     /// without this.
     pub zoomed: bool,
+    /// Held together with Shift. Keys without such a shortcut ignore Shift.
+    pub shift: bool,
     pub key: Key,
 }
 
@@ -143,6 +150,10 @@ impl Shortcut {
             Key::PageDown => "Page Down".into(),
             key => format!("{key:?}"),
         };
+        let key = match self.shift {
+            true => format!("Shift+{key}"),
+            false => key,
+        };
         match self.primary {
             true => format!("{primary_key}+{key}"),
             false => key,
@@ -154,6 +165,7 @@ const fn plain(key: Key) -> Shortcut {
     Shortcut {
         primary: false,
         zoomed: false,
+        shift: false,
         key,
     }
 }
@@ -171,6 +183,17 @@ const fn zoomed(key: Key) -> Shortcut {
         ..plain(key)
     }
 }
+
+const fn shifted(key: Key) -> Shortcut {
+    Shortcut {
+        shift: true,
+        ..plain(key)
+    }
+}
+
+/// How much one step changes the playback speed, and how far it goes.
+pub const SPEED_STEP: f64 = 0.25;
+pub const SPEEDS: std::ops::RangeInclusive<f64> = 0.25..=4.0;
 
 /// How much one step enlarges.
 pub const ZOOM_STEP: f64 = 1.25;
@@ -198,12 +221,12 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "Previous",
-        shortcuts: &[plain(Key::PageUp)],
+        shortcuts: &[plain(Key::Left), plain(Key::PageUp)],
         make: Make::Plain(|| Command::Previous),
     },
     Entry {
         name: "Next",
-        shortcuts: &[plain(Key::PageDown)],
+        shortcuts: &[plain(Key::Right), plain(Key::PageDown)],
         make: Make::Plain(|| Command::Next),
     },
     Entry {
@@ -230,12 +253,12 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "Back",
-        shortcuts: &[plain(Key::Left)],
+        shortcuts: &[plain(Key::Letter('a'))],
         make: Make::Plain(|| Command::Skip(-1.0)),
     },
     Entry {
         name: "Forward",
-        shortcuts: &[plain(Key::Right)],
+        shortcuts: &[plain(Key::Letter('d'))],
         make: Make::Plain(|| Command::Skip(1.0)),
     },
     Entry {
@@ -247,6 +270,21 @@ pub const COMMANDS: &[Entry] = &[
         name: "Go to",
         shortcuts: &[],
         make: Make::WithNumber(Command::GoTo),
+    },
+    Entry {
+        name: "Slower",
+        shortcuts: &[shifted(Key::Letter('a'))],
+        make: Make::Plain(|| Command::ChangeSpeed(-1.0)),
+    },
+    Entry {
+        name: "Faster",
+        shortcuts: &[shifted(Key::Letter('d'))],
+        make: Make::Plain(|| Command::ChangeSpeed(1.0)),
+    },
+    Entry {
+        name: "Speed",
+        shortcuts: &[],
+        make: Make::WithNumber(Command::SetSpeed),
     },
     Entry {
         name: "Volume",
@@ -270,7 +308,7 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "Sound track",
-        shortcuts: &[plain(Key::Letter('a'))],
+        shortcuts: &[plain(Key::Letter('b'))],
         make: Make::Plain(|| Command::NextSoundTrack),
     },
     Entry {
@@ -451,7 +489,14 @@ pub fn from_shortcut(pressed: Shortcut) -> Option<Command> {
         zoomed: false,
         ..pressed
     };
-    find(pressed).or_else(|| find(always))
+    let unshifted = |pressed| Shortcut {
+        shift: false,
+        ..pressed
+    };
+    find(pressed)
+        .or_else(|| find(always))
+        .or_else(|| find(unshifted(pressed)))
+        .or_else(|| find(unshifted(always)))
 }
 
 /// An argument that is not an option is a file for the command that takes one.
@@ -525,11 +570,23 @@ mod tests {
 
     #[test]
     fn arrow_keys_look_around_in_an_enlarged_picture() {
-        assert_eq!(from_shortcut(plain(Key::Left)), Some(Command::Skip(-1.0)));
+        assert_eq!(from_shortcut(plain(Key::Left)), Some(Command::Previous));
         let look = Some(Command::Look(-LOOK_STEP, 0.0));
         assert_eq!(from_shortcut(zoomed(Key::Left)), look);
         // Every other key does what it always does.
         assert_eq!(from_shortcut(zoomed(Key::PageDown)), Some(Command::Next));
+    }
+
+    #[test]
+    fn shift_changes_what_only_some_keys_do() {
+        let (a, d) = (Key::Letter('a'), Key::Letter('d'));
+        assert_eq!(from_shortcut(plain(a)), Some(Command::Skip(-1.0)));
+        assert_eq!(from_shortcut(plain(d)), Some(Command::Skip(1.0)));
+        assert_eq!(from_shortcut(shifted(a)), Some(Command::ChangeSpeed(-1.0)));
+        assert_eq!(from_shortcut(shifted(d)), Some(Command::ChangeSpeed(1.0)));
+        // "+" needs Shift on most keyboards.
+        let plus = shifted(Key::Letter('+'));
+        assert_eq!(from_shortcut(plus), Some(Command::ZoomBy(ZOOM_STEP)));
     }
 
     #[test]
@@ -559,7 +616,7 @@ mod tests {
         assert_eq!(hint("Open file", "Ctrl"), "Open file (Ctrl+O)");
         assert_eq!(hint("Full screen", "Ctrl"), "Full screen (F)");
         assert_eq!(hint("Louder", "Ctrl"), "Louder (Up)");
-        assert_eq!(hint("Next", "Ctrl"), "Next (Page Down)");
+        assert_eq!(hint("Next", "Ctrl"), "Next (Right)");
         assert_eq!(hint("Volume", "Ctrl"), "Volume");
     }
 

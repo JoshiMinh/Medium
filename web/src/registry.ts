@@ -69,8 +69,8 @@ const commands = complete(
 
 export const shortcuts: Shortcut[] = commands.flatMap(([, name, list]) => {
   const found = [
-    ...list.matchAll(/(plain|primary|zoomed)\(Key::(\w+(?:\((?:'.'|\d+)\))?)\)/g),
-  ].map(([, how, key]) => ({ how, key: keyName(key) }));
+    ...list.matchAll(/(plain|primary|zoomed|shifted)\(Key::(\w+(?:\((?:'.'|\d+)\))?)\)/g),
+  ].map(([, how, key]) => ({ how, key: (how === 'shifted' ? 'Shift+' : '') + keyName(key) }));
   // Some commands have no shortcut.
   if (list.trim() === '') return [];
   complete(found, count(list, /Key::/g), `shortcuts of "${name}"`);

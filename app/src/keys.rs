@@ -5,7 +5,7 @@
 use medium_core::commands::Key;
 use medium_ui::Typed;
 use winit::event::KeyEvent;
-use winit::keyboard::{Key as Pressed, NamedKey};
+use winit::keyboard::{Key as Pressed, KeyCode, NamedKey, PhysicalKey};
 
 /// What a key does where one can write. Nothing for those that have another use there.
 pub fn typed(event: &KeyEvent) -> Option<Typed> {
@@ -25,6 +25,15 @@ pub fn typed(event: &KeyEvent) -> Option<Typed> {
             let is_text = !text.chars().any(char::is_control);
             is_text.then(|| Typed::Text(text.to_string()))
         }
+    }
+}
+
+/// A and D go by their place, so they lie together on every keyboard.
+pub fn by_place(key: PhysicalKey) -> Option<Key> {
+    match key {
+        PhysicalKey::Code(KeyCode::KeyA) => Some(Key::Letter('a')),
+        PhysicalKey::Code(KeyCode::KeyD) => Some(Key::Letter('d')),
+        _ => None,
     }
 }
 

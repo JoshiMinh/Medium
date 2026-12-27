@@ -31,6 +31,8 @@ wildcards = "deny"
 allow-wildcard-paths = true
 # Exact versions only, so any new duplicate still fails.
 skip = [
+    # Signalsmith Stretch builds with an older bindgen than FFmpeg's. Not shipped.
+    { crate = "bindgen@0.70.1", reason = "signalsmith-stretch" },
     # bindgen reads the FFmpeg headers while building. Not shipped.
     { crate = "rustc-hash@2.1.5", reason = "bindgen" },
     { crate = "shlex@1.3.0", reason = "bindgen" },

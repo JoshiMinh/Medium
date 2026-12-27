@@ -640,6 +640,79 @@ fn many_seeks_end_at_the_last_one() {
 }
 
 #[test]
+fn a_higher_speed_covers_more_of_the_file() {
+    let fast = ["--at", "1", "Speed=2", "--exit-after", "4"];
+    let text = play_with(&test_media::H264, &fast);
+    let (picture, position) = (number(&text, "picture"), number(&text, "position"));
+    // At the usual speed it would not have passed 4 s.
+    assert!(position > 5.0 && position < 7.2, "at {position} s");
+    assert!((position - picture).abs() < 0.15, "picture at {picture} s");
+}
+
+#[test]
+fn changes_of_speed_keep_sound_and_pictures_together() {
+    let changes = [
+        "--at",
+        "1",
+        "Faster",
+        "--at",
+        "1.5",
+        "Faster",
+        "--at",
+        "2",
+        "Speed=4",
+        "--at",
+        "2.5",
+        "Speed=0.5",
+        "--at",
+        "3",
+        PAUSE,
+        "--at",
+        "3.2",
+        "Speed=1.5",
+        "--at",
+        "3.5",
+        PAUSE,
+    ];
+    let text = play_with(
+        &test_media::H264,
+        &[&changes[..], &["--exit-after", "4.5"]].concat(),
+    );
+    let (picture, position) = (number(&text, "picture"), number(&text, "position"));
+    assert!((position - picture).abs() < 0.15, "picture at {picture} s");
+    assert!(position > 4.0 && position < 8.5, "at {position} s");
+}
+
+#[test]
+fn faster_and_slower_sound_plays_to_its_end() {
+    for speed in ["Speed=0.5", "Speed=4"] {
+        let text = play_with(&test_media::FLAC, &["--at", "1", speed, "--exit-at-end"]);
+        assert!((number(&text, "position") - 3.0).abs() < 0.01, "{speed}");
+    }
+}
+
+#[test]
+fn a_seek_at_another_speed_shows_the_exact_picture() {
+    let seek = [
+        "--at",
+        "1",
+        "Speed=2",
+        "--at",
+        "1.5",
+        PAUSE,
+        "--at",
+        "2",
+        "Go to=3.25",
+    ];
+    let text = play_with(
+        &test_media::H264,
+        &[&seek[..], &["--exit-after", "4"]].concat(),
+    );
+    assert_eq!(number(&text, "picture"), 3.25);
+    assert_eq!(number(&text, "position"), 3.25);
+}
+
+#[test]
 fn opens_another_file_while_one_plays() {
     let flac = test_media::FLAC.file().unwrap();
     let open = format!("Open={}", flac.display());

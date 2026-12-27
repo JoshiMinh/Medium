@@ -3,9 +3,16 @@ title: Play video and music
 description: Subtitles, sound tracks and the controls for playing.
 ---
 
-Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another moment. <kbd>Left</kbd> and <kbd>Right</kbd> skip five seconds. The mouse wheel, <kbd>Up</kbd> and <kbd>Down</kbd> change the volume.
+Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another moment. <kbd>A</kbd> and <kbd>D</kbd> jump five seconds back and forward, and go on jumping while <kbd>A</kbd> is held. The mouse wheel, <kbd>Up</kbd> and <kbd>Down</kbd> change the volume.
 
 Double click the video for full screen.
+
+## Speed
+
+- **For a moment:** hold <kbd>D</kbd> to play at 2x, and let go to return.
+- **For longer:** <kbd>Shift+D</kbd> plays faster and <kbd>Shift+A</kbd> slower, in steps of 0.25x, from 0.25x to 4x. The controls show the speed, and a click on it returns to the usual one.
+
+Voices and music keep their pitch.
 
 ## Subtitles
 
@@ -25,6 +32,6 @@ Press <kbd>S</kbd> to go to the next subtitles. After the last ones, they are of
 
 ## Sound tracks
 
-If a file has more than one sound track, such as several languages, press <kbd>A</kbd> for the next one. The picture goes on without a break, and the sound pauses for a moment.
+If a file has more than one sound track, such as several languages, press <kbd>B</kbd> for the next one. The picture goes on without a break, and the sound pauses for a moment.
 
 The track that the file marks as default plays first. Your choice counts for the next files too, until you close the app.

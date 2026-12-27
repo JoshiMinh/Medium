@@ -15,8 +15,9 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Key | Action |
 |---|---|
 | Space | Play or pause |
-| Left, Right | Skip five seconds, or as far as the settings say. With a picture: previous or next file, or look around if it is enlarged |
-| Page Up, Page Down | Previous or next file in the folder or playlist |
+| Left, Right, or Page Up, Page Down | Previous or next file in the folder or playlist. An enlarged picture is looked around with Left and Right |
+| A, D | Jump back or forward five seconds, or as far as the settings say. Hold D to play at 2x until you let go. With a picture: previous or next file |
+| Shift+A, Shift+D | Play slower or faster, from 0.25x to 4x, at the same pitch |
 | Ctrl+H, Ctrl+T | Shuffle or repeat music and playlists |
 | Home | Go to the start |
 | Up, Down, mouse wheel | Volume. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
@@ -24,7 +25,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | R, L | Turn a picture right or left |
 | T | Show or hide the thumbnails below pictures. The wheel over them moves along the folder |
 | M | Mute |
-| A | Next sound track |
+| B | Next sound track |
 | S | Next subtitles, or none |
 | G, H | Subtitles 0.1 seconds earlier or later |
 | Ctrl+Up, Ctrl+Down | Larger or smaller subtitles |

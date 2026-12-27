@@ -81,6 +81,8 @@ pub struct View<'a> {
     pub position: f64,
     /// Without one, there is no seek bar.
     pub duration: Option<f64>,
+    /// How many times as fast as usual it plays.
+    pub speed: f64,
     /// From 0 to 1.
     pub volume: f64,
     pub muted: bool,
@@ -355,6 +357,10 @@ impl Interface {
         main.set_can_play(view.can_play);
         main.set_has_sound(view.has_sound);
         main.set_playing(view.playing);
+        main.set_speed(match view.speed {
+            speed if speed == 1.0 || !view.can_play => "".into(),
+            speed => format!("{speed}x").into(),
+        });
         main.set_volume(view.volume as f32);
         main.set_muted(view.muted);
         main.set_fills_screen(view.full_screen);

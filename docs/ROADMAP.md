@@ -1,6 +1,6 @@
 # Medium: feature roadmap
 
-Status: proposed, not yet approved. Date: 2026-12-26. Owner: StackBase Inc.
+Status: milestone 1 is built. The rest is proposed, not yet approved. Date: 2026-12-26. Owner: StackBase Inc.
 
 This adds to the [technical plan](PLAN.md). The priorities stay: speed, light weight, functionality, then polish. Sizes are relative: S, M, L.
 
@@ -18,6 +18,8 @@ The plan puts macOS and Linux next, as Phase 3. These milestones come before it 
 
 ## 1. Keys and speed
 
+Built on 2026-12-27.
+
 | Key | Video and music | Pictures |
 |---|---|---|
 | A, D, tap | Jump back or forward, as far as the setting says | Previous or next file |
@@ -33,9 +35,9 @@ The plan puts macOS and Linux next, as Phase 3. These milestones come before it 
 - **A and D go by the place of the key,** so they also work on French and other layouts.
 - **Page Up and Page Down stay** as a second way to change files.
 
-Work: `crates/core/src/commands.rs` (bindings, a Shift modifier, a speed command, tap and hold), `app/src/keys.rs` (key releases), `crates/audio` (speed). The README and website list the keys.
+How it works: the key table is in `crates/core/src/commands.rs`, tap and hold in `app/src/holding.rs`, and the stretching in `crates/audio/src/stretch.rs`. On a change of speed, the sound thread makes the sound that is not heard yet again from the last three seconds it decoded, so the pictures never wait and the file needs no jump.
 
-Done when: every row of the table has a test, and 2x plays 4K60 on the reference laptop without growing delay between sound and picture.
+Measured on the reference laptop with FFmpeg 9.1: 4K60 HEVC at 2x drops no pictures, has no sound gaps, and pictures stay within 26 ms of the sound.
 
 ## 2. Redesign: mock-ups
 

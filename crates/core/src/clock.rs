@@ -4,28 +4,46 @@
 
 use std::time::Instant;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Clock {
     /// Seconds from the start of the file, at `since` if the clock runs.
     position: f64,
     since: Option<Instant>,
+    /// Seconds of the file that pass in one second.
+    speed: f64,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            position: 0.0,
+            since: None,
+            speed: 1.0,
+        }
+    }
 }
 
 impl Clock {
     /// Stops at a position.
     pub fn stop_at(&mut self, position: f64) {
-        *self = Self {
-            position,
-            since: None,
-        };
+        (self.position, self.since) = (position, None);
     }
 
     /// Runs from a position that was reached at `now`.
     pub fn run_from(&mut self, position: f64, now: Instant) {
-        *self = Self {
-            position,
-            since: Some(now),
-        };
+        (self.position, self.since) = (position, Some(now));
+    }
+
+    /// Goes on from where it is, at another speed.
+    pub fn set_speed(&mut self, speed: f64, now: Instant) {
+        if self.is_running() {
+            self.run_from(self.position(now), now);
+        }
+        self.speed = speed;
+    }
+
+    pub fn speed(&self) -> f64 {
+        self.speed
     }
 
     pub fn is_running(&self) -> bool {
@@ -34,7 +52,7 @@ impl Clock {
 
     pub fn position(&self, now: Instant) -> f64 {
         let passed = self.since.map(|at| now.saturating_duration_since(at));
-        self.position + passed.unwrap_or_default().as_secs_f64()
+        self.position + passed.unwrap_or_default().as_secs_f64() * self.speed
     }
 }
 
@@ -76,5 +94,10 @@ mod tests {
         assert_eq!(clock.position(start), 10.0);
         clock.stop_at(7.0);
         assert_eq!((clock.position(later), clock.is_running()), (7.0, false));
+        clock.set_speed(2.0, start);
+        clock.run_from(7.0, start);
+        assert_eq!(clock.position(later), 10.0);
+        clock.set_speed(0.5, later);
+        assert_eq!(clock.position(later), 10.0);
     }
 }

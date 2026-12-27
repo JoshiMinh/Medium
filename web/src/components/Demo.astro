@@ -15,14 +15,14 @@ import Lighthouse from './Lighthouse.astro';
   <div class="controls">
     <input class="seek film" id="demo-seek" type="range" min="0" max="40" step="0.1" value="12" aria-label="Position" />
     <div class="row">
-      <button type="button" id="demo-previous" aria-label="Previous file" title="Previous (Page Up)">
+      <button type="button" id="demo-previous" aria-label="Previous file" title="Previous (Left)">
         <svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7Z"></path></svg>
       </button>
       <button type="button" class="film play" id="demo-play" aria-label="Play" title="Play or pause (Space)">
         <svg viewBox="0 0 24 24" class="is-paused"><path class="solid" d="M7 4.5v15l13-7.5Z"></path></svg>
         <svg viewBox="0 0 24 24" class="is-playing"><path class="solid" d="M6 4h4v16H6ZM14 4h4v16h-4Z"></path></svg>
       </button>
-      <button type="button" id="demo-next" aria-label="Next file" title="Next (Page Down)">
+      <button type="button" id="demo-next" aria-label="Next file" title="Next (Right)">
         <svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7L5 19Z"></path></svg>
       </button>
       <span class="film time"><span id="demo-time">0:12</span> <i>of 0:40</i></span>
@@ -456,12 +456,16 @@ import Lighthouse from './Lighthouse.astro';
   };
   const inFilm: Record<string, () => void> = {
     ' ': () => setPlaying(!playing),
-    ArrowLeft: () => goTo(time - 5),
-    ArrowRight: () => goTo(time + 5),
+    a: () => goTo(time - 5),
+    d: () => goTo(time + 5),
+    ArrowLeft: () => open('film'),
+    ArrowRight: () => open('picture'),
     Home: () => goTo(0),
     s: nextSubtitles,
   };
   const inPicture: Record<string, () => void> = {
+    a: () => open('film'),
+    d: () => open('picture'),
     '+': () => zoomTo(zoom * STEP),
     '=': () => zoomTo(zoom * STEP),
     '-': () => zoomTo(zoom / STEP),

@@ -253,6 +253,8 @@ component Controls {
     in property <float> progress;
     in property <string> position;
     in property <string> duration;
+    /// Such as "2x". Empty at the usual speed.
+    in property <string> speed;
     in property <float> volume;
     in property <bool> muted;
     in property <bool> fills-screen;
@@ -346,6 +348,13 @@ component Controls {
             }
         }
         Rectangle { horizontal-stretch: 1; }
+        // A click goes back to the usual speed.
+        if root.speed != "": Centred {
+            PlainButton {
+                command: "Speed=1";
+                label: root.speed;
+            }
+        }
         if root.is-picture && root.width >= 440px: Centred {
             IconButton { command: "Zoom out"; shape: Icons.less; enabled: root.zoom-part > 0; }
         }
@@ -449,6 +458,7 @@ export component Main inherits Window {
     in property <float> progress;
     in property <string> position;
     in property <string> duration;
+    in property <string> speed;
     in property <float> volume: 1;
     in property <bool> muted;
     in property <bool> fills-screen;
@@ -667,6 +677,7 @@ export component Main inherits Window {
             progress: root.progress;
             position: root.position;
             duration: root.duration;
+            speed: root.speed;
             volume: root.volume;
             muted: root.muted;
             fills-screen: root.fills-screen;

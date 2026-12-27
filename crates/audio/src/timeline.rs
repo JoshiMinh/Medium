@@ -27,6 +27,8 @@ pub struct Timeline {
     start: AtomicU64,
     /// The bits of the time in the file of that frame.
     start_time: AtomicU64,
+    /// The bits of how many seconds of the file a second of its samples lasts.
+    speed: AtomicU64,
     playing: AtomicBool,
     /// Goes up when `anchor` becomes invalid.
     epoch: AtomicU32,
@@ -60,6 +62,7 @@ impl Timeline {
             read: AtomicU64::new(0),
             start: AtomicU64::new(0),
             start_time: AtomicU64::new(0),
+            speed: AtomicU64::new(1.0f64.to_bits()),
             playing: AtomicBool::new(false),
             epoch: AtomicU32::new(0),
             anchor: AtomicI64::new(-1),
@@ -88,9 +91,10 @@ impl Timeline {
         self.finished.store(true, Release);
     }
 
-    /// Stops, forgets all waiting samples, and continues with samples from another time. Only the
-    /// writing thread may call it.
-    pub fn restart(&self, time: f64) {
+    /// Stops, forgets all waiting samples, and continues with samples from another time, which
+    /// were made for a playback speed. Only the writing thread may call it.
+    pub fn restart(&self, time: f64, speed: f64) {
+        self.speed.store(speed.to_bits(), Relaxed);
         self.playing.store(false, Release);
         self.finished.store(false, Relaxed);
         self.start_time.store(time.to_bits(), Relaxed);
@@ -145,6 +149,7 @@ impl Timeline {
         let start = self.start.load(Relaxed);
         let seconds = |frames: u64| frames as f64 / self.rate as f64;
         let time = f64::from_bits(self.start_time.load(Relaxed));
+        let speed = f64::from_bits(self.speed.load(Relaxed));
         let given = seconds(self.read.load(Acquire).max(start) - start);
         let anchor = self.anchor.load(Acquire);
         if anchor as u8 != self.epoch.load(Acquire) as u8 {
@@ -154,10 +159,10 @@ impl Timeline {
                 true => self.delay(),
                 false => 0.0,
             };
-            return time + given - delay;
+            return time + (given - delay) * speed;
         }
         let since = self.micros(now) - (anchor >> 8);
-        time + given.min(since as f64 / 1e6 - seconds(start))
+        time + given.min(since as f64 / 1e6 - seconds(start)) * speed
     }
 
     fn micros(&self, at: Instant) -> i64 {
@@ -268,7 +273,7 @@ mod tests {
     #[test]
     fn the_position_is_what_is_heard() {
         let mut device = Device::new();
-        device.timeline.restart(5.0);
+        device.timeline.restart(5.0, 1.0);
         assert_eq!(device.write(100, 0.5), 100);
         assert_eq!(device.tick(), [0.0; 20], "silent until told to play");
         assert_eq!(device.position(), 5.0);
@@ -286,7 +291,7 @@ mod tests {
     #[test]
     fn waits_when_samples_run_out() {
         let mut device = Device::new();
-        device.timeline.restart(0.0);
+        device.timeline.restart(0.0, 1.0);
         device.write(15, 0.5);
         device.timeline.play();
         device.tick();
@@ -310,11 +315,11 @@ mod tests {
     #[test]
     fn a_restart_drops_old_samples() {
         let mut device = Device::new();
-        device.timeline.restart(0.0);
+        device.timeline.restart(0.0, 1.0);
         assert_eq!(device.write(900, 0.5), 500, "only what fits");
         device.timeline.play();
         device.tick();
-        device.timeline.restart(60.0);
+        device.timeline.restart(60.0, 1.0);
         assert_eq!(device.timeline.buffered(), 0.0);
         assert_eq!(device.position(), 60.0);
         device.tick(); // Makes room.
@@ -328,7 +333,7 @@ mod tests {
     #[test]
     fn a_pause_loses_nothing() {
         let mut device = Device::new();
-        device.timeline.restart(0.0);
+        device.timeline.restart(0.0, 1.0);
         device.write(200, 0.5);
         device.timeline.play();
         for _ in 0..5 {
@@ -348,9 +353,22 @@ mod tests {
     }
 
     #[test]
+    fn faster_sound_covers_more_of_the_file() {
+        let mut device = Device::new();
+        device.timeline.restart(5.0, 2.0);
+        device.write(100, 0.5);
+        device.timeline.play();
+        for _ in 0..5 {
+            device.tick();
+        }
+        // 20 ms of samples were heard.
+        assert_eq!(device.position(), 5.04);
+    }
+
+    #[test]
     fn jitter_is_averaged() {
         let mut device = Device::new();
-        device.timeline.restart(0.0);
+        device.timeline.restart(0.0, 1.0);
         device.timeline.play();
         for i in 0..200 {
             device.write(10, 0.5);
