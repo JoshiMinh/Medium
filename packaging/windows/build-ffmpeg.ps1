@@ -1,7 +1,7 @@
 # Copyright © 2026 StackBase Inc. All rights reserved.
 #
 # Builds the FFmpeg libraries that the installer ships: LGPL, shared, with decoders but without
-# encoders, muxers, filters, devices or network. The result is in target\ffmpeg, laid out as
+# encoders, filters, devices or network, and with only the muxers that lossless cutting writes. The result is in target\ffmpeg, laid out as
 # FFMPEG_DIR expects.
 #
 # Needs Git for Windows (for its shell), GCC with mingw32-make and pkgconf (WinLibs has all three),
@@ -59,6 +59,7 @@ $options = @(
     '--disable-autodetect'
     '--disable-programs', '--disable-doc', '--disable-debug', '--disable-network'
     '--disable-avdevice', '--disable-avfilter', '--disable-encoders', '--disable-muxers'
+    '--enable-muxer=mp4,mov,ipod,matroska,matroska_audio,webm,mp3,flac,wav,ogg,opus,adts,ac3'
     '--enable-w32threads', '--enable-d3d11va', '--enable-d3d12va', '--enable-dxva2'
     '--enable-zlib', '--enable-bzlib', '--enable-libdav1d'
     '--pkg-config=pkgconf', '--pkg-config-flags=--static'

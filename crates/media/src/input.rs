@@ -381,6 +381,15 @@ impl Input {
         (duration > 0).then(|| duration as f64 / ff::AV_TIME_BASE as f64)
     }
 
+    pub(crate) fn context(&self) -> *mut ff::AVFormatContext {
+        self.format
+    }
+
+    /// The first timestamp in the file, in seconds.
+    pub(crate) fn first_time(&self) -> f64 {
+        self.start().unwrap_or(0) as f64 / ff::AV_TIME_BASE as f64
+    }
+
     /// The first timestamp in the file.
     fn start(&self) -> Option<i64> {
         let start = unsafe { (*self.format).start_time };

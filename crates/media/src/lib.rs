@@ -7,6 +7,7 @@
 
 mod audio;
 mod codec;
+mod copy;
 mod details;
 mod error;
 mod frame;
@@ -18,6 +19,7 @@ mod subtitles;
 mod video;
 
 pub use audio::{AudioDecoder, Samples, Sound};
+pub use copy::{Copied, Cut, Keep, copy};
 pub use details::StreamDetails;
 pub use error::Error;
 pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
