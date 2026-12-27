@@ -239,7 +239,7 @@ pub const SETTINGS: &[Entry] = &[
         level: Level::Hidden,
         kind: Kind::Number {
             least: 0.0,
-            most: 100.0,
+            most: 200.0,
             step: 0.1,
             usual: 100.0,
             unit: Unit::Percent,

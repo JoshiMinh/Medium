@@ -42,6 +42,10 @@ pub enum Command {
     SetVolume(f64),
     /// Makes it louder by a number of steps, or quieter if negative. The user sets their size.
     ChangeVolume(f64),
+    /// Makes the sound come later by this many seconds, or earlier if below zero.
+    ShiftSound(f64),
+    /// Goes to the next chapter, or back.
+    Chapter(bool),
     /// Turns sound off or on.
     Mute,
     /// Plays the next sound track of the file, and the first one after the last.
@@ -106,6 +110,8 @@ impl Command {
                 | Self::StepFrame(_)
                 | Self::ChangeSpeed(_)
                 | Self::ChangeVolume(_)
+                | Self::ShiftSound(_)
+                | Self::Chapter(_)
                 | Self::Previous
                 | Self::Next
                 | Self::ShiftSubtitles(_)
@@ -348,6 +354,26 @@ pub const COMMANDS: &[Entry] = &[
         name: "Subtitles",
         shortcuts: &[plain(Key::Letter('s'))],
         make: Make::Plain(|| Command::NextSubtitles),
+    },
+    Entry {
+        name: "Sound earlier",
+        shortcuts: &[plain(Key::Letter('j'))],
+        make: Make::Plain(|| Command::ShiftSound(-0.1)),
+    },
+    Entry {
+        name: "Sound later",
+        shortcuts: &[plain(Key::Letter('k'))],
+        make: Make::Plain(|| Command::ShiftSound(0.1)),
+    },
+    Entry {
+        name: "Previous chapter",
+        shortcuts: &[primary(Key::Left)],
+        make: Make::Plain(|| Command::Chapter(false)),
+    },
+    Entry {
+        name: "Next chapter",
+        shortcuts: &[primary(Key::Right)],
+        make: Make::Plain(|| Command::Chapter(true)),
     },
     Entry {
         name: "Subtitles earlier",

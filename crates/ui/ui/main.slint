@@ -257,6 +257,7 @@ component Controls {
     /// Such as "2x". Empty at the usual speed.
     in property <string> speed;
     in property <float> volume;
+    in property <[float]> chapters;
     in property <bool> muted;
     in property <bool> fills-screen;
     in property <string> sound-track;
@@ -280,6 +281,7 @@ component Controls {
         y: root.height - 104px;
         width: root.width - 2 * root.margin;
         value: root.progress;
+        marks: root.chapters;
         label: "Position";
         value-text: root.position + " of " + root.duration;
         colour: Look.accent;
@@ -461,6 +463,7 @@ export component Main inherits Window {
     in property <string> duration;
     in property <string> speed;
     in property <float> volume: 1;
+    in property <[float]> chapters;
     in property <bool> muted;
     in property <bool> fills-screen;
     /// Our own title bar, if there is one: its height, and the width of its buttons.
@@ -683,6 +686,7 @@ export component Main inherits Window {
             duration: root.duration;
             speed: root.speed;
             volume: root.volume;
+            chapters: root.chapters;
             muted: root.muted;
             fills-screen: root.fills-screen;
             sound-track: root.sound-track;

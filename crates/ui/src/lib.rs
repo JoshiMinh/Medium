@@ -81,6 +81,8 @@ pub struct View<'a> {
     pub position: f64,
     /// Without one, there is no seek bar.
     pub duration: Option<f64>,
+    /// Where each chapter starts, in seconds. The seek bar marks them.
+    pub chapters: &'a [f64],
     /// How many times as fast as usual it plays.
     pub speed: f64,
     /// From 0 to 1.
@@ -223,6 +225,8 @@ pub struct Interface {
     main: Main,
     actions: Rc<RefCell<Vec<Action>>>,
     duration: Rc<Cell<f64>>,
+    /// The marks on the seek bar, as parts of the duration.
+    chapters: RefCell<Vec<f32>>,
     /// The visible subtitles.
     subtitles: RefCell<Vec<Arc<Content>>>,
     /// The songs in the list, and which one plays.
@@ -302,6 +306,7 @@ impl Interface {
             main,
             actions,
             duration,
+            chapters: RefCell::default(),
             subtitles: RefCell::default(),
             songs: RefCell::default(),
             strip,
@@ -420,6 +425,14 @@ impl Interface {
             main.set_progress((view.position / duration) as f32);
             main.set_position(clock::written(view.position).into());
             main.set_duration(clock::written(duration).into());
+            let marks = view.chapters.iter().map(|start| (start / duration) as f32);
+            // The first chapter starts where the line does.
+            let marks: Vec<f32> = marks.filter(|mark| *mark > 0.0 && *mark < 1.0).collect();
+            // A new list would be drawn again every time.
+            if *self.chapters.borrow() != marks {
+                main.set_chapters(Rc::new(slint::VecModel::from(marks.clone())).into());
+                *self.chapters.borrow_mut() = marks;
+            }
         }
     }
 

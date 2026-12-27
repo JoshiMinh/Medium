@@ -19,6 +19,22 @@ pub struct StreamDetails {
 }
 
 impl Input {
+    /// Where each chapter starts, in seconds from the start of the file, and its title, which
+    /// can be empty.
+    pub fn chapters(&self) -> Vec<(f64, String)> {
+        let describe = |index| unsafe {
+            let chapter = &**(*self.context()).chapters.add(index);
+            let unit = f64::from(chapter.time_base.num) / f64::from(chapter.time_base.den);
+            let start = chapter.start as f64 * unit - self.first_time();
+            let title = entry(chapter.metadata, c"title");
+            (start.max(0.0), title)
+        };
+        let count = unsafe { (*self.context()).nb_chapters } as usize;
+        let mut chapters: Vec<_> = (0..count).map(describe).collect();
+        chapters.sort_by(|a, b| a.0.total_cmp(&b.0));
+        chapters
+    }
+
     /// The subtitles that this file contains and FFmpeg can read.
     pub fn subtitles(&self) -> Vec<StreamDetails> {
         self.details(ff::AVMEDIA_TYPE_SUBTITLE)
@@ -81,8 +97,14 @@ fn has_name_of_font(name: &str) -> bool {
 /// # Safety
 /// The stream must come from FFmpeg.
 unsafe fn detail(stream: &ff::AVStream, name: &CStr) -> String {
+    unsafe { entry(stream.metadata, name) }
+}
+
+/// # Safety
+/// The dictionary must come from FFmpeg.
+unsafe fn entry(dictionary: *const ff::AVDictionary, name: &CStr) -> String {
     unsafe {
-        let entry = ff::av_dict_get(stream.metadata, name.as_ptr(), std::ptr::null(), 0);
+        let entry = ff::av_dict_get(dictionary, name.as_ptr(), std::ptr::null(), 0);
         let value = entry.as_ref().map(|entry| CStr::from_ptr(entry.value));
         value.map_or(String::new(), |value| value.to_string_lossy().into_owned())
     }

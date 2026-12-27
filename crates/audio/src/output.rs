@@ -70,7 +70,8 @@ impl Output {
                         if i.is_multiple_of(channels) {
                             factor = fader.next(&volume);
                         }
-                        out[i] = T::from_sample(value * factor);
+                        // A louder sound must not leave the range of the device.
+                        out[i] = T::from_sample((value * factor).clamp(-1.0, 1.0));
                     };
                     timeline.read(&mut reading, Instant::now(), delay, give, count);
                 }

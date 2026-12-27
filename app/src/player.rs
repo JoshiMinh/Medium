@@ -43,6 +43,8 @@ pub struct Player {
     pub has_video: bool,
     pub has_sound: bool,
     pub size: Option<Size>,
+    /// Where each chapter starts, in seconds, and its title.
+    pub chapters: Vec<(f64, String)>,
     /// The subtitles inside the file.
     pub subtitles: Vec<StreamDetails>,
     sounds: Vec<SoundTrack>,
@@ -89,6 +91,7 @@ impl Player {
         let [watched, heard] = [&video, &sound].map(|s| s.as_ref().map(|s| s.index));
         let (time, duration) = (settings.time, input.duration());
         let subtitles = input.subtitles();
+        let chapters = input.chapters();
         let seek = stage.open(time, video.is_some(), sound.is_some());
         let mut player = Self {
             reader: Arc::new(Reader::start(input, watched, heard, &others)),
@@ -98,6 +101,7 @@ impl Player {
             has_video: video.is_some(),
             has_sound: sound.is_some(),
             size: video.as_ref().and_then(|stream| stream.size()),
+            chapters,
             subtitles,
             sounds,
             sound: chosen,

@@ -364,6 +364,8 @@ impl App {
             Command::SetVolume(level) => self.set_volume(level, false),
             Command::ChangeVolume(steps) => self.change_volume(steps),
             Command::Mute => self.set_volume(self.level, !self.muted),
+            Command::ShiftSound(seconds) => self.shift_sound(seconds),
+            Command::Chapter(forward) => self.go_to_chapter(forward),
             Command::NextSoundTrack => self.next_sound_track(),
             Command::NextSubtitles => self.next_subtitles(),
             Command::ShiftSubtitles(seconds) => self.shift_subtitles(seconds),
@@ -435,6 +437,8 @@ impl App {
         self.abandon_key();
         self.keep_position();
         self.kept_at = None;
+        // Each file starts with its sound where the file has it.
+        self.stage.set_sound_delay(0.0);
         let mut current = Current::new(entry);
         if resume {
             self.resume(&mut current);
@@ -656,7 +660,7 @@ impl App {
 
     fn set_volume(&mut self, level: f64, muted: bool) {
         // Rounded, so that many small steps end exactly where they should.
-        self.level = (level.clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
+        self.level = (level.clamp(0.0, 2.0) * 1000.0).round() / 1000.0;
         self.muted = muted;
         // Tests run in the background and must not be heard either.
         let is_silent = muted || self.options.place == Place::Background;
@@ -666,7 +670,48 @@ impl App {
 
     fn change_volume(&mut self, steps: f64) {
         let change = steps * self.settings.part(Id::VolumeStep);
+        let was_louder = self.level > 1.0;
         self.set_volume(self.level + change, false);
+        // The slider ends at 100%, so it can't show this.
+        if was_louder || self.level > 1.0 {
+            self.note(format!("Volume: {:.0}%", self.level * 100.0));
+        }
+    }
+
+    fn shift_sound(&mut self, seconds: f64) {
+        if self.shown.page != Some(Page::Video) || !self.shown.has_sound {
+            return;
+        }
+        // Further apart, one of the two would run out of data to read.
+        let delay = (self.stage.sound_delay() + seconds).clamp(-2.0, 2.0);
+        let delay = (delay * 10.0).round() / 10.0;
+        self.stage.set_sound_delay(delay);
+        self.note(format!("Sound delay: {delay:+.1} s"));
+    }
+
+    fn go_to_chapter(&mut self, forward: bool) {
+        let Some(Opened::Media(player)) = &self.file else {
+            return;
+        };
+        let position = self.position();
+        let found = match forward {
+            true => player
+                .chapters
+                .iter()
+                .find(|(start, _)| *start > position + 0.5),
+            // Soon after a chapter began, "back" means the one before it.
+            false => player
+                .chapters
+                .iter()
+                .rfind(|(start, _)| *start < position - 2.0)
+                .or(player.chapters.first()),
+        };
+        if let Some((start, title)) = found.cloned() {
+            self.seek(start);
+            if !title.is_empty() {
+                self.note(title);
+            }
+        }
     }
 
     fn fill_screen(&mut self, full_screen: bool) {
@@ -900,6 +945,12 @@ impl App {
             problem: shown.problem.clone(),
             start: self.start(),
             duration: self.duration(),
+            chapters: match &self.file {
+                Some(Opened::Media(player)) => {
+                    player.chapters.iter().map(|(start, _)| *start).collect()
+                }
+                _ => Vec::new(),
+            },
             speed: self.stage.pace().0,
             can_play: shown.can_play,
             has_sound: shown.has_sound,

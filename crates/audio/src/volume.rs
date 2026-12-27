@@ -13,7 +13,8 @@ pub struct Volume {
 const LONGEST_CHANGE: f32 = 0.02;
 
 impl Volume {
-    /// Between 0, which is silence, and 1.
+    /// Between 0, which is silence, and 2, which makes each sample twice as large. 1 leaves the
+    /// sound as it is.
     pub fn new(level: f64) -> Self {
         let volume = Self {
             factor: AtomicU32::new(0),
@@ -25,7 +26,9 @@ impl Volume {
     pub fn set(&self, level: f64) {
         // Ears hear a sample at half its size as only a little quieter. Cubed, the middle of the
         // slider sounds about half as loud.
-        let factor = level.clamp(0.0, 1.0).powi(3) as f32;
+        // Above 1, the sound is made louder than the file has it, evenly up to twice the size.
+        let level = level.clamp(0.0, 2.0);
+        let factor = if level < 1.0 { level.powi(3) } else { level } as f32;
         self.factor.store(factor.to_bits(), Ordering::Relaxed);
     }
 
@@ -72,7 +75,7 @@ mod tests {
         assert!(factors[18] > 0.0);
         assert_eq!(factors[24], 0.0);
         volume.set(7.0);
-        assert_eq!((0..25).map(|_| fader.next(&volume)).last(), Some(1.0));
+        assert_eq!((0..60).map(|_| fader.next(&volume)).last(), Some(2.0));
     }
 
     #[test]

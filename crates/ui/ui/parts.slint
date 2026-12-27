@@ -251,6 +251,8 @@ export component TextButton inherits Pressable {
 /// A line that is filled up to a value from 0 to 1. Follows the pointer while it is held.
 export component Slider {
     in property <float> value;
+    /// Places on the line to mark, from 0 to 1.
+    in property <[float]> marks;
     in property <string> label;
     /// What a screen reader says for the value.
     in property <string> value-text;
@@ -278,6 +280,14 @@ export component Slider {
             border-radius: parent.border-radius;
             background: root.colour;
         }
+    }
+
+    for mark in root.marks: Rectangle {
+        x: root.width * clamp(mark, 0, 1) - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: 2px;
+        height: 10px;
+        background: Look.ink;
     }
 
     Rectangle {

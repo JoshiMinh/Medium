@@ -108,7 +108,9 @@ struct State {
     seek: Seek,
     /// Counts the changes of the sound track.
     track: u64,
-    /// Counts the changes of the playback speed, which `clock` holds.
+    /// How many seconds later than the pictures the sound is heard.
+    sound_delay: f64,
+    /// Counts the changes of the playback speed, which `clock` holds, and of the sound delay.
     pace: u64,
     frames: VecDeque<Frame>,
     /// The first frame is on its way to the window.
@@ -248,7 +250,24 @@ impl Stage {
         self.task.notify_one();
     }
 
-    /// The playback speed, and a number that goes up with each change of it.
+    /// Makes the sound come this much later from now on. The sound thread notices by itself.
+    pub fn set_sound_delay(&self, delay: f64) {
+        let mut state = self.state();
+        if state.sound_delay == delay {
+            return;
+        }
+        // Its samples were placed for the old delay.
+        state.leave_timeline();
+        state.sound_delay = delay;
+        state.pace += 1;
+        self.task.notify_one();
+    }
+
+    pub fn sound_delay(&self) -> f64 {
+        self.state().sound_delay
+    }
+
+    /// The playback speed, and a number that goes up with each change of it or of the sound delay.
     pub fn pace(&self) -> (f64, u64) {
         let state = self.state();
         (state.clock.speed(), state.pace)

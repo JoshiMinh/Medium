@@ -51,6 +51,8 @@ pub struct State {
     /// Where in the file the song starts, in seconds. A file can hold several.
     pub start: f64,
     pub duration: Option<f64>,
+    /// Where each chapter starts, in seconds.
+    pub chapters: Vec<f64>,
     pub speed: f64,
     pub can_play: bool,
     pub has_sound: bool,
@@ -507,6 +509,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             playing: state.playing,
             position: state.held.unwrap_or(position - state.start),
             duration: state.duration,
+            chapters: &state.chapters,
             speed: state.speed,
             volume: state.level,
             muted: state.muted,

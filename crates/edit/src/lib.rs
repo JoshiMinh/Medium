@@ -134,7 +134,7 @@ impl Picture {
         let (shown, _) = images.next_image()?.ok_or("there is no picture")?;
         let mut pixels = shown.pixels;
         // Its colours are multiplied by the opacity, which files don't expect.
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             let opacity = u32::from(pixel[3]);
             if opacity > 0 && opacity < 255 {
                 for value in &mut pixel[..3] {

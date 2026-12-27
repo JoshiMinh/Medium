@@ -63,6 +63,8 @@ pub struct Sounding {
     /// Makes them faster or slower, unless the speed is the usual one.
     stretch: Option<Stretch>,
     speed: f64,
+    /// How many seconds later than its time each sample is heard.
+    delay: f64,
     /// Which change of the speed this is, as the stage counts them.
     pace: u64,
     /// Samples for the device, and how many of them it has.
@@ -97,6 +99,7 @@ impl Sounding {
             history: VecDeque::new(),
             stretch: None,
             speed: 1.0,
+            delay: 0.0,
             pace: 0,
             ready: Vec::new(),
             sent: 0,
@@ -155,6 +158,10 @@ impl Sounding {
         let Some(output) = &self.output else {
             return;
         };
+        // What was decoded moves with the sound delay.
+        let delay = self.stage.sound_delay();
+        self.next += delay - self.delay;
+        self.delay = delay;
         let (rate, channels) = (output.timeline().rate(), output.timeline().channels());
         let lead = match self.stage.is_paused() {
             true => 0.0,
@@ -163,7 +170,11 @@ impl Sounding {
         let from = self.stage.position() + lead * self.stage.pace().0;
         let frames = ((self.next - from) * f64::from(rate)).round().max(0.0) as usize;
         let skipped = self.history.len().saturating_sub(frames * channels);
-        let again: Vec<f32> = self.history.iter().skip(skipped).copied().collect();
+        // Silence fills what is no longer kept.
+        let missing = (frames * channels).saturating_sub(self.history.len());
+        let missing = missing.min((KEPT * f64::from(rate)) as usize * channels);
+        let mut again = vec![0.0; missing];
+        again.extend(self.history.iter().skip(skipped));
         let next = self.next;
         self.begin_at(from);
         if !again.is_empty() {
@@ -261,6 +272,7 @@ impl Sounding {
         self.is_first = true;
         self.is_ready = false;
         (self.speed, self.pace) = self.stage.pace();
+        self.delay = self.stage.sound_delay();
         self.history.clear();
         self.ready.clear();
         self.sent = 0;
@@ -296,7 +308,7 @@ impl Sounding {
             return self.skip(samples);
         };
         let (rate, channels) = (output.timeline().rate(), output.timeline().channels());
-        let gap = samples.time - self.next;
+        let gap = samples.time + self.delay - self.next;
         let gap = if self.is_first || gap.abs() > TOLERANCE {
             (gap * f64::from(rate)).round() as i64
         } else {
@@ -327,7 +339,7 @@ impl Sounding {
             self.is_ready = true;
             self.stage.sound_ready(generation, None);
         }
-        while samples.time > self.stage.position() + ENOUGH {
+        while samples.time + self.delay > self.stage.position() + ENOUGH {
             if !self.rest(LOOK) {
                 return;
             }
