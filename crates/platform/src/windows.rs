@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use medium_core::{Look, PRODUCT_NAME};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
 use windows::Win32::System::Threading::{
     ABOVE_NORMAL_PRIORITY_CLASS, AvSetMmThreadCharacteristicsW, GetCurrentProcess,
@@ -122,6 +123,13 @@ impl Platform for Os {
         // Windows keeps a group of settings for media players. They end with the thread. Without
         // them, playback works but may stutter.
         let _ = unsafe { AvSetMmThreadCharacteristicsW(w!("Playback"), &mut 0) };
+    }
+
+    // A program with a window gets no console by itself. Output that is redirected stays so.
+    #[allow(unsafe_code)] // A direct call to Windows.
+    fn use_console() {
+        // Fails if there is no console, and then there is nobody to tell.
+        let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
 
     // Opening an NVIDIA GPU takes a third of a second of processor time. At the usual priority,

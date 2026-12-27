@@ -102,6 +102,9 @@ pub trait Platform {
     /// Goes back to the usual priority.
     fn end_start() {}
 
+    /// Lets text reach the terminal that the program was started from. Only Windows needs it.
+    fn use_console() {}
+
     /// Whether the main shortcut key is held: Command on macOS, Ctrl elsewhere.
     fn primary_key(keys: ModifiersState) -> bool;
 }

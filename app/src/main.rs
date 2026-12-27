@@ -27,6 +27,7 @@ mod sound;
 mod stage;
 mod stepping;
 mod subtitles;
+mod tools;
 mod viewer;
 mod watching;
 
@@ -1664,8 +1665,17 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let started = Instant::now();
-    let options = Options::parse(std::env::args_os().skip(1));
-    match options.and_then(|options| start(started, options)) {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let done = match tools::is_asked_for(&arguments) {
+        true => {
+            Os::use_console();
+            tools::Tool::parse(&arguments)
+                .and_then(|tool| tool.run())
+                .map(say)
+        }
+        false => Options::parse(arguments).and_then(|options| start(started, options)),
+    };
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             warn(format_args!("{PRODUCT_NAME}: {problem}"));
