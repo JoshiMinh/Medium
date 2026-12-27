@@ -1,7 +1,7 @@
 # Checks the website on every change to it. It is published only when someone starts this workflow by
 # hand, on the Actions tab or with `gh workflow run web.yml`. That also needs GitHub Pages to be
 # turned on, under Settings > Pages > Source: GitHub Actions.
-name: Web
+name: Website
 
 on:
   push:

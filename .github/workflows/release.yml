@@ -1,7 +1,7 @@
 # Builds the Windows installer when a release is published, and adds it to that release. The tag
 # must be the version of Cargo.toml with a "v" in front, such as v0.7.0. Started by hand, it builds
 # the installer and keeps it with the run, to try this without a release.
-name: Release
+name: Release installer
 
 on:
   release:

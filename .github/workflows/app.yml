@@ -1,7 +1,7 @@
 # Builds the app on Windows and checks every library against deny.toml. Tests run on pull requests,
 # and when this is started by hand. What they can't cover, and why some are left out, is in
 # .github/test.ps1.
-name: App
+name: Build
 
 on:
   push:
