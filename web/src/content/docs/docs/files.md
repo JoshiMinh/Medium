@@ -17,7 +17,7 @@ Opening one file makes the rest of its folder reachable. Press <kbd>Right</kbd> 
 - **Order:** by name, with 2 before 10. The order in a File Explorer window does not matter.
 - **Pictures and videos go together,** as cameras store them. Music stays apart, so an album does not stop at its cover.
 - **Both ends stop.** Only music can start again from the first file, if you turn on repeat.
-- **Music goes on by itself** with the next song. Videos and pictures wait for you.
+- **Music goes on by itself** with the next song. Videos and pictures wait for you, unless you turn on **Go on with the next video** in the settings.
 - **Hidden files** that start with a dot are left out.
 
 ## Sort your files
@@ -43,7 +43,7 @@ Be careful with playlists from strangers. An entry can point to another computer
 
 ## Shuffle and repeat
 
-Both work for music and for playlists, with the buttons or these keys, and stay on until you close the app.
+Both work for music and for playlists, with the buttons or these keys. The app remembers both for the next start, together with the volume. Repeating a single file is not remembered. You can turn this off in the settings.
 
 - <kbd>Ctrl+H</kbd> shuffles. Everything plays once, and the button for the previous file goes back the same way.
 - <kbd>Ctrl+T</kbd> repeats everything. Press it again to repeat only this file, and once more to stop repeating.

@@ -144,7 +144,7 @@ pub const SETTINGS: &[Entry] = &[
         id: Id::SkipTime,
         key: "skip-time",
         title: "Skip",
-        detail: "How far the left and right arrow keys go.",
+        detail: "How far A and D jump.",
         section: PLAYBACK,
         level: Level::Short,
         kind: Kind::Number {

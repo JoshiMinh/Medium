@@ -9,7 +9,7 @@ The app is in development. This page says what to expect today.
 
 - **Windows** is the only system on which the app has been run.
 - **macOS and Linux** are planned, but nothing has been tested there.
-- **There is no installer,** so you have to [build it](../build/).
+- **There is nothing to download yet,** so you have to [build the app](../build/). A Windows installer can be built from the source code, but it is not signed and not ready to give to others.
 
 ## Pictures
 
@@ -28,9 +28,10 @@ The app is in development. This page says what to expect today.
 
 ## Video
 
-- **HDR output is not there yet.**
+- **HDR is not supported.** There is no HDR output, and HDR videos are not adapted to ordinary displays.
 - **Videos can't be zoomed or turned by hand.** Those that a phone filmed upright are shown upright.
-- **Playing speed can't be changed.**
+- **Dragging the seek bar is slow** in long 4K videos.
+- **A minimised window goes on decoding** the video.
 
 ## Playlists
 
@@ -42,7 +43,8 @@ The app is in development. This page says what to expect today.
 
 ## The app itself
 
-- **There are no settings.**
-- **The volume, shuffle and repeat are not remembered** between starts.
+- **Keyboard shortcuts can't be changed.**
+- **The size of the window is not remembered.**
+- **The start page shows no thumbnails** of what you opened last.
 - **Screen readers can't read the interface.** Every button can be reached with the keyboard.
 - **It uses more memory on Intel graphics:** 178 MB when idle, against 103 MB on an NVIDIA card in the same laptop.
