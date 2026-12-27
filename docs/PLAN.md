@@ -55,7 +55,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | What | Where | State |
 |---|---|---|
 | Keys, speed, delete, rename and move | `phase1-engine` | Committed |
-| Smaller installer (measured 2026-12-27, NVIDIA): trimmed FFmpeg 9.1, full link-time optimisation, DX12 only, previews before decoding, large JPEGs decoded at reduced size. Installer 18.1 MB from 49.6, installed 55 MB from 155. Strip filled: with previews 334 ms from 658, without 2.4 s from 2.8 (aim was 1.2). Next picture while thumbnails are made 21 ms from 28. Start and memory unchanged | branch `smaller-installer` | Checks pass (292 tests with the trimmed FFmpeg, 88 formats). Commit 2b6a09c, not merged; installer itself not run. Open: keep reduced JPEG decoding, which missed its aim |
+| Smaller installer (measured 2026-12-27, NVIDIA): trimmed FFmpeg 9.1, full link-time optimisation, DX12 only, previews before decoding, large JPEGs decoded at reduced size. Installer 18.1 MB from 49.6, installed 55 MB from 155. Strip filled: with previews 334 ms from 658, without 2.4 s from 2.8 (aim was 1.2). Next picture while thumbnails are made 21 ms from 28. Start and memory unchanged | `phase1-engine` | Merged. Before the merge, all 292 tests passed with the trimmed FFmpeg and 88 formats matched; installer itself not run. Open: keep reduced JPEG decoding, which missed its aim |
 
 ## 3. Architecture and rules
 
@@ -188,7 +188,7 @@ Good first set to run together: C, D, H, K and the mock-ups of F. They share alm
 
 ### A. Finish what is open
 
-- Merge the `smaller-installer` branch into `phase1-engine` (`main.rs` changed on both).
+- Fix window tests that fail on a busy computer (deleting a playing video, styled subtitles, repeat and shuffle).
 - Finish its checks: tests with the development and the trimmed FFmpeg, one sample of every format, installer size, a run of the packaged program without FFmpeg in `PATH`, timings before and after.
 - Show the list of decoders, demuxers and protocols that the trimmed build lacks (vendor decoders, Japanese captions and teletext, AVS3, tracker music, all network protocols), before shipping it. Track H needs the protocols back.
 - Fix the crash of video decoding tests under load.
@@ -350,7 +350,7 @@ Last full benchmark: 2026-12-23, release build, 1280x720 off-screen, computer 29
 | Memory, idle | under 100 MB | **103 MB** | **178 MB** |
 | Memory, 1080p60 | under 200 MB | 166 MB | **265 MB** |
 | Sound and picture apart | 20 ms | 3 to 20 ms | 4 to 7 ms |
-| Installer | under 40 MB | 18.1 MB on `smaller-installer`, 49.6 MB before | |
+| Installer | under 40 MB | 18.1 MB 49.6 MB before the trimmed FFmpeg | |
 | Processes left when closed | none | none | |
 
 - **Start time is mostly the driver:** creating the first DirectX 12 device takes about 0.25 s on NVIDIA, also in an empty program. The GPU already opens before the window.
