@@ -128,6 +128,8 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn only_a_start_at_the_usual_priority_is_hurried() {
+        // A build server may run its tests at another priority. This sets the usual one.
+        Os::end_start();
         assert!(Os::hurry_start());
         assert!(!Os::hurry_start());
         Os::end_start();
