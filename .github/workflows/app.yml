@@ -60,14 +60,14 @@ jobs:
       # The library that the app is built with, and that the installer ships.
       - name: Look for FFmpeg
         id: ffmpeg
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
           key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
 
       - name: Look for libass
         id: libass
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}\libass
           key: libass-${{ runner.os }}-1
@@ -96,14 +96,35 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./packaging/windows/build-ffmpeg.ps1
 
+      # Saved at once, so that a later step that fails does not cost this build again.
+      - name: Keep FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
       # Without it, the tests of styled subtitles pass without looking at anything.
+      # FreeType comes from a server that often answers 429, too many requests, to build servers.
+      # What was already downloaded and built is not done again on the next try.
       - name: Build libass
         if: steps.libass.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libass:x64-windows `
-              --x-install-root="$env:RUNNER_TEMP\libass"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($try in 1..6) {
+              & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libass:x64-windows `
+                  --x-install-root="$env:RUNNER_TEMP\libass"
+              if (-not $LASTEXITCODE) { exit 0 }
+              if ($try -lt 6) { Start-Sleep -Seconds (60 * $try) }
+          }
+          exit 1
+
+      - name: Keep libass
+        if: steps.libass.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}\libass
+          key: ${{ steps.libass.outputs.cache-primary-key }}
 
       - name: Look for the ffmpeg program
         id: tool
