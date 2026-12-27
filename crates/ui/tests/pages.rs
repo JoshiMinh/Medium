@@ -172,7 +172,17 @@ fn the_seek_bar_follows_the_pointer() {
     // Leaving the window sideways must not lose the seek bar.
     point(Pointer::Moved(at(2.0), BAR - 200.0));
     point(Pointer::Released(at(2.0), BAR - 200.0));
-    let found = drawing.interface.take_actions();
+    let (hovers, found): (Vec<_>, Vec<_>) = drawing
+        .interface
+        .take_actions()
+        .into_iter()
+        .partition(|action| matches!(action, Action::Point(_)));
+    // Where the pointer is, for the picture above the bar, and then that it has left.
+    assert!(
+        matches!(hovers.first(), Some(Action::Point(Some(_)))),
+        "{hovers:?}"
+    );
+    assert_eq!(hovers.last(), Some(&Action::Point(None)), "{hovers:?}");
     let expected = [
         (Step::Start, 0.25),
         (Step::Move, 0.5),
