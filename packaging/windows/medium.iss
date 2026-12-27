@@ -22,7 +22,7 @@ SetupIconFile=..\..\assets\medium.ico
 UninstallDisplayIcon={app}\medium.exe
 OutputDir=..\..\target\package
 OutputBaseFilename=Medium-{#Version}-setup
-Compression=lzma2/max
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 

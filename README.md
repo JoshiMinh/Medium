@@ -91,7 +91,7 @@ On Windows, Medium is meant to replace Media Player, Windows Media Player and Ph
 | `tools/bench/` | Measures the app against the targets of the plan |
 | `tools/test-media/` | Makes the videos that tests play |
 | `prototypes/` | Phase 0 experiments, not reused by the app |
-| `third_party/` | Patched copy of `wgpu-hal`; see [third_party/README.md](third_party/README.md) |
+| `third_party/` | Patched copies of `wgpu-hal` and Slint's renderer; see [third_party/README.md](third_party/README.md) |
 
 ## Running the app
 
@@ -136,11 +136,23 @@ cargo run -p medium-ui --example record-shaders
 
 ## Building the Windows installer
 
-Besides what running the app needs, you need Inno Setup 6.3 or later (`winget install JRSoftware.InnoSetup`):
+First build the FFmpeg that the installer ships. It has decoders but no encoders, muxers, filters or network, which makes it about a fifth as large as a full build. You need Git for Windows, GCC with `mingw32-make` and `pkgconf` (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), nasm, and vcpkg with `VCPKG_ROOT` set:
+
+```powershell
+vcpkg install dav1d:x64-mingw-static-release zlib:x64-mingw-static-release bzip2:x64-mingw-static-release --host-triplet=x64-windows
+```
+
+```powershell
+./packaging/windows/build-ffmpeg.ps1
+```
+
+It downloads FFmpeg's source, checks that it is the pinned file, and leaves the libraries in `target\ffmpeg`. Then, besides what running the app needs, you need Inno Setup 6.3 or later (`winget install JRSoftware.InnoSetup`):
 
 ```powershell
 ./packaging/windows/build.ps1
 ```
+
+It takes the FFmpeg of `target\ffmpeg` if there is one, and `FFMPEG_DIR` otherwise.
 
 It leaves the installer and the collected program in `target\package`. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Windows lets only the user choose the default app, under Settings, Default apps.
 

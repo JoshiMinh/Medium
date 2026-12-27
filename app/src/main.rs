@@ -113,6 +113,8 @@ enum Event {
     Missing(PathBuf),
     /// A file that could not be opened was moved or deleted.
     Gone(PathBuf),
+    /// The picture of the file with this number is visible.
+    Visible(u32),
     /// The neighbours of the file with this number are decoded.
     Preloaded(u32),
     Thumbnail(filmstrip::Made),
@@ -811,6 +813,7 @@ impl App {
             let wanted = wanted.map(|entry| entry.path.as_path());
             // Decoding would slow down the way of this picture to the window.
             stage.wait_for_picture();
+            let _ = events.send_event(Event::Visible(number));
             preloads.prepare(&wanted.collect::<Vec<_>>(), is_current);
             let _ = events.send_event(Event::Preloaded(number));
         });
@@ -1353,6 +1356,11 @@ impl ApplicationHandler<Event> for App {
             }
             Event::History(problem) => self.note(sentence(&problem)),
             Event::Missing(path) => self.missing.push(path),
+            Event::Visible(number) => {
+                if self.turns.is_current(number) {
+                    self.filmstrip.show_stored();
+                }
+            }
             Event::Preloaded(number) => {
                 if self.turns.is_current(number) {
                     self.filmstrip.resume();

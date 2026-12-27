@@ -1,5 +1,20 @@
 # Third-party code
 
+## i-slint-renderer-femtovg
+
+| | |
+|---|---|
+| Source | [i-slint-renderer-femtovg 1.19.1](https://crates.io/crates/i-slint-renderer-femtovg/1.19.1) from crates.io |
+| Licence | the [Slint royalty-free licence](i-slint-renderer-femtovg/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), which allows changes (section 2) |
+| Changed files | `Cargo.toml`: one line |
+| Left out | `Cargo.lock` and Cargo's `.cargo-ok` marker |
+
+**Why:** the renderer asks for every graphics backend that wgpu has, so Vulkan and OpenGL are built into the Windows program, which only uses DirectX 12.
+
+**Change:** its dependency on wgpu has `default-features = false`. `crates/render/Cargo.toml` asks for the backend of each system instead.
+
+**When to remove it:** when Slint stops asking for wgpu's default features. A Slint update means copying the new version here and changing that line again.
+
 ## wgpu-hal
 
 | | |
@@ -31,4 +46,4 @@ There are two changes. Without them, wgpu behaves as published.
 
 A wgpu 30 update means copying the new version here and making the remaining changes again. Look for `Medium` in the changed files. After any wgpu or Slint update, rebuild the compiled shaders with `cargo run -p medium-ui --example record-shaders`.
 
-When neither change is needed, delete `third_party/wgpu-hal` and the `[patch.crates-io]` sections in `Cargo.toml` and `prototypes/Cargo.toml`.
+When neither change is needed, delete `third_party/wgpu-hal` and its lines under `[patch.crates-io]` in `Cargo.toml` and `prototypes/Cargo.toml`.

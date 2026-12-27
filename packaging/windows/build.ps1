@@ -10,7 +10,14 @@ $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $root
 
+# The small FFmpeg of build-ffmpeg.ps1 comes first. FFMPEG_DIR is often a full build, which makes the
+# installer more than twice as large.
+$trimmed = Get-ChildItem "$root\target\ffmpeg\ffmpeg-*-lgpl-x64" -Directory -ErrorAction Ignore |
+    Sort-Object Name | Select-Object -Last 1
+if ($trimmed) { $env:FFMPEG_DIR = $trimmed.FullName }
+else { Write-Warning 'No build of build-ffmpeg.ps1 in target\ffmpeg: the installer will be large.' }
 if (-not $env:FFMPEG_DIR) { throw 'Set FFMPEG_DIR to the folder of an LGPL shared FFmpeg build.' }
+"FFmpeg: $env:FFMPEG_DIR"
 
 $inno = @(
     (Get-Command iscc -ErrorAction Ignore).Source
@@ -39,8 +46,13 @@ $notice = "$env:FFMPEG_DIR\LICENSE.txt"
 if (Test-Path $notice) { Copy-Item $notice "$folder\licences\ffmpeg.txt" }
 else { Write-Warning "No LICENSE.txt in FFMPEG_DIR: the package has no FFmpeg licence." }
 
-$version = & "$env:FFMPEG_DIR\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
-if ($version -match 'version n?(\d+\.\d+)' -and [version]$Matches[1] -lt [version]'9.1') {
+# What the libraries that FFmpeg links into itself ask to be shown.
+if (Test-Path "$env:FFMPEG_DIR\licences") {
+    Copy-Item "$env:FFMPEG_DIR\licences\*.txt" "$folder\licences"
+}
+
+$version = (Get-Item "$folder\avcodec-*.dll").VersionInfo.ProductVersion
+if ($version -match '^n?(\d+\.\d+)' -and [version]$Matches[1] -lt [version]'9.1') {
     Write-Warning "FFmpeg $($Matches[1]) fails on some 4K HEVC (docs\PLAN.md). Use 9.1 or later."
 }
 
