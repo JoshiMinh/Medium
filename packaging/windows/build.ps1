@@ -61,10 +61,14 @@ if ($version -match '^n?(\d+\.\d+)' -and [version]$Matches[1] -lt [version]'9.1'
 # libass and what it needs. Without them, ASS subtitles appear as simple text.
 $vcpkg = "$env:VCPKG_ROOT\installed\x64-windows"
 if ($env:VCPKG_ROOT -and (Test-Path "$vcpkg\bin\ass-9.dll")) {
-    foreach ($name in 'ass-9', 'freetype', 'fribidi-0', 'harfbuzz', 'libpng16', 'z', 'bz2',
+    foreach ($name in 'ass-9', 'freetype', 'fribidi-0', 'harfbuzz', 'libpng16', 'bz2',
         'brotlidec', 'brotlicommon') {
         Copy-Item "$vcpkg\bin\$name.dll" $folder
     }
+    # zlib's DLL is z.dll in 1.3.2 and libz.dll in 1.4, and vcpkg's version is not pinned.
+    $zlib = @(Get-Item "$vcpkg\bin\z.dll", "$vcpkg\bin\libz.dll" -ErrorAction Ignore)
+    if ($zlib.Count -ne 1) { throw "Expected one zlib library in $vcpkg\bin." }
+    Copy-Item $zlib[0] $folder
     foreach ($port in 'libass', 'freetype', 'fribidi', 'harfbuzz', 'libpng', 'zlib', 'bzip2', 'brotli') {
         Copy-Item "$vcpkg\share\$port\copyright" "$folder\licences\$port.txt"
     }
