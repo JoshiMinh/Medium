@@ -3,7 +3,7 @@
 //! Everything that differs between operating systems. Each one implements `Platform`, and the
 //! rest of the app only sees `Os`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use medium_core::Look;
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
@@ -29,6 +29,33 @@ pub use windows::Os;
 
 pub use dialog::{choose_file, choose_folder};
 pub use files::{move_file, recycle, restore};
+
+/// A file of this name beside the program makes it portable.
+pub const PORTABLE_MARK: &str = "portable.txt";
+
+/// Where a portable program keeps what it remembers, beside itself.
+const PORTABLE_DATA: &str = "data";
+
+/// The folder for the settings: that of a portable program, or that of this user.
+pub fn settings_folder() -> Option<PathBuf> {
+    portable_folder().or_else(Os::settings_folder)
+}
+
+/// The same for what was opened before.
+pub fn history_folder() -> Option<PathBuf> {
+    portable_folder().or_else(Os::history_folder)
+}
+
+fn portable_folder() -> Option<PathBuf> {
+    portable_beside(&std::env::current_exe().ok()?)
+}
+
+/// A portable program that can't write there does not write to the folders of the user instead.
+fn portable_beside(program: &Path) -> Option<PathBuf> {
+    let folder = program.parent()?;
+    let is_portable = folder.join(PORTABLE_MARK).is_file();
+    is_portable.then(|| folder.join(PORTABLE_DATA))
+}
 
 /// Where the window goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,6 +153,18 @@ mod tests {
             let name = folder.file_name().unwrap().to_string_lossy();
             assert!(folder.is_absolute() && name.eq_ignore_ascii_case(medium_core::PRODUCT_NAME));
         }
+    }
+
+    #[test]
+    fn a_mark_beside_the_program_keeps_everything_there() {
+        let name = format!("medium-portable-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("medium");
+        assert_eq!(portable_beside(&program), None);
+        std::fs::write(folder.join(PORTABLE_MARK), "").unwrap();
+        assert_eq!(portable_beside(&program), Some(folder.join("data")));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[cfg(target_os = "windows")]

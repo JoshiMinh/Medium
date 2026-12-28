@@ -55,7 +55,9 @@ In the app, the panels behind E and C crop, turn, resize, trim and convert, and 
 
 The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
 
-What you opened, and where you stopped, is in `history.txt`, in `%LOCALAPPDATA%\Medium` on Windows and beside the settings elsewhere. It never leaves your computer. Bookmarks are in `bookmarks.txt` beside it, and follow a file that Medium renames or moves; at most 200 files have them, 200 each. "Clear history" on the start or settings page empties both, and the setting "Remember what I opened" turns both off.
+A file named `portable.txt` beside the program makes it portable: settings, history and bookmarks are then in a `data` folder beside it. The history holds full paths, so on a drive whose letter changes it does not find the files again. Windows and drivers may still keep traces of their own.
+
+Otherwise, what you opened, and where you stopped, is in `history.txt`, in `%LOCALAPPDATA%\Medium` on Windows and beside the settings elsewhere. It never leaves your computer. Bookmarks are in `bookmarks.txt` beside it, and follow a file that Medium renames or moves; at most 200 files have them, 200 each. "Clear history" on the start or settings page empties both, and the setting "Remember what I opened" turns both off.
 
 Phase 0 results, on Windows:
 
@@ -169,9 +171,9 @@ It downloads FFmpeg's source, checks that it is the pinned file, and leaves the 
 
 It takes the FFmpeg of `target\ffmpeg` if there is one, and `FFMPEG_DIR` otherwise.
 
-On GitHub, publishing a release does this and adds the installer to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.8.0`.
+On GitHub, publishing a release does this and adds the installer and the zip to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.8.0`.
 
-It leaves the installer and the collected program in `target\package`. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Windows lets only the user choose the default app, under Settings, Default apps.
+It leaves the installer, a portable zip and the collected program in `target\package`. The zip holds the program with `portable.txt`, without what the installer registers with Explorer. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Windows lets only the user choose the default app, under Settings, Default apps.
 
 It is not ready to give to others: it is not signed, the Slint notice is missing, and the legal questions of the [plan](docs/PLAN.md) are open.
 

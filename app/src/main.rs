@@ -1774,7 +1774,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let subtitles = Subtitles::new(stage.clone(), move |result| {
         let _ = proxy.send_event(Event::Subtitles(result));
     });
-    let usual_file = || Some(Os::settings_folder()?.join("settings.toml"));
+    let usual_file = || Some(medium_platform::settings_folder()?.join("settings.toml"));
     let file = match options.place {
         Place::Desktop => options.settings_file.take().or_else(usual_file),
         Place::Background => options.settings_file.take(),
@@ -1783,7 +1783,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     for (id, value) in options.settings.drain(..) {
         settings.set(id, value);
     }
-    let usual_file = || Some(Os::history_folder()?.join("history.txt"));
+    let usual_file = || Some(medium_platform::history_folder()?.join("history.txt"));
     let file = match options.place {
         Place::Desktop => options.history_file.take().or_else(usual_file),
         Place::Background => options.history_file.take(),

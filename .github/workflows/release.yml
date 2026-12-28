@@ -1,6 +1,6 @@
-# Builds the Windows installer when a release is published, and adds it to that release. The tag
-# must be the version of Cargo.toml with a "v" in front, such as v0.8.0. Started by hand, it builds
-# the installer and keeps it with the run, to try this without a release.
+# Builds the Windows installer and the portable zip when a release is published, and adds them to
+# it. The tag must be the version of Cargo.toml with a "v" in front, such as v0.8.0. Started by
+# hand, it builds both and keeps them with the run, to try this without a release.
 name: Release
 
 on:
@@ -111,7 +111,7 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
-      - name: Build the installer
+      - name: Build the installer and the zip
         shell: pwsh
         run: |
           # build.ps1 takes libass from where vcpkg installs by default.
@@ -130,12 +130,18 @@ jobs:
           path: target/package/*-setup.exe
           if-no-files-found: error
 
-      - name: Add the installer to the release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portable
+          path: target/package/*-portable.zip
+          if-no-files-found: error
+
+      - name: Add the installer and the zip to the release
         if: github.event_name == 'release'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          $setup = Get-Item target\package\Medium-*-setup.exe
-          gh release upload $env:TAG $setup.FullName --clobber
+          $made = Get-Item target\package\Medium-*-setup.exe, target\package\Medium-*-portable.zip
+          gh release upload $env:TAG $made.FullName --clobber

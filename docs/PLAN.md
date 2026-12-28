@@ -58,7 +58,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Settings and history | Settings page and TOML file, history, private mode | Panels have no thumbnails |
 | Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
-| Packaging | Windows installer and Explorer thumbnail DLL | Not signed, Slint notice missing |
+| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program | Not signed, Slint notice missing; zip not built or tried yet |
 
 ### In progress
 
