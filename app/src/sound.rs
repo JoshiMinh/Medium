@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use medium_audio::{Output, Stretch, Volume};
 use medium_media::{AudioDecoder, Error, Message, Reader, Samples, Seek, Sound, Stream};
 
+use crate::media_details::About;
 use crate::messages::warn;
 use crate::stage::{Stage, Turn};
 
@@ -76,19 +77,26 @@ pub struct Sounding {
     is_first: bool,
     /// The stage knows that sound is waiting.
     is_ready: bool,
+    /// Some sound was decoded.
+    heard: bool,
+    /// Where to say that none could be.
+    about: Arc<About>,
 }
 
 impl Sounding {
     pub fn new(
-        stream: Stream,
+        decoder: AudioDecoder,
+        about: Arc<About>,
         seek: Seek,
         reader: Arc<Reader>,
         stage: Arc<Stage>,
         volume: Arc<Volume>,
         track: u64,
-    ) -> Result<Self, Error> {
-        Ok(Self {
-            decoder: decoder(stream)?,
+    ) -> Self {
+        Self {
+            decoder,
+            heard: false,
+            about,
             seek,
             track,
             reader,
@@ -108,7 +116,7 @@ impl Sounding {
             sent: 0,
             is_first: true,
             is_ready: false,
-        })
+        }
     }
 
     pub fn run(mut self) {
@@ -119,11 +127,21 @@ impl Sounding {
             self.check_output();
             match self.decoder.decode() {
                 Ok(Sound::Samples(samples)) => {
+                    self.heard = true;
                     self.play(samples);
                     continue;
                 }
                 Ok(Sound::NeedsPacket) => {}
-                Ok(Sound::End) | Err(_) => self.finish(),
+                Ok(Sound::End) => {
+                    if !self.heard {
+                        self.about.no_sound(self.decoder.last_error());
+                    }
+                    self.finish();
+                }
+                Err(error) => {
+                    self.about.no_sound(Some(error));
+                    self.finish();
+                }
             }
             match self.reader.take(self.decoder.stream()) {
                 Message::Packet(packet) => self.decoder.push(Some(packet)),

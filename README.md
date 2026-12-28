@@ -36,7 +36,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | + and -, 0, 1 | Enlarge or reduce a picture, fit it to the window, show it at full size |
 | R, L | Turn a picture right or left |
 | T | Show or hide the thumbnails below pictures. The wheel over them moves along the folder |
-| I | Show or hide the details of a picture: camera, exposure, date, place, size |
+| I | Show or hide the details of the file. Of a picture: camera, exposure, date, place, size. Of video and music: container, codecs, resolution, rates, decoder, dropped pictures, and why a part can't be played |
 | M | Mute |
 | B | Next sound track |
 | S | Next subtitles, or none |

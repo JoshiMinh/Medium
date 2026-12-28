@@ -13,6 +13,7 @@ mod history;
 mod holding;
 mod keys;
 mod lyrics;
+mod media_details;
 mod memory;
 mod messages;
 mod names;
@@ -244,7 +245,7 @@ struct App {
     panels: panels::Panels,
     /// The pictures above the seek bar.
     previews: previews::Previews,
-    /// The panel about the open picture.
+    /// The panel about the open file.
     details: details::Panel,
     slideshow: slideshow::Slideshow,
     shown: Shown,
@@ -1747,9 +1748,9 @@ impl ApplicationHandler<Event> for App {
             self.follow_part(now),
             self.follow_songs(now),
             self.follow_slideshow(now),
+            self.follow_details(now),
         ];
         self.follow_strip();
-        self.follow_details();
         self.controls.show(self.interface_state());
         match next.into_iter().flatten().min() {
             Some(_) if close_at.is_some_and(|time| time <= now) => events.exit(),

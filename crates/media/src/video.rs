@@ -52,6 +52,8 @@ pub struct VideoDecoder {
     errors: u32,
     /// Why each earlier decoder was given up.
     failures: Vec<String>,
+    /// The last thing that went wrong, also if decoding went on.
+    last_error: Option<Error>,
 }
 
 impl VideoDecoder {
@@ -80,6 +82,7 @@ impl VideoDecoder {
             needs_key: false,
             errors: 0,
             failures,
+            last_error: None,
         })
     }
 
@@ -90,6 +93,10 @@ impl VideoDecoder {
 
     pub fn failures(&self) -> &[String] {
         &self.failures
+    }
+
+    pub fn last_error(&self) -> Option<Error> {
+        self.last_error
     }
 
     /// When a packet of this stream is due for decoding, in seconds from the start of the file.
@@ -176,6 +183,7 @@ impl VideoDecoder {
 
     fn failed(&mut self, error: Error) -> Result<(), Error> {
         self.errors += 1;
+        self.last_error = Some(error);
         let damaged = error.code == ff::MEDIUM_INVALID_DATA;
         if self.codec.hardware.is_none() {
             // Nothing is left to try, so skip the damaged part. Running out of memory is final.

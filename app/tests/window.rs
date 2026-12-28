@@ -1680,3 +1680,36 @@ fn a_playlist_does_not_change_files() {
     );
     assert!(folder.join("1.png").exists());
 }
+
+/// A copy of the file with a video codec that nothing knows.
+fn with_unknown_video(recipe: &Recipe, name: &str) -> PathBuf {
+    let mut bytes = std::fs::read(recipe.file().expect("make the test file")).unwrap();
+    for at in 0..bytes.len() - 4 {
+        if &bytes[at..at + 4] == b"FMP4" {
+            bytes[at..at + 4].copy_from_slice(b"ZZZZ");
+        }
+    }
+    let path = std::env::temp_dir().join(format!("medium-{}-{name}", std::process::id()));
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[test]
+fn says_which_codec_cant_be_played_and_plays_the_rest() {
+    let play = |file: &Path| {
+        let file = file.to_str().unwrap();
+        run(&[file, "--stats", "--at", "1", "Details", "--exit-after", "3"])
+    };
+    // With sound, the sound plays.
+    let file = with_unknown_video(&test_media::SEEKING[4], "sound-left.avi");
+    let output = play(&file);
+    let problems = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(problems.contains("unknown codec (ZZZZ)"), "{problems}");
+    assert!(assert_clean(&output).contains("page: Sound"));
+    // Without, the page says why.
+    let file = with_unknown_video(&test_media::MPEG4, "nothing-left.avi");
+    let output = play(&file);
+    let problems = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(problems.contains("unknown codec (ZZZZ)"), "{problems}");
+    assert!(assert_clean(&output).contains("page: Problem"));
+}

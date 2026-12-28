@@ -43,6 +43,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed, comma and period step one picture, P marks a part to repeat | Keys can't be changed |
 | Pictures | All core formats and the extended ones but HEIC (which add 0.44 MB to the installer), zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or HEIC; above about 50 MP nothing is prepared. EXR and HDR are clipped at white; of a DDS file only the first picture, and a few old kinds of pixel are refused |
 | Slideshow | F5 goes round the pictures of the folder or playlist, 1 to 60 s each (usually 5), with a short fade through black unless animations are off; Escape, editing, changing files or opening a video or music stops it | No crossfade; does not keep the display awake; not tried on Windows |
+| Video and music details | I shows container, codecs, resolution, frame and bit rates, sample rate, channels, decoder and dropped pictures. A file or stream that can't be decoded is named with its codec and the reason; the other stream still plays | Not tried on Windows or with hardware decoding; damage in only part of a stream is not reported |
 | Picture details | I shows a panel with camera, lens, exposure, date, place as GPS numbers, size and file size, from Exif in JPEG, TIFF, PNG and WebP | None from AVIF and JPEG XL; not tried on Windows |
 | Chapters, sound | Marks on the seek bar and keys for chapters, sound delay up to 2 s, volume up to 200% | Not tried on Windows; chapters have no list |
 | Editing from the command line | Crop, resize, turn, flip and convert pictures; cut, extract sound and remove sound without encoding | Only the colour profile is kept of a picture's details; muxers added to the trimmed FFmpeg, installer size not measured again; not tried on Windows |
@@ -220,7 +221,7 @@ Done when: every target in section 7 is met or changed by decision.
 - Keep the seek bar pictures once made, and show keyframes first while dragging (S).
 - Sound output over native WASAPI, exclusive mode later; test more than two channels (M).
 - **New:** loudness matching between files (S).
-- **New:** a "why won't this play?" panel naming the codec and reason, with dropped frame counts (S).
+- **New:** a "why won't this play?" panel naming the codec and reason, with dropped frame counts (S). Built, on the key I; not tried on Windows.
 
 Done when: each has tests and playback targets still hold.
 

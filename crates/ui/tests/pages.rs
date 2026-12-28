@@ -1022,3 +1022,27 @@ fn a_faded_picture_is_black_also_while_the_controls_hide() {
     drawing.draw();
     assert!(drawing.interface.is_invisible());
 }
+
+#[test]
+fn the_panel_with_details_also_opens_over_video_and_music() {
+    let lines = [("Video", "H.264".to_string())];
+    let mut drawing = open(&PICTURE);
+    for page in [Page::Video, Page::Sound] {
+        let plain = View {
+            page,
+            awake: false,
+            ..PICTURE.clone()
+        };
+        drawing.interface.show(&plain, &LOOK);
+        drawing.draw();
+        let without = drawing.pixels();
+        let with_details = View {
+            details: &lines,
+            ..plain.clone()
+        };
+        drawing.interface.show(&with_details, &LOOK);
+        drawing.draw();
+        assert!(!drawing.interface.is_invisible());
+        assert!(drawing.pixels() != without, "{page:?}");
+    }
+}

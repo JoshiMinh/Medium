@@ -111,7 +111,7 @@ impl Opened {
         }
         medium_media::check_libraries()
             .map_err(|problem| format!("{problem} Installing {PRODUCT_NAME} again should help."))?;
-        let input = Input::open(path).map_err(|e| e.to_string())?;
+        let input = Input::open(path).map_err(|e| e.in_plain_words())?;
         // Someone else reports why there is no GPU.
         let Ok(gpu) = gpu.wait() else {
             return Ok(None);

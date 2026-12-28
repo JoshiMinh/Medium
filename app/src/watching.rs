@@ -9,6 +9,7 @@ use medium_media::{Frame, Message, Output, Packet, Reader, Seek, VideoDecoder};
 use medium_platform::{Os, Platform};
 use medium_render::Content;
 
+use crate::media_details::About;
 use crate::stage::{self, Stage};
 use crate::subtitles::Captions;
 
@@ -74,6 +75,10 @@ pub struct Watching {
     /// Packets before the next keyframe are of no use.
     needs_key: bool,
     captions: Arc<Captions>,
+    /// Some picture was decoded.
+    pictured: bool,
+    /// Where to say that none could be.
+    about: Arc<About>,
 }
 
 impl Watching {
@@ -100,7 +105,15 @@ impl Watching {
             catching_up: false,
             needs_key: false,
             captions,
+            pictured: false,
+            about: Arc::default(),
         }
+    }
+
+    /// Where to say that no picture could be decoded.
+    pub fn reporting_to(mut self, about: Arc<About>) -> Self {
+        self.about = about;
+        self
     }
 
     pub fn run(mut self) {
@@ -116,12 +129,18 @@ impl Watching {
             self.wake();
             match self.decoder.decode() {
                 Ok(Output::Frame(frame)) => {
+                    self.pictured = true;
                     self.describe();
                     self.take(frame);
                     continue;
                 }
                 Ok(Output::NeedsPacket) => {}
-                Ok(Output::End) | Err(_) => {
+                ended @ (Ok(Output::End) | Err(_)) => {
+                    // A jump past the last picture is no reason to complain.
+                    let error = ended.err().or_else(|| self.decoder.last_error());
+                    if !self.pictured && (error.is_some() || self.seek.time == 0.0) {
+                        self.about.no_picture(error);
+                    }
                     if let Some(frame) = self.skipped.take() {
                         self.show(frame);
                     }

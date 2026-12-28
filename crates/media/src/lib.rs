@@ -5,6 +5,7 @@
 // C enums are signed on Windows and unsigned elsewhere, so a cast needed there looks useless here.
 #![allow(clippy::unnecessary_cast)]
 
+mod about;
 mod audio;
 mod captions;
 mod codec;
@@ -21,6 +22,7 @@ mod shots;
 mod subtitles;
 mod video;
 
+pub use about::AboutStream;
 pub use audio::{AudioDecoder, Samples, Sound};
 pub use captions::CaptionDecoder;
 pub use copy::{Copied, Cut, Keep, copy};
