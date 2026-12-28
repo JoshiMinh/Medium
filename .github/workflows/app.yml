@@ -174,20 +174,6 @@ jobs:
           path: target/media/*.*
           key: media-${{ env.FFMPEG_TOOL_SHA256 }}-${{ hashFiles('tools/test-media/src/**') }}
 
-      - name: Record the shaders
-        shell: pwsh
-        env:
-          MEDIUM_SOFTWARE_GPU: '1'
-        run: |
-          cargo run -p medium-ui --example record-shaders --locked
-          exit $LASTEXITCODE
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: shaders
-          path: crates/render/src/gpu/shaders.bin
-          if-no-files-found: error
-
       - name: Build
         run: cargo build --workspace --locked ${{ env.TESTING == 'true' && '--all-targets' || '' }}
 

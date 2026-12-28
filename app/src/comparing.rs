@@ -30,7 +30,11 @@ impl App {
             self.note("Only pictures can be compared".into());
             return;
         }
-        match self.picture_beside(None, true) {
+        // The last picture of a folder is compared with the one before it.
+        let other = self
+            .picture_beside(None, true)
+            .or_else(|| self.picture_beside(None, false));
+        match other {
             Some(path) => self.compare_with(path),
             None => self.note("There is no other picture here".into()),
         }

@@ -236,7 +236,7 @@ Not legal advice. **Blocker** means needed before public release.
 | Video conversion in 1.0 | Trim without re-encoding in 1.0, conversion after | settled: the roadmap has conversion |
 | Source licence | Proprietary freeware, per StackBase policy | before the repository is public |
 | Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Session 4 |
-| Test hardware | A Mac, a Linux machine with AMD or Intel graphics, an HDR display | Sessions 3 and 4 |
+| Test hardware | A Mac, a Linux machine with AMD or Intel graphics | Session 4 |
 | Product name | Working name for now | before release |
 
 Checked 2026-12-22: [FFmpeg legal checklist](https://ffmpeg.org/legal.html), [Slint licence](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), [HEVC Advance overview](https://accessadvance.com/wp-content/uploads/2025/07/HEVC-Advance-Program-Overview-July-2026.pdf), [MEDIUM trademark](https://trademark.justia.com/858/93/medium-85893084.html), [Microsoft's codec list](https://support.microsoft.com/en-au/windows/codecs-in-media-player-d5c2cdcd-83a2-4805-abb0-c6888138e456).
