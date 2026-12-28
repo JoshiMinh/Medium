@@ -7,9 +7,11 @@ use std::thread::JoinHandle;
 
 use medium_audio::Volume;
 use medium_core::formats;
-use medium_media::{Error, Input, Reader, Seek, Size, Stream, StreamDetails, VideoDecoder};
+use medium_images::details::Row;
+use medium_media::{Error, Input, Reader, Seek, Size, Stream, StreamDetails};
 use medium_render::Gpu;
 
+use crate::media_details::{self, About};
 use crate::names;
 use crate::sound::{self, Sounding};
 use crate::stage::Stage;
@@ -31,9 +33,9 @@ pub struct Settings {
 }
 
 /// One of the sound tracks of a file.
-struct SoundTrack {
+pub struct SoundTrack {
     name: String,
-    stream: Stream,
+    pub stream: Stream,
     /// The file asks to play it.
     is_wanted: bool,
 }
@@ -60,6 +62,10 @@ pub struct Player {
     captions: Arc<Captions>,
     /// The video decoder in use, and what happened to those before it.
     decoder: Arc<Mutex<String>>,
+    /// What the file is made of, and what of it can't be played.
+    pub about: Arc<About>,
+    /// The stage counts dropped pictures over all files.
+    dropped_before: u32,
     /// Closing a decoder after its GPU would crash.
     _gpu: Arc<Gpu>,
 }
@@ -74,9 +80,6 @@ impl Player {
     ) -> Result<Self, String> {
         let video = input.video().map_err(|e| e.to_string())?;
         let best = input.audio().map_err(|e| e.to_string())?;
-        if video.is_none() && best.is_none() {
-            return Err("there is no video or sound in this file".into());
-        }
         let sounds = sound_tracks(&input).map_err(|e| e.to_string())?;
         let named = |track: &SoundTrack| Some(&track.name) == settings.sound_track.as_ref();
         let chosen = sounds.iter().position(named);
@@ -91,11 +94,25 @@ impl Player {
             // Opening its decoder says what is missing.
             None => best,
         };
+        // Decoders open before anything is read, so that a stream without one is left out, and the
+        // other one still plays.
+        let about = Arc::new(About::of(&input, video.as_ref(), &sounds, sound.as_ref()));
+        let device = settings.share_gpu.then(|| gpu.decoder_device()).flatten();
+        let video = video.and_then(|stream| {
+            let index = stream.index;
+            let decoder = media_details::video_decoder(stream, device, &about);
+            decoder.map(|(decoder, size)| (decoder, index, size))
+        });
+        let sound = sound.and_then(|stream| media_details::sound_decoder(stream, &about));
+        if video.is_none() && sound.is_none() {
+            return Err(about.why_nothing_plays());
+        }
         let others = sounds.iter().map(|track| track.stream.index);
         let others: Vec<usize> = others
-            .filter(|index| sound.as_ref().is_some_and(|sound| sound.index != *index))
+            .filter(|index| sound.as_ref().is_some_and(|sound| sound.stream() != *index))
             .collect();
-        let [watched, heard] = [&video, &sound].map(|s| s.as_ref().map(|s| s.index));
+        let watched = video.as_ref().map(|(_, index, _)| *index);
+        let heard = sound.as_ref().map(|decoder| decoder.stream());
         let (time, duration) = (settings.time, input.duration());
         let subtitles = input.subtitles();
         let chapters = input.chapters();
@@ -110,7 +127,7 @@ impl Player {
             duration,
             has_video: video.is_some(),
             has_sound: sound.is_some(),
-            size: video.as_ref().and_then(|stream| stream.size()),
+            size: video.as_ref().and_then(|(_, _, size)| *size),
             chapters,
             subtitles,
             lyrics,
@@ -119,26 +136,26 @@ impl Player {
             threads: Vec::new(),
             captions,
             decoder: Arc::default(),
+            about: about.clone(),
+            dropped_before: 0,
             _gpu: gpu.clone(),
         };
+        player.dropped_before = player.stage.stats().dropped;
         if time > 0.0 {
             player.reader.seek(seek);
         }
-        if let Some(stream) = video {
-            let device = settings.share_gpu.then(|| gpu.decoder_device()).flatten();
-            let index = stream.index;
-            let decoder = VideoDecoder::new(stream, device).map_err(|e| e.to_string())?;
+        if let Some((decoder, index, _)) = video {
             let (reader, stage) = (player.reader.clone(), player.stage.clone());
             let description = player.decoder.clone();
             let captions = player.captions.clone();
             let task = Watching::new(decoder, index, seek, reader, stage, description, captions);
+            let task = task.reporting_to(about.clone());
             player.start("video", move || task.run())?;
         }
-        if let Some(stream) = sound {
+        if let Some(decoder) = sound {
             let (reader, stage) = (player.reader.clone(), player.stage.clone());
             let track = stage.interrupt_sound();
-            let task = Sounding::new(stream, seek, reader, stage, settings.volume, track);
-            let task = task.map_err(|e| e.to_string())?;
+            let task = Sounding::new(decoder, about, seek, reader, stage, settings.volume, track);
             player.start("sound", move || task.run())?;
         }
         Ok(player)
@@ -195,6 +212,13 @@ impl Player {
 
     pub fn decoder(&self) -> String {
         self.decoder.lock().unwrap().clone()
+    }
+
+    /// The lines of the details panel about this file.
+    pub fn details(&self) -> Vec<Row> {
+        let sound = self.has_sound.then_some(self.sound);
+        let dropped = self.stage.stats().dropped - self.dropped_before;
+        self.about.rows(sound, &self.decoder(), dropped)
     }
 }
 

@@ -776,16 +776,6 @@ export component Main inherits Window {
         top <=> root.queue-offset;
     }
 
-    if root.page == Page.picture && !root.editing && root.details.length > 0: Details {
-        property <length> margin: 16px;
-        x: root.width - self.width - self.margin;
-        y: root.fills-screen || root.bar > 0px ? 56px : 24px;
-        width: min(320px, root.width - 2 * self.margin);
-        // Above the strip and the controls.
-        height: min(self.preferred-height, root.height - self.y - 188px);
-        lines: root.details;
-    }
-
     // Over the controls, so that the wheel reaches them.
     if root.page == Page.sound && root.lyrics.shown && !root.editing: LyricsView {
         x: root.width * 7.5%;
@@ -794,6 +784,19 @@ export component Main inherits Window {
         height: max(0px, root.height - self.y - 120px);
         title: root.name;
         lines: root.lyrics;
+    }
+
+    // Over the lyrics, because someone asked for it just now.
+    if (root.page == Page.picture || root.page == Page.video || root.page == Page.sound)
+        && !root.editing && root.details.length > 0: Details {
+        property <length> margin: 16px;
+        // Beside music, the queue has the right side.
+        x: root.page == Page.sound ? self.margin : root.width - self.width - self.margin;
+        y: root.fills-screen || root.bar > 0px ? 56px : 24px;
+        width: min(320px, root.width - 2 * self.margin);
+        // Above the strip and the controls.
+        height: min(self.preferred-height, root.height - self.y - 188px);
+        lines: root.details;
     }
 
     if root.editing: EditorView {

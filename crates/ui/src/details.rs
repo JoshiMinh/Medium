@@ -1,6 +1,6 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-//! The panel about the open picture, as Slint needs it.
+//! The panel about the open file, as Slint needs it.
 
 use std::cell::RefCell;
 

@@ -31,6 +31,8 @@ pub struct AudioDecoder {
     converter: Option<Converter>,
     /// Where the next samples go if they carry no time.
     next: f64,
+    /// The last thing that went wrong, also if decoding went on.
+    last_error: Option<Error>,
 }
 
 impl AudioDecoder {
@@ -42,6 +44,7 @@ impl AudioDecoder {
             channels,
             converter: None,
             next: 0.0,
+            last_error: None,
         })
     }
 
@@ -60,7 +63,13 @@ impl AudioDecoder {
 
     /// Adds a packet, or nothing for the end of the file. Damaged packets are skipped.
     pub fn push(&mut self, packet: Option<Packet>) {
-        let _ = self.codec.send(packet.as_ref());
+        if let Err(error) = self.codec.send(packet.as_ref()) {
+            self.last_error = Some(error);
+        }
+    }
+
+    pub fn last_error(&self) -> Option<Error> {
+        self.last_error
     }
 
     pub fn decode(&mut self) -> Result<Sound, Error> {
@@ -93,7 +102,10 @@ impl AudioDecoder {
                     None => return Ok(Sound::End),
                 },
                 Err(error) if error.code == ff::MEDIUM_NO_MEMORY => return Err(error),
-                Err(_) => continue,
+                Err(error) => {
+                    self.last_error = Some(error);
+                    continue;
+                }
             };
             if data.is_empty() {
                 continue;
