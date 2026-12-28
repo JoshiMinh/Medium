@@ -50,6 +50,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Panels | Crop, turn, resize, adjust colours and save a picture; trim without encoding; convert with progress and Stop | Not tried on Windows; fields take no clipboard; cue songs not tried |
 | Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
 | Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
+| Lyrics | From an `lrc` file beside the song or from its tags; timed lines follow the song, others are plain text; Y shows and hides | Synchronised ID3 frames (SYLT) are not read; no times for single words; not tried on Windows |
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |
 | Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can be changed and saved as m3u8, but cue parts can't; no internet entries; no gap between songs has not been checked by ear |
 | Settings and history | Settings page and TOML file, history, private mode | Panels have no thumbnails |
@@ -285,7 +286,6 @@ Done when: saved files match references; no test can lose an original, also on a
 
 - Open several files at once.
 - Internet addresses: HTTP(S), HLS, DASH, RTSP. Needs TLS in the FFmpeg build and a security review.
-- Lyrics: lrc and tags.
 - A list of everything opened, with removal of single entries; follow moved files.
 - Order as File Explorer shows it.
 - Music library with tag reading, only if users ask.

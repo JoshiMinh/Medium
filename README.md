@@ -40,6 +40,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | M | Mute |
 | B | Next sound track |
 | S | Next subtitles, or none |
+| Y | Show or hide the lyrics of music, from an `.lrc` file beside it or from its tags |
 | G, H | Subtitles 0.1 seconds earlier or later |
 | Ctrl+Up, Ctrl+Down | Larger or smaller subtitles |
 | F, F11, double click | Full screen. On the title bar, a double click maximises the window |

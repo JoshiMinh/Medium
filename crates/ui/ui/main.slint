@@ -3,6 +3,7 @@
 import { Filmstrip, Tile } from "filmstrip.slint";
 import { Detail, Details } from "details.slint";
 import { Look } from "look.slint";
+import { LyricsView, LyricsLines } from "lyrics.slint";
 import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
 import { App, Bubble, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
@@ -528,6 +529,8 @@ export component Main inherits Window {
     in property <string> subtitles;
     in property <[Words]> words;
     in property <[Drawing]> drawings;
+    /// The words of the song.
+    in property <LyricsLines> lyrics;
     in property <float> subtitle-size: 1;
     /// The width of the video divided by its height.
     in property <float> shape: 1.7778;
@@ -625,7 +628,8 @@ export component Main inherits Window {
         title: root.problem-title;
         detail: root.problem-detail;
     }
-    if root.page == Page.sound: Heading {
+    // With lyrics, they show the name above them.
+    if root.page == Page.sound && !root.lyrics.shown: Heading {
         x: root.width * 7.5%;
         y: (root.height - 104px - self.height) / 2;
         width: root.has-queue ? root.width * 45% : root.width * 85%;
@@ -780,6 +784,16 @@ export component Main inherits Window {
         // Above the strip and the controls.
         height: min(self.preferred-height, root.height - self.y - 188px);
         lines: root.details;
+    }
+
+    // Over the controls, so that the wheel reaches them.
+    if root.page == Page.sound && root.lyrics.shown && !root.editing: LyricsView {
+        x: root.width * 7.5%;
+        y: root.queue-top;
+        width: root.has-queue ? root.width * 45% : root.width * 85%;
+        height: max(0px, root.height - self.y - 120px);
+        title: root.name;
+        lines: root.lyrics;
     }
 
     if root.editing: EditorView {

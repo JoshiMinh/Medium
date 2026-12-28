@@ -19,6 +19,7 @@ use medium_images::details::Row;
 use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
+use medium_subtitles::Lyrics;
 use medium_ui::{
     Action, CONTROLS_HEIGHT, Cursor, Editor, Interface, Page, Pointer, Preview, Recent,
     STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
@@ -84,6 +85,8 @@ pub struct State {
     /// The name of the visible ones. Empty if they are off.
     pub subtitles_name: String,
     pub subtitles: Option<Arc<Track>>,
+    /// The words of the song, while they are shown.
+    pub lyrics: Option<Arc<Lyrics>>,
     /// Width and height of the video.
     pub video_size: Option<Size>,
     /// How a picture is looked at.
@@ -544,6 +547,8 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             has_subtitles: state.has_subtitles,
             subtitles_name: &state.subtitles_name,
             subtitles: &subtitles,
+            lyrics: state.lyrics.as_ref(),
+            lyrics_time: position,
             subtitle_size: state.settings.part(Id::SubtitleSize),
             shape: state
                 .video_size
@@ -590,7 +595,15 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             let wait = Duration::try_from_secs_f64(due - position).ok()?;
             now.checked_add(wait.max(SUBTITLE_STEP))
         });
+        // The next line of the song. At a higher speed it comes sooner.
+        let lyrics = state.lyrics.as_ref().filter(|_| state.playing);
+        let next_line = lyrics.and_then(|lyrics| {
+            let due = lyrics.next_change(position)?;
+            let wait = Duration::try_from_secs_f64((due - position) / state.speed).ok()?;
+            now.checked_add(wait.max(SUBTITLE_STEP))
+        });
         let changes = [
+            next_line,
             self.interface.next_change().map(|time| now + time),
             step.map(|step| now + Duration::from_secs_f64(step)),
             hides_at.filter(|_| awake),

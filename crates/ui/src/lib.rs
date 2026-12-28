@@ -9,6 +9,7 @@
 mod details;
 mod editor;
 mod filmstrip;
+mod lyrics;
 mod settings;
 mod songs;
 mod subtitles;
@@ -27,7 +28,7 @@ use medium_core::settings::Settings;
 use medium_core::{Look, PRODUCT_NAME};
 use medium_images::details::Row;
 use medium_render::{Gpu, Layer};
-use medium_subtitles::Content;
+use medium_subtitles::{Content, Lyrics};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, SharedString, VecModel};
 
@@ -116,6 +117,10 @@ pub struct View<'a> {
     pub subtitles_name: &'a str,
     /// What they say now.
     pub subtitles: &'a [Arc<Content>],
+    /// The words of the song, if they are to be shown.
+    pub lyrics: Option<&'a Arc<Lyrics>>,
+    /// Where the song is in its file, in seconds. The lyrics follow it.
+    pub lyrics_time: f64,
     /// How large they are. 1 is the usual size.
     pub subtitle_size: f64,
     /// The width of the video divided by its height.
@@ -258,6 +263,7 @@ pub struct Interface {
     preview: Cell<u64>,
     /// The visible subtitles.
     subtitles: RefCell<Vec<Arc<Content>>>,
+    lyrics: lyrics::Shown,
     /// The songs in the list, and which one plays.
     songs: RefCell<(Entries, usize)>,
     strip: RefCell<filmstrip::Strip>,
@@ -348,6 +354,7 @@ impl Interface {
             editor: editor::Shown::default(),
             details: details::Shown::default(),
             subtitles: RefCell::default(),
+            lyrics: lyrics::Shown::default(),
             songs: RefCell::default(),
             strip,
             recent: RefCell::default(),
@@ -457,6 +464,7 @@ impl Interface {
         }
         main.set_note(view.note.into());
         self.show_subtitles(view.subtitles);
+        self.lyrics.show(main, view.lyrics, view.lyrics_time);
         self.editor.show(main, view.editor);
         self.details.show(main, view.details);
         let number = view.preview.map_or(0, |preview| preview.number);

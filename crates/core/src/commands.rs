@@ -66,6 +66,8 @@ pub enum Command {
     Convert,
     /// Shows the next subtitles, or none after the last ones.
     NextSubtitles,
+    /// Shows the words of the song, or hides them.
+    Lyrics,
     /// Shows subtitles this many seconds later, or earlier if negative.
     ShiftSubtitles(f64),
     /// Makes subtitles this many times as large as usual.
@@ -395,6 +397,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Subtitles",
         shortcuts: &[plain(Key::Letter('s'))],
         make: Make::Plain(|| Command::NextSubtitles),
+    },
+    Entry {
+        name: "Lyrics",
+        shortcuts: &[plain(Key::Letter('y'))],
+        make: Make::Plain(|| Command::Lyrics),
     },
     Entry {
         name: "Sound earlier",
