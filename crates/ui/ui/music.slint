@@ -1,0 +1,182 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+// The open song: its cover, what it is, and its waveform, which is also where one seeks.
+
+import { Look } from "look.slint";
+import { App, Bubble, Drag, Icon, Icons } from "parts.slint";
+
+component Waveform {
+    in property <[float]> levels;
+    in property <float> progress;
+    in property <[float]> marks;
+    in property <[float]> bookmarks;
+    in property <string> value-text;
+    in property <bool> can-seek;
+    callback seek(part: float, step: Drag);
+
+    property <float> pointed: clamp(touch.mouse-x / root.width, 0, 1);
+    property <float> shown: touch.pressed ? root.pointed : clamp(root.progress, 0, 1);
+
+    accessible-role: slider;
+    accessible-label: "Position";
+    accessible-value: root.value-text;
+
+    for level[i] in root.levels: Rectangle {
+        x: root.width * i / root.levels.length;
+        y: (root.height - self.height) / 2;
+        width: max(1px, root.width / root.levels.length * 0.6);
+        height: max(3px, root.height * level);
+        border-radius: self.width / 2;
+        background: (i + 0.5) / root.levels.length <= root.shown ? Look.accent : Look.track;
+    }
+    for mark in root.marks: Rectangle {
+        x: root.width * clamp(mark, 0, 1) - self.width / 2;
+        width: 2px;
+        height: 100%;
+        background: Look.quiet;
+    }
+    for bookmark in root.bookmarks: Rectangle {
+        x: root.width * clamp(bookmark, 0, 1) - self.width / 2;
+        y: -10px;
+        width: 7px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Look.bookmark;
+    }
+    touch := TouchArea {
+        enabled: root.can-seek;
+        mouse-cursor: self.enabled ? MouseCursor.pointer : MouseCursor.default;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    root.seek(root.pointed, Drag.start);
+                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    root.seek(root.pointed, Drag.end);
+                }
+            }
+        }
+        moved => { root.seek(root.pointed, Drag.move); }
+    }
+    if root.can-seek && (touch.has-hover || touch.pressed): Bubble {
+        x: clamp(root.width * root.pointed - self.width / 2, 0px, root.width - self.width);
+        y: -34px;
+        text: App.time-at(root.pointed);
+    }
+}
+
+component Cover {
+    in property <image> picture;
+    border := Rectangle {
+        border-radius: 16px;
+        clip: true;
+        background: Look.panel;
+        if root.picture.width == 0: Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: parent.width * 30%;
+            shape: Icons.music;
+            colour: Look.quiet;
+        }
+        if root.picture.width > 0: Image {
+            width: 100%;
+            height: 100%;
+            source: root.picture;
+            image-fit: cover;
+            accessible-role: image;
+            accessible-label: "Cover";
+        }
+    }
+}
+
+component Line inherits Text {
+    color: Look.ink;
+    font-size: Look.large;
+    overflow: elide;
+}
+
+export component Music {
+    in property <image> cover;
+    in property <string> name;
+    in property <string> artist;
+    /// Such as "Harbour Songs · 2026 · FLAC 44.1 kHz".
+    in property <string> about;
+    in property <[float]> levels;
+    in property <float> progress;
+    in property <string> position;
+    in property <string> duration;
+    in property <[float]> marks;
+    in property <[float]> bookmarks;
+    in property <bool> can-seek;
+    /// Without a list beside it, the cover is the middle of the page.
+    in property <bool> alone;
+    callback seek(part: float, step: Drag);
+
+    property <length> wave-height: root.height < 420px ? 56px : 96px;
+    /// What the waveform and its times take.
+    property <length> below: root.wave-height + 28px;
+    property <length> words: 112px;
+    property <length> gap: root.height < 420px ? 16px : root.alone ? 24px : 40px;
+    property <length> art: max(96px, root.alone
+        ? min(360px, root.width, root.height - root.below - root.words - 2 * root.gap)
+        : min(280px, root.width * 45%, root.height - root.below - root.gap));
+    property <length> top: max(0px, (root.height - root.below - root.gap
+        - (root.alone ? root.art + root.words + root.gap : root.art)) / 2);
+    property <length> wave-top: root.top + root.art + (root.alone ? root.words + root.gap : 0px) + root.gap;
+
+    Cover {
+        x: root.alone ? (root.width - self.width) / 2 : 0px;
+        y: root.top;
+        width: root.art;
+        height: root.art;
+        picture: root.cover;
+    }
+    VerticalLayout {
+        x: root.alone ? 0px : root.art + 32px;
+        y: root.alone ? root.top + root.art + 24px : root.top + root.art - self.height;
+        width: root.alone ? root.width : root.width - self.x;
+        height: self.preferred-height;
+        spacing: 8px;
+        Line {
+            text: root.name;
+            font-size: root.art < 200px ? Look.heading : Look.title;
+            font-weight: 600;
+            horizontal-alignment: root.alone ? center : left;
+        }
+        if root.artist != "": Line {
+            text: root.artist;
+            horizontal-alignment: root.alone ? center : left;
+        }
+        if root.about != "": Line {
+            text: root.about;
+            color: Look.quiet;
+            font-size: Look.body;
+            horizontal-alignment: root.alone ? center : left;
+        }
+    }
+    Waveform {
+        y: root.wave-top;
+        width: 100%;
+        height: root.wave-height;
+        levels: root.levels;
+        progress: root.progress;
+        marks: root.marks;
+        bookmarks: root.bookmarks;
+        value-text: root.position + " of " + root.duration;
+        can-seek: root.can-seek;
+        seek(part, step) => { root.seek(part, step); }
+    }
+    Text {
+        y: root.wave-top + root.wave-height + 8px;
+        x: 0;
+        text: root.position;
+        color: Look.ink;
+        font-size: Look.small;
+    }
+    Text {
+        y: root.wave-top + root.wave-height + 8px;
+        x: root.width - self.width;
+        text: root.duration;
+        color: Look.quiet;
+        font-size: Look.small;
+    }
+}

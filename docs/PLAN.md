@@ -58,6 +58,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Settings and history | Settings in pages and a TOML file, changeable shortcuts (the Keyboard page, saved in `[shortcuts]`; Alt, Enter, Tab, Backspace and End can't be assigned, and Leave full screen keeps Escape), history, private mode | Panels have no thumbnails |
 | Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
 | Command palette | Ctrl+K, and on Windows a field in the title bar: commands that need nothing else, and up to five recent files | Not tried on Windows; its place on screen is fixed in three files (title-bar.slint, lib.rs, title_bar.rs) |
+| Music page | Cover from the file, or `cover`, `folder` or `front` (JPEG, PNG) beside it; artist, album, year and format; a waveform that is also the seek bar. The list shows only with two or more songs | With lyrics, or below 560 × 440, the ordinary seek bar takes over |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
 | Packaging | Windows installer and Explorer thumbnail DLL | Not signed, Slint notice missing |
 

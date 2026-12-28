@@ -21,6 +21,7 @@ mod reader;
 mod shots;
 mod subtitles;
 mod video;
+mod waveform;
 
 pub use about::AboutStream;
 pub use audio::{AudioDecoder, Samples, Sound};
@@ -37,6 +38,7 @@ pub use reader::{Message, Reader, Seek};
 pub use shots::{Shot, Shots};
 pub use subtitles::{Event, Progress, SubtitleReader};
 pub use video::{Output, VideoDecoder};
+pub use waveform::waveform;
 
 #[allow(warnings, clippy::all)]
 mod ff {

@@ -6,6 +6,7 @@
 //! The app describes what to show in a `View`. The interface draws it into a texture, which the
 //! render thread lays over the picture. What the user asked for waits in `take_actions`.
 
+mod art;
 mod details;
 mod editor;
 mod filmstrip;
@@ -23,6 +24,7 @@ use std::time::Duration;
 
 use medium_core::clock;
 use medium_core::commands::{self, Command, Keymap, Shortcut};
+use medium_core::formats::{self, Kind};
 use medium_core::history::Card;
 use medium_core::queue::{Entries, Queue, Repeat};
 use medium_core::settings::Settings;
@@ -38,6 +40,7 @@ mod generated {
     slint::include_modules!();
 }
 
+pub use art::{Art, WAVE_PARTS};
 pub use editor::{Edit, Editor, Panel};
 pub use filmstrip::{STRIP_HEIGHT, Tile, strip_reach};
 pub use generated::Page;
@@ -162,6 +165,8 @@ pub struct View<'a> {
     /// The command palette, while it is open.
     pub palette: Option<&'a Palette>,
     pub keyboard: &'a Keyboard,
+    /// For the page of a song.
+    pub art: Option<&'a Art>,
 }
 
 /// A small picture of one place in a video: red, green, blue and opacity in rows from the top,
@@ -296,6 +301,7 @@ pub struct Interface {
     recent: RefCell<Option<Recent>>,
     settings: settings::Page,
     palette: palette::Shown,
+    art: art::Shown,
     primary_key: &'static str,
     /// The keys that hints show.
     keymap: Rc<RefCell<Keymap>>,
@@ -398,6 +404,7 @@ impl Interface {
             recent: RefCell::default(),
             settings: settings::Page::default(),
             palette: palette::Shown::default(),
+            art: art::Shown::default(),
             primary_key,
             keymap,
         };
@@ -515,6 +522,7 @@ impl Interface {
         self.lyrics.show(main, view.lyrics, view.lyrics_time);
         self.editor.show(main, view.editor);
         self.details.show(main, view.details);
+        self.art.show(main, view.art);
         let (keymap, primary_key) = (&view.keyboard.keymap, self.primary_key);
         self.palette.show(main, view.palette, keymap, primary_key);
         main.set_faded(view.faded);
@@ -607,6 +615,10 @@ impl Interface {
         if view.page != Page::Sound {
             return;
         }
+        // A list of one song says nothing that the page doesn't.
+        let is_song = |path| !matches!(formats::kind_of(path), Some(Kind::Video | Kind::Picture));
+        let songs = queue.entries().iter().filter(|entry| is_song(&entry.path));
+        main.set_has_songs(songs.take(2).count() > 1);
         let mut shown = self.songs.borrow_mut();
         let is_new = shown.0 != *queue.entries();
         if is_new {

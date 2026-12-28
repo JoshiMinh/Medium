@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 
 mod adjusting;
+mod art;
 mod bookmarking;
 mod browsing;
 mod controls;
@@ -135,6 +136,8 @@ enum Event {
     Thumbnail(filmstrip::Made),
     /// A picture for the seek bar, of the file with this number.
     Preview(u64, Arc<medium_ui::Preview>),
+    /// What is known about the open song.
+    Art(u64, Arc<medium_ui::Art>),
     /// For the panel with this number.
     Panel(u64, panels::Message),
     /// What the picture with this number says about itself.
@@ -246,6 +249,7 @@ struct App {
     panels: panels::Panels,
     /// The pictures above the seek bar.
     previews: previews::Previews,
+    arts: art::Arts,
     /// The panel about the open file.
     details: details::Panel,
     slideshow: slideshow::Slideshow,
@@ -580,6 +584,7 @@ impl App {
         self.organising.renaming = None;
         self.current = Some(current);
         self.previews.close();
+        self.arts.close();
         self.panels.close();
         self.gpu_losses = 0;
         self.dragging = None;
@@ -1079,6 +1084,7 @@ impl App {
             bookmarks: self.bookmarks_shown(),
             editor: self.panels.view().map(Arc::new),
             preview: self.previews.picture(),
+            art: self.arts.found(),
             speed: self.stage.pace().0,
             can_play: shown.can_play,
             has_sound: shown.has_sound,
@@ -1255,6 +1261,7 @@ impl App {
             ("slowest look", ms(stats.slowest_look)),
             ("zoom", zoom),
             ("middle", middle),
+            ("art", self.arts.describe()),
             ("filmstrip", self.filmstrip.describe()),
             ("filmstrip filled", between(asked, self.filmstrip.filled())),
             ("picture", format!("{:.3} s", stats.picture.unwrap_or(-1.0))),
@@ -1514,6 +1521,7 @@ impl ApplicationHandler<Event> for App {
                     self.stage.drop_spare();
                 }
                 self.file = Some(file);
+                self.find_art();
                 self.passed_over = 0;
                 self.set_title(None);
                 self.record_shown();
@@ -1653,6 +1661,7 @@ impl ApplicationHandler<Event> for App {
             }
             Event::Thumbnail(made) => self.filmstrip.take(made),
             Event::Preview(file, picture) => self.previews.take(file, picture),
+            Event::Art(song, art) => self.arts.take(song, art),
             Event::Panel(session, message) => self.panel_message(session, message),
             Event::Details(number, rows) => self.take_details(number, rows),
             Event::Folder(path, folder) => {
@@ -1888,6 +1897,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         preloads: Arc::default(),
         filmstrip: Filmstrip::default(),
         previews: Default::default(),
+        arts: Default::default(),
         panels: Default::default(),
         details: Default::default(),
         slideshow: Default::default(),

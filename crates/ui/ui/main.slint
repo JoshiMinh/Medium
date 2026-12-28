@@ -5,6 +5,7 @@ import { Detail, Details } from "details.slint";
 import { Look } from "look.slint";
 import { Found, Palette } from "palette.slint";
 import { LyricsView, LyricsLines } from "lyrics.slint";
+import { Music } from "music.slint";
 import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
 import { App, Bubble, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
@@ -266,6 +267,8 @@ component Centred inherits VerticalLayout {
 
 component Controls {
     in property <bool> is-picture;
+    /// The page above has a waveform, so there is no seek bar here.
+    in property <bool> has-wave;
     in property <bool> can-browse;
     in property <bool> has-previous;
     in property <bool> has-next;
@@ -304,7 +307,7 @@ component Controls {
     property <length> edge: root.width < 640px ? 8px : 20px;
     property <length> inset: root.width < 640px ? 8px : 12px;
     property <length> dock-width: min(880px, root.width - 2 * root.edge);
-    property <length> dock-height: (root.can-seek ? 108px : 72px);
+    property <length> dock-height: (root.can-seek && !root.has-wave ? 108px : 72px);
     property <length> left: (root.width - root.dock-width) / 2 + root.inset;
     property <length> inner: root.dock-width - 2 * root.inset;
 
@@ -323,7 +326,7 @@ component Controls {
         TouchArea { }
     }
 
-    if root.can-seek: HorizontalLayout {
+    if root.can-seek && !root.has-wave: HorizontalLayout {
         x: root.left;
         y: root.height - 116px;
         width: root.inner;
@@ -562,6 +565,13 @@ export component Main inherits Window {
     in property <[Drawing]> drawings;
     /// The words of the song.
     in property <LyricsLines> lyrics;
+    /// What the page of a song shows of its file.
+    in property <image> cover;
+    in property <string> artist;
+    in property <string> about;
+    in property <[float]> wave;
+    /// The folder or list has more than one song.
+    in property <bool> has-songs;
     in property <float> subtitle-size: 1;
     /// The width of the video divided by its height.
     in property <float> shape: 1.7778;
@@ -619,7 +629,10 @@ export component Main inherits Window {
     property <bool> has-strip: root.page == Page.picture && root.strip.length > 0;
 
     /// The list of songs needs room beside the name of the open one.
-    property <bool> has-queue: root.page == Page.sound && root.can-browse && root.width >= 880px;
+    property <bool> has-queue: root.page == Page.sound && root.can-browse && root.has-songs && root.width >= 880px;
+    /// The cover and the waveform need room. Lyrics take their place.
+    property <bool> has-art: root.page == Page.sound && !root.lyrics.shown && !root.editing
+        && root.width >= 560px && root.height >= 440px;
     property <length> queue-top: root.bar > 0px ? 64px : 48px;
     property <length> queue-height: root.height - root.queue-top - 136px;
     property <length> song-height: 52px;
@@ -671,7 +684,7 @@ export component Main inherits Window {
         detail: root.problem-detail;
     }
     // With lyrics, they show the name above them.
-    if root.page == Page.sound && !root.lyrics.shown: Heading {
+    if root.page == Page.sound && !root.lyrics.shown && !root.has-art: Heading {
         x: root.width * 7.5%;
         y: (root.height - 128px - self.height) / 2;
         width: root.has-queue ? root.width * 45% : root.width * 85%;
@@ -753,6 +766,7 @@ export component Main inherits Window {
             width: 100%;
             height: 100%;
             is-picture: root.page == Page.picture;
+            has-wave: root.has-art;
             can-browse: root.can-browse;
             has-previous: root.has-previous;
             has-next: root.has-next;
@@ -809,6 +823,32 @@ export component Main inherits Window {
             has-current: root.strip-has-current;
             scrolled(steps) => { root.strip-scrolled(steps); }
         }
+    }
+
+    // Over the controls, which span the page.
+    if root.has-art: Music {
+        property <length> margin: max(root.width * 5%, 32px);
+        property <length> list: min(456px, root.width * 40%);
+        property <length> room: root.has-queue
+            ? root.width - self.list - 2 * self.margin - 32px
+            : root.width - 2 * self.margin;
+        x: root.has-queue ? self.margin : (root.width - self.width) / 2;
+        y: root.queue-top;
+        width: min(self.room, 760px);
+        height: max(0px, root.height - self.y - 116px);
+        alone: !root.has-queue;
+        cover: root.cover;
+        name: root.name;
+        artist: root.artist;
+        about: root.about;
+        levels: root.wave;
+        progress: root.progress;
+        position: root.position;
+        duration: root.duration;
+        marks: root.chapters;
+        bookmarks: root.bookmarks;
+        can-seek: root.can-seek;
+        seek(part, step) => { root.seek(part, step); }
     }
 
     // After the controls, so that the keyboard reaches them first.

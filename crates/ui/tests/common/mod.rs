@@ -95,6 +95,7 @@ pub const VIDEO: View = View {
     note: "",
     palette: None,
     keyboard: &NO_KEYS,
+    art: None,
     recent: &NOTHING,
 };
 

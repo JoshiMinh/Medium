@@ -154,6 +154,13 @@ pub const FLAC: Recipe = recipe(
     "-f lavfi -i sine=440:r=44100:d=3 -c:a flac",
 );
 
+/// A song with a cover inside and tags.
+pub const COVERED: Recipe = recipe(
+    "covered-3s.flac",
+    "-f lavfi -i sine=440:r=44100:d=3 -f lavfi -i color=red:s=64x64:d=1 -map 0 -map 1 -frames:v 1 \
+     -c:a flac -c:v png -disposition:v attached_pic -metadata artist=Tester -metadata album=Tones",
+);
+
 /// Long enough for the player to go on where one stopped, and small.
 pub const LONG: Recipe = recipe(
     "long-400s.mp4",

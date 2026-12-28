@@ -178,6 +178,14 @@ impl Input {
         self.best(ff::AVMEDIA_TYPE_VIDEO)
     }
 
+    /// The stream that holds a cover, if the file has one.
+    pub(crate) fn attached_picture(&self) -> Option<usize> {
+        (0..self.count()).find(|&index| {
+            let disposition = unsafe { (*self.source(index)).disposition };
+            disposition & ff::AV_DISPOSITION_ATTACHED_PIC as i32 != 0
+        })
+    }
+
     pub fn audio(&self) -> Result<Option<Stream>, Error> {
         self.best(ff::AVMEDIA_TYPE_AUDIO)
     }

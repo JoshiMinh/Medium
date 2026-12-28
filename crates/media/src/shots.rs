@@ -42,6 +42,24 @@ impl Shots {
         })
     }
 
+    /// The cover that a music file brings along, at most `width` wide, or nothing without one.
+    pub fn cover(path: &Path, width: u32) -> Result<Option<Shot>, String> {
+        crate::check_libraries()?;
+        let mut input = Input::open(path).map_err(|e| e.to_string())?;
+        let Some(index) = input.attached_picture() else {
+            return Ok(None);
+        };
+        let stream = input.stream(index).map_err(|e| e.to_string())?;
+        input.select(&[index]);
+        let decoder = VideoDecoder::software(stream).map_err(|e| e.to_string())?;
+        let mut shots = Self {
+            input,
+            decoder,
+            width: width.max(2),
+        };
+        shots.next(f64::NEG_INFINITY)
+    }
+
     /// Goes to the keyframe at or before a time.
     pub fn seek(&mut self, time: f64) -> Result<(), String> {
         self.input.seek(time.max(0.0)).map_err(|e| e.to_string())?;

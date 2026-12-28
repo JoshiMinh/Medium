@@ -21,8 +21,8 @@ use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_subtitles::Lyrics;
 use medium_ui::{
-    Action, CONTROLS_HEIGHT, Cursor, Editor, Interface, Keyboard, Page, Palette, Pointer, Preview,
-    Recent, STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
+    Action, Art, CONTROLS_HEIGHT, Cursor, Editor, Interface, Keyboard, Page, Palette, Pointer,
+    Preview, Recent, STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
@@ -59,6 +59,8 @@ pub struct State {
     pub bookmarks: Vec<f64>,
     /// The picture at the place under the pointer on the seek bar.
     pub preview: Option<Arc<Preview>>,
+    /// The cover, the tags and the waveform of the song.
+    pub art: Option<Arc<Art>>,
     /// The open panel.
     pub editor: Option<Arc<Editor>>,
     pub speed: f64,
@@ -541,6 +543,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             chapters: &state.chapters,
             bookmarks: &state.bookmarks,
             preview: state.preview.as_deref(),
+            art: state.art.as_deref(),
             editor: editor.as_ref(),
             speed: state.speed,
             volume: state.level,

@@ -1133,6 +1133,19 @@ fn changed_keys_are_kept_in_the_settings_file() {
 }
 
 #[test]
+fn shows_the_cover_and_the_waveform_of_a_song() {
+    // Alone, so that no other song follows.
+    let folder = test_media::folder("covered", &[("covered.flac", &test_media::COVERED)]);
+    let song = folder.unwrap().join("covered.flac");
+    let text = browse(&song, &["Play or pause", "Play or pause"]);
+    let art = value(&text, "art");
+    assert_eq!(
+        art, "cover 64 x 64, 120 bars, Tones \u{b7} FLAC 44.1 kHz",
+        "{text}"
+    );
+}
+
+#[test]
 fn a_broken_settings_file_stays_as_it_is() {
     let song = test_media::FLAC.file().unwrap();
     let file = settings_file("broken");
