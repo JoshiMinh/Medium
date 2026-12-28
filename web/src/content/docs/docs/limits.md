@@ -23,7 +23,7 @@ The app is in development. This page says what to expect today.
 
 - **ASS subtitles need libass** for their fonts, positions, movement and karaoke. Without it they appear as simple text. [How to add it](../build/#styled-subtitles-optional)
 - **Very elaborate ASS subtitles can lag behind the picture** in large windows. The video does not wait for them.
-- **Closed captions** inside the picture of a broadcast are not shown.
+- **Closed captions** inside the picture of a broadcast are shown only in their older kind (CEA-608), in its main language. They can be shifted later, not earlier.
 - **A `sub` file needs its `idx` file** beside it.
 
 ## Video

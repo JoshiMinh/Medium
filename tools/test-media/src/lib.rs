@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 pub mod camera;
+pub mod captions;
 pub mod subtitles;
 
 /// A file to make: its name, and what ffmpeg needs to make it.

@@ -193,6 +193,16 @@ fn replacement(format: &ff::AVPixFmtDescriptor) -> ff::AVPixelFormat {
 }
 
 impl Frame {
+    /// The closed captions that travel with this picture, as triplets of A53 data. Hardware
+    /// decoders give them too.
+    pub fn captions(&self) -> Option<&[u8]> {
+        let data =
+            unsafe { ff::av_frame_get_side_data(self.raw.0, ff::AV_FRAME_DATA_A53_CC).as_ref()? };
+        // The borrow of the frame keeps them alive.
+        (!data.data.is_null())
+            .then(|| unsafe { std::slice::from_raw_parts(data.data, data.size as usize) })
+    }
+
     pub(crate) fn new(
         mut raw: Raw,
         time: f64,

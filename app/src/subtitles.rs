@@ -2,6 +2,8 @@
 
 //! Which subtitles a video has, which of them are visible, and the threads that read them.
 
+mod captions;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
@@ -16,6 +18,8 @@ use medium_subtitles::{Content, Cues};
 use crate::messages::warn;
 use crate::names;
 use crate::stage::Stage;
+
+pub use captions::Captions;
 
 /// How far reading starts before the wanted time, in seconds. Few subtitles are visible longer.
 const BEFORE: f64 = 10.0;
@@ -161,6 +165,8 @@ enum Source {
         index: usize,
         is_alone: bool,
     },
+    /// Inside the pictures. They arrive with playback, so nothing reads them.
+    Captions,
 }
 
 /// Finds all subtitles of a video: files beside it, others that the user added, and those inside.
@@ -267,6 +273,8 @@ pub struct Subtitles {
     report: Report,
     choices: Vec<Choice>,
     chosen: Option<(usize, Arc<Track>)>,
+    /// The closed captions of the open video. The player fills them.
+    captions: Arc<Captions>,
     wanted: Wanted,
     /// Whether any appear before the user asks for them.
     shows: bool,
@@ -280,9 +288,11 @@ impl Subtitles {
         stage: Arc<Stage>,
         report: impl Fn(Result<(), String>) + Send + Sync + 'static,
     ) -> Self {
+        let report: Report = Arc::new(report);
         Self {
             stage,
-            report: Arc::new(report),
+            captions: Arc::new(Captions::new(report.clone())),
+            report,
             choices: Vec::new(),
             chosen: None,
             wanted: Wanted::Automatic,
@@ -305,6 +315,7 @@ impl Subtitles {
     /// Another file is being opened.
     pub fn close(&mut self) {
         self.choices.clear();
+        self.captions.close();
         self.give_up();
         self.delay = 0.0;
     }
@@ -312,7 +323,38 @@ impl Subtitles {
     /// Takes over what `find` found, and shows the best of it.
     pub fn offer(&mut self, choices: Vec<Choice>) {
         self.choices = choices;
+        self.list_captions();
         self.choose(self.preferred());
+    }
+
+    /// Where the player puts closed captions.
+    pub fn captions(&self) -> Arc<Captions> {
+        self.captions.clone()
+    }
+
+    /// Offers closed captions once the video turns out to have some, and shows them if the user
+    /// chose them for an earlier video.
+    pub fn notice_captions(&mut self) {
+        if let Some(at) = self.list_captions()
+            && self.wanted == Wanted::Named(self.choices[at].name.clone())
+        {
+            self.choose(Some(at));
+        }
+    }
+
+    /// Returns where they were added, if they were.
+    fn list_captions(&mut self) -> Option<usize> {
+        let is_listed = self.choices.iter().any(|c| c.source == Source::Captions);
+        if is_listed || !self.captions.found() {
+            return None;
+        }
+        let choice = Choice {
+            name: "Closed captions".into(),
+            source: Source::Captions,
+            is_wanted: false,
+        };
+        self.choices.push(choice.named_apart_from(&self.choices));
+        Some(self.choices.len() - 1)
     }
 
     /// Adds a file that the user opened, and shows it. Returns whether it has any subtitles.
@@ -366,9 +408,14 @@ impl Subtitles {
     fn choose(&mut self, choice: Option<usize>) {
         let owner = self.stage.change_overlays();
         self.chosen = choice.map(|at| {
+            let source = self.choices[at].source.clone();
+            if source == Source::Captions {
+                let track = self.captions.track();
+                track.with(|state| state.delay = self.delay);
+                return (at, track);
+            }
             let track = Arc::new(Track::default());
             track.with(|state| state.delay = self.delay);
-            let source = self.choices[at].source.clone();
             let (weak, stage) = (Arc::downgrade(&track), self.stage.clone());
             let report = self.report.clone();
             std::thread::spawn(move || {
@@ -400,7 +447,16 @@ impl Subtitles {
     /// Shows them later, or earlier if negative. Returns the whole delay in seconds.
     pub fn shift(&mut self, seconds: f64) -> f64 {
         // Rounded, so that many small steps end exactly where they should.
-        self.delay = ((self.delay + seconds) * 1000.0).round() / 1000.0;
+        let mut delay = ((self.delay + seconds) * 1000.0).round() / 1000.0;
+        // Closed captions come with their pictures, so they can't appear before them.
+        let chosen = self
+            .chosen
+            .as_ref()
+            .map(|(at, _)| &self.choices[*at].source);
+        if chosen == Some(&Source::Captions) && seconds < 0.0 {
+            delay = delay.max(self.delay.min(0.0));
+        }
+        self.delay = delay;
         if let Some((_, track)) = &self.chosen {
             track.with(|state| state.delay = self.delay);
             self.stage.redo_overlays();
@@ -418,6 +474,7 @@ fn read(
     report: &dyn Fn(Result<(), String>),
 ) -> Result<(), String> {
     match source {
+        Source::Captions => Ok(()),
         Source::Text(path) => {
             let size = fs::metadata(&path).map_err(|e| e.to_string())?.len();
             if size > medium_subtitles::MOST_BYTES {

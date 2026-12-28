@@ -10,6 +10,7 @@ use medium_platform::{Os, Platform};
 use medium_render::Content;
 
 use crate::stage::{self, Stage};
+use crate::subtitles::Captions;
 
 /// Frames this close before the requested time count as reaching it.
 const TOLERANCE: f64 = 0.0005;
@@ -72,6 +73,7 @@ pub struct Watching {
     catching_up: bool,
     /// Packets before the next keyframe are of no use.
     needs_key: bool,
+    captions: Arc<Captions>,
 }
 
 impl Watching {
@@ -82,6 +84,7 @@ impl Watching {
         reader: Arc<Reader>,
         stage: Arc<Stage>,
         description: Arc<Mutex<String>>,
+        captions: Arc<Captions>,
     ) -> Self {
         Self {
             decoder,
@@ -96,6 +99,7 @@ impl Watching {
             kept: Kept::default(),
             catching_up: false,
             needs_key: false,
+            captions,
         }
     }
 
@@ -174,6 +178,7 @@ impl Watching {
         if kept.starts_over {
             self.decoder.flush();
             self.skipped = None;
+            self.captions.jump(self.seek.generation);
         }
         self.needs_key = kept.lost;
         for packet in kept.packets {
@@ -189,10 +194,14 @@ impl Watching {
         self.kept = Kept::default();
         (self.catching_up, self.needs_key) = (false, false);
         self.seek = seek;
+        self.captions.jump(seek.generation);
         self.before = self.stage.before(seek.generation);
     }
 
     fn take(&mut self, frame: Frame) {
+        // Also of pictures that are not shown, because captions build up over many of them.
+        let generation = self.seek.generation;
+        self.captions.add(generation, frame.time, frame.captions());
         if let Some(before) = self.before {
             if frame.time < before - TOLERANCE {
                 self.skipped = Some(frame);

@@ -910,6 +910,7 @@ impl App {
             volume: self.volume.clone(),
             sound_track: self.sound_track.clone(),
             language: self.settings.language(Id::SoundLanguage),
+            captions: self.subtitles.captions(),
         };
         std::thread::spawn(move || {
             drop(old);
@@ -1482,7 +1483,10 @@ impl ApplicationHandler<Event> for App {
                     self.subtitles.name().unwrap_or("off")
                 ));
             }
-            Event::Subtitles(Ok(())) => self.controls.refresh(),
+            Event::Subtitles(Ok(())) => {
+                self.subtitles.notice_captions();
+                self.controls.refresh();
+            }
             Event::Subtitles(Err(problem)) => {
                 self.subtitles.give_up();
                 self.show_subtitle_problem(&problem);

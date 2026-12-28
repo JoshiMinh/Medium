@@ -121,6 +121,34 @@ impl Codec {
         }
     }
 
+    /// The decoder of closed captions, which needs no stream of a file. It shows each character
+    /// as it comes, instead of each screen once it is gone. Times are in milliseconds.
+    pub fn captions() -> Result<Self, Error> {
+        let decoder = unsafe { ff::avcodec_find_decoder(ff::AV_CODEC_ID_EIA_608) };
+        if decoder.is_null() {
+            check(ff::MEDIUM_NO_DECODER, "find a decoder of closed captions")?;
+        }
+        unsafe {
+            let codec = Self {
+                context: allocated(ff::avcodec_alloc_context3(decoder))?,
+                name: "software",
+                hardware: None,
+            };
+            let context = &mut *codec.context;
+            context.pkt_timebase = ff::AVRational { num: 1, den: 1000 };
+            // The first field has the main language. Left alone, the first one that comes counts.
+            for (name, value) in [(c"real_time", 1), (c"data_field", 0)] {
+                let set = ff::av_opt_set_int(context.priv_data, name.as_ptr(), value, 0);
+                check(set, "set up the decoder")?;
+            }
+            check(
+                ff::avcodec_open2(context, decoder, null_mut()),
+                "open the decoder",
+            )?;
+            Ok(codec)
+        }
+    }
+
     pub fn send(&mut self, packet: Option<&Packet>) -> Result<(), Error> {
         let packet = packet.map_or(null(), |p| p.0 as *const _);
         check(

@@ -8,6 +8,7 @@ use std::process::{Command, Output};
 use std::sync::{Condvar, Mutex};
 
 use test_media::Recipe;
+use test_media::captions;
 use test_media::subtitles::{SRT, STYLED, WITH_SUBTITLES, styled_file, with_subtitles};
 
 #[path = "window/playing.rs"]
@@ -809,6 +810,19 @@ fn shows_the_subtitles_that_a_video_contains() {
             });
         }
     });
+}
+
+#[test]
+fn shows_the_closed_captions_inside_the_pictures() {
+    let file = captions::video(captions::Codec::H264, "mp4").unwrap();
+    let file = file.to_str().unwrap();
+    // They are offered once they appear, and stay off until chosen.
+    let found = run(&[file, "--stats", "--exit-at-end"]);
+    assert_eq!(value(&assert_clean(&found), "subtitles"), "off");
+    let chosen = ["--at", "2", "Subtitles", "--stats", "--exit-at-end"];
+    let found = assert_clean(&run(&[&[file][..], &chosen].concat()));
+    assert_eq!(value(&found, "subtitles"), "Closed captions");
+    assert_eq!(value(&found, "subtitle text"), "WORLD");
 }
 
 /// A folder of its own for a test, with a history that is still empty.
