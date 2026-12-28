@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! medium convert FILE -o NEW [--quality 1..100]
-//! medium convert VIDEO_OR_SOUND -o NEW [--from TIME] [--to TIME]
+//! medium convert VIDEO_OR_SOUND -o NEW [--quality 1..100] [--max N] [--from TIME] [--to TIME]
 //! medium crop FILE (--rect X,Y,WIDTH,HEIGHT | --ratio 16:9) -o NEW
 //! medium resize FILE (--width N | --height N | --max N) -o NEW
 //! medium adjust FILE [--brightness N] [--contrast N] [--saturation N] -o NEW
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use medium_core::tools::NAMES;
 use medium_edit::{Adjustments, Change, Gif, Output, Picture, USUAL_QUALITY};
-use medium_media::{Cut, Keep, Shots};
+use medium_media::{Cut, Encoding, Keep, Shots};
 
 mod batch;
 mod help;
@@ -41,10 +41,20 @@ use crate::messages::{say, warn};
 
 #[derive(Debug, PartialEq)]
 pub enum Task {
-    Picture { change: Option<Change>, quality: u8 },
+    Picture {
+        change: Option<Change>,
+        quality: u8,
+    },
     Copy(Cut),
-    Convert { from: Option<f64>, to: Option<f64> },
-    Gif { from: Option<f64>, to: Option<f64> },
+    Convert {
+        from: Option<f64>,
+        to: Option<f64>,
+        encoding: Encoding,
+    },
+    Gif {
+        from: Option<f64>,
+        to: Option<f64>,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -142,7 +152,7 @@ impl Tool {
         let wrong = |why: &str| format!("{why}\nusage: medium {usage}");
 
         let (mut files, mut output, mut change) = (Vec::new(), None, None);
-        let (mut from, mut to, mut quality) = (None, None, USUAL_QUALITY);
+        let (mut from, mut to, mut quality, mut largest) = (None, None, None, None);
         let mut rest = arguments[1..].iter();
         while let Some(argument) = rest.next() {
             let text = argument.to_str();
@@ -153,7 +163,7 @@ impl Tool {
             let option = text.unwrap_or_default();
             let known: &[&str] = match tool {
                 "cut" => &["-o", "--from", "--to"],
-                "convert" => &["-o", "--from", "--to", "--quality"],
+                "convert" => &["-o", "--from", "--to", "--quality", "--max"],
                 "crop" => &["-o", "--rect", "--ratio"],
                 "resize" => &["-o", "--width", "--height", "--max"],
                 "adjust" => &["-o", "--brightness", "--contrast", "--saturation"],
@@ -176,12 +186,10 @@ impl Tool {
                 ("cut" | "convert", "--from") => from = Some(time(value).ok_or_else(bad)?),
                 ("cut" | "convert", "--to") => to = Some(time(value).ok_or_else(bad)?),
                 ("convert", "--quality") => {
-                    quality = value
-                        .parse()
-                        .ok()
-                        .filter(|q| (1..=100).contains(q))
-                        .ok_or_else(bad)?;
+                    let asked = value.parse().ok().filter(|q| (1..=100).contains(q));
+                    quality = Some(asked.ok_or_else(bad)?);
                 }
+                ("convert", "--max") => largest = Some(number()?),
                 ("crop", "--rect") => {
                     let parts: Option<Vec<u32>> =
                         value.split(',').map(|part| part.parse().ok()).collect();
@@ -263,16 +271,26 @@ impl Tool {
             "cut" => copy(Keep::All),
             "extract-audio" => copy(Keep::SoundOnly),
             "remove-audio" => copy(Keep::NoSound),
-            "convert" if is_media => Task::Convert { from, to },
+            "convert" if is_media => Task::Convert {
+                from,
+                to,
+                encoding: Encoding { quality, largest },
+            },
+            "convert" if kind == "gif" && (quality.is_some() || largest.is_some()) => {
+                return Err(wrong("a GIF has no --quality or --max"));
+            }
             // From a video. A picture becomes no GIF.
             "convert" if kind == "gif" => Task::Gif { from, to },
             "convert" if is_timed => return Err(wrong("a picture has no --from or --to")),
             "convert" => Task::Picture {
-                change: None,
-                quality,
+                change: largest.map(Change::Largest),
+                quality: quality.unwrap_or(USUAL_QUALITY),
             },
             _ if change.is_none() => return Err(wrong("say what to change")),
-            _ => Task::Picture { change, quality },
+            _ => Task::Picture {
+                change,
+                quality: USUAL_QUALITY,
+            },
         };
         Ok(Self {
             task,
@@ -307,11 +325,14 @@ impl Tool {
                 let (width, height) = picture.size();
                 Ok(format!("{saved}, {width}x{height}"))
             }
-            Task::Convert { from, to: until } => {
+            Task::Convert {
+                from,
+                to: until,
+                encoding,
+            } => {
                 let mut progress = Progress::new(&self.input);
-                medium_media::convert(&self.input, to, *from, *until, &mut |done| {
-                    progress.show(done)
-                })?;
+                let report = &mut |done| progress.show(done);
+                medium_media::convert(&self.input, to, *from, *until, *encoding, report)?;
                 Ok(saved)
             }
             Task::Gif { from, to: until } => {
@@ -450,6 +471,26 @@ mod tests {
             keep: Keep::All,
         };
         assert_eq!(cut.unwrap().task, Task::Copy(expected));
+        let small = parse(&[
+            "convert",
+            "a.mp4",
+            "--max",
+            "720",
+            "--quality",
+            "40",
+            "-o",
+            "b.mkv",
+        ]);
+        let expected = Task::Convert {
+            from: None,
+            to: None,
+            encoding: Encoding {
+                quality: Some(40),
+                largest: Some(720),
+            },
+        };
+        assert_eq!(small.unwrap().task, expected);
+        assert!(parse(&["convert", "a.mp4", "--max", "9", "-o", "b.gif"]).is_err());
         let turned = parse(&["rotate", "a.png", "90", "-o", "b.png"]).unwrap();
         let expected = Task::Picture {
             change: Some(Change::Rotate(90)),

@@ -929,7 +929,14 @@ impl App {
                             tools::write_gif(&input, to, from_time, to_time, &mut progress)
                                 .map(drop)
                         } else {
-                            medium_media::convert(&input, to, from_time, to_time, &mut progress)
+                            medium_media::convert(
+                                &input,
+                                to,
+                                from_time,
+                                to_time,
+                                Default::default(),
+                                &mut progress,
+                            )
                         }
                     })?;
                     Ok(Made::File(file_name(&output)))
