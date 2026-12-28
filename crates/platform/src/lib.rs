@@ -14,6 +14,8 @@ mod dialog;
 mod files;
 #[cfg(not(target_os = "windows"))]
 mod no_exclusive;
+#[cfg(not(target_os = "windows"))]
+mod no_media;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -33,8 +35,40 @@ pub use dialog::{choose_file, choose_folder};
 pub use files::{move_file, recycle, restore};
 #[cfg(not(target_os = "windows"))]
 pub use no_exclusive::ExclusiveSound;
+#[cfg(not(target_os = "windows"))]
+pub use no_media::MediaControls;
+#[cfg(target_os = "windows")]
+pub use windows::media::MediaControls;
 #[cfg(target_os = "windows")]
 pub use windows::sound::ExclusiveSound;
+
+/// A media key, or a button of the system for playback.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MediaButton {
+    Play,
+    Pause,
+    PlayOrPause,
+    Previous,
+    Next,
+}
+
+/// What the system shows about the program.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NowPlaying {
+    /// The open video or music, if it is one.
+    pub media: Option<Media>,
+    /// There is a file from which to go to the previous or next one.
+    pub can_step: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Media {
+    pub title: String,
+    pub is_video: bool,
+    pub playing: bool,
+    /// From 0 to 1, if the length is known.
+    pub progress: Option<f64>,
+}
 
 /// Makes the next samples for a sound device, the channels taking turns. The first is heard after
 /// the given time.

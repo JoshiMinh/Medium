@@ -14,6 +14,7 @@ mod history;
 mod holding;
 mod keys;
 mod lyrics;
+mod media_controls;
 mod media_details;
 mod memory;
 mod messages;
@@ -57,7 +58,7 @@ use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
 use medium_images::details::Row;
 use medium_media::Size;
-use medium_platform::{Os, Place, Platform, TitleBar, choose_file};
+use medium_platform::{MediaButton, MediaControls, Os, Place, Platform, TitleBar, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
 use medium_ui::{Action, Cursor, Page, Recent, Step, Zoom};
 use winit::application::ApplicationHandler;
@@ -124,6 +125,8 @@ enum Event {
     Chosen(Option<PathBuf>),
     /// Why the history can't be saved.
     History(String),
+    /// A media key, or a button of the taskbar or of the system's overlay.
+    Media(MediaButton),
     /// A file on a card of the start page is not there.
     Missing(PathBuf),
     /// A file that could not be opened was moved or deleted.
@@ -303,6 +306,8 @@ struct App {
     rendering: Option<Rendering>,
     file: Option<Opened>,
     controls: Controls,
+    /// None in the background, and where the system has nothing of this.
+    media: Option<MediaControls>,
     gpu: Arc<GpuPlace>,
     window: Option<Arc<Window>>,
 }
@@ -1402,6 +1407,7 @@ impl ApplicationHandler<Event> for App {
                     button_width: medium_ui::WINDOW_BUTTON_WIDTH,
                 };
                 Os::add_title_bar(&window, bar);
+                self.add_media_controls(&window);
                 self.maximised = window.is_maximized();
                 self.window = Some(Arc::new(window));
             }
@@ -1559,6 +1565,7 @@ impl ApplicationHandler<Event> for App {
                     self.look(|lens, room| lens.move_by(room, [x * scale, y * scale]));
                 }
             },
+            Event::Media(button) => self.press_media(events, button),
             Event::Chosen(path) => {
                 self.choosing = false;
                 if let Some(path) = path {
@@ -1729,6 +1736,7 @@ impl ApplicationHandler<Event> for App {
             self.follow_songs(now),
             self.follow_slideshow(now),
             self.follow_details(now),
+            self.follow_media(now),
         ];
         self.follow_strip();
         self.controls.show(self.interface_state());
@@ -1858,6 +1866,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         rendering: None,
         file: None,
         controls: Controls::default(),
+        media: None,
         gpu: Arc::default(),
         window: None,
     };
