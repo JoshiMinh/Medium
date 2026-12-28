@@ -11,6 +11,11 @@ export global App {
     in property <int> keys-revision;
     pure callback hint-at(name: string, revision: int) -> string;
     pure callback keys-at(name: string, revision: int) -> string;
+    pure callback word-at(text: string, revision: int) -> string;
+    /// A text that isn't written here, in the chosen language.
+    public pure function word(text: string) -> string {
+        return self.word-at(text, self.keys-revision);
+    }
     public pure function hint(name: string) -> string {
         return self.hint-at(name, self.keys-revision);
     }
@@ -79,6 +84,7 @@ export global Icons {
     out property <Shape> shield: { lines: "M12 3.5l7 2.5v5.5c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z" };
     out property <Shape> trash: { lines: "M5 7h14M9 7V5h6v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12" };
     out property <Shape> private: { lines: "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 4l16 16" };
+    out property <Shape> mini: { lines: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", solid: "M12 12h6v4h-6z" };
     out property <Shape> folder: { lines: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" };
 }
 
@@ -127,7 +133,7 @@ export component Bubble inherits Rectangle {
 export component Pressable inherits Rectangle {
     /// Nothing, if `pressed` does it all.
     in property <string> command;
-    in property <string> label: root.command;
+    in property <string> label: App.word(root.command);
     in property <bool> filled;
     in property <bool> enabled: true;
     /// How far the frame that shows the keyboard lies outside.

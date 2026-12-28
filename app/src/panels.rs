@@ -3,6 +3,7 @@
 //! The panels that edit a picture, trim a file and convert it. None of them changes the file that
 //! is open: each saves a new one beside it. Slow work runs on threads of its own.
 
+use medium_core::i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -304,7 +305,7 @@ impl Editing {
             f64::from(down) / f64::from(height),
         ];
         view.choice = self.ratio;
-        view.info = format!("{across} × {down} of {width} × {height}");
+        view.info = trf("{} × {} of {} × {}", &[&across, &down, &width, &height]);
         let other = |side: u32, of: u32, becomes: u32| {
             let value = u64::from(side) * u64::from(becomes) + u64::from(of) / 2;
             (value / u64::from(of.max(1))).max(1)
@@ -343,21 +344,23 @@ struct Trimming {
 impl Trimming {
     fn show(&self, view: &mut Editor) {
         view.span = [self.from / self.length, self.to / self.length];
-        view.info = format!(
+        view.info = trf(
             "Start {} · End {} · Length {}",
-            clock::written(self.from),
-            clock::written(self.to),
-            clock::written(self.to - self.from)
+            &[
+                &clock::written(self.from),
+                &clock::written(self.to),
+                &clock::written(self.to - self.from),
+            ],
         );
         let early = self
             .keyframe
             .filter(|key| view.choice != 1 && self.start + self.from - key > 0.5);
         view.note = match early {
-            Some(key) => format!(
+            Some(key) => trf(
                 "The picture can only start on a keyframe: this copy starts at {}.",
-                clock::written((key - self.start).max(0.0))
+                &[&clock::written((key - self.start).max(0.0))],
             ),
-            None => "No quality is lost.".into(),
+            None => tr("No quality is lost.").into(),
         };
     }
 }
@@ -389,8 +392,9 @@ impl Open {
             Work::Convert(_) => {
                 let kind = KINDS[self.view.choice.min(KINDS.len() - 1)];
                 let name = file_name(&free_name(&self.path, "converted", kind));
-                self.view.note = format!(
-                    "Saves {name} beside the original. Subtitles and other sound tracks are left out."
+                self.view.note = trf(
+                    "Saves {} beside the original. Subtitles and other sound tracks are left out.",
+                    &[&name],
                 );
             }
         }
@@ -777,7 +781,7 @@ impl App {
 
     fn save_panel(&mut self) {
         if self.panels.is_busy() {
-            return self.note("Another file is still being saved".into());
+            return self.note(tr("Another file is still being saved").into());
         }
         let events = self.events.clone();
         let Some(open) = &mut self.panels.open else {
@@ -863,7 +867,7 @@ impl App {
                 }
                 let (Some(from), Some(to)) = (tools::time(&view.first), tools::time(&view.second))
                 else {
-                    view.note = "Write times as 90, 1:30 or 0:01:30.".into();
+                    view.note = tr("Write times as 90, 1:30 or 0:01:30.").into();
                     return;
                 };
                 let (start, length) = (converting.start, converting.length);
@@ -874,7 +878,7 @@ impl App {
                     to.min(length)
                 };
                 if to - from < SHORTEST {
-                    view.note = "The end has to come after the start.".into();
+                    view.note = tr("The end has to come after the start.").into();
                     return;
                 }
                 let kind = KINDS[view.choice.min(KINDS.len() - 1)];
@@ -883,7 +887,7 @@ impl App {
                 let to_time = (to < length || start > 0.0).then_some(start + to);
                 converting.since = Some(Instant::now());
                 view.progress = Some(0.0);
-                view.info = "Converting…".into();
+                view.info = tr("Converting…").into();
                 self.panels.work(events, move |stop, tell| {
                     let mut told = Instant::now();
                     let mut progress = |part: f64| {
@@ -906,7 +910,7 @@ impl App {
             }
         };
         if !started {
-            self.note("The file could not be saved".into());
+            self.note(tr("The file could not be saved").into());
         }
     }
 
@@ -914,7 +918,7 @@ impl App {
         // A file that was saved is told about, even once its panel is gone.
         if session != self.panels.session {
             match message {
-                Message::Done(Ok(name)) => self.note(format!("Saved {name}")),
+                Message::Done(Ok(name)) => self.note(trf("Saved {}", &[&name])),
                 Message::Done(Err(problem)) if problem != "stopped" => {
                     self.note(crate::sentence(&problem));
                 }
@@ -947,12 +951,12 @@ impl App {
                 let spent = converting.since.map_or(0.0, |s| s.elapsed().as_secs_f64());
                 if part > 0.05 && spent > 2.0 {
                     let left = spent / part * (1.0 - part);
-                    view.info = format!("About {} left", clock::written(left));
+                    view.info = trf("About {} left", &[&clock::written(left)]);
                 }
             }
             (_, Message::Done(Ok(name))) => {
                 self.dismiss_panel();
-                return self.note(format!("Saved {name}"));
+                return self.note(trf("Saved {}", &[&name]));
             }
             (work, Message::Done(Err(problem))) => {
                 view.busy = false;
@@ -963,7 +967,7 @@ impl App {
                 }
                 open.refresh();
                 open.view.info = match problem.as_str() {
-                    "stopped" => "Stopped".into(),
+                    "stopped" => tr("Stopped").into(),
                     _ => crate::sentence(&problem),
                 };
                 // The other panels have their messages in the note.

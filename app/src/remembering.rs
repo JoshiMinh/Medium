@@ -2,6 +2,7 @@
 
 //! What was shown before: recording it, going on there, and forgetting it.
 
+use medium_core::i18n::tr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -182,8 +183,8 @@ impl App {
         self.private = !self.private;
         self.confirm_clear = None;
         self.note(match self.private {
-            true => "Private mode: nothing is remembered".into(),
-            false => "Private mode is off".into(),
+            true => tr("Private mode: nothing is remembered").into(),
+            false => tr("Private mode is off").into(),
         });
         self.set_title(None);
     }
@@ -193,7 +194,7 @@ impl App {
         let now = Instant::now();
         if self.confirm_clear.take().is_none_or(|until| until <= now) {
             self.confirm_clear = Some(now + CONFIRM);
-            return self.note("Clear history once more to forget everything".into());
+            return self.note(tr("Clear history once more to forget everything").into());
         }
         self.history.note(Change::Clear);
         self.history.save();
@@ -201,7 +202,7 @@ impl App {
         if let Some(current) = &mut self.current {
             current.kept = false;
         }
-        self.note("The history is cleared".into());
+        self.note(tr("The history is cleared").into());
     }
 
     /// What to open for the card of a kind.

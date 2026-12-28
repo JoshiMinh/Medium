@@ -11,6 +11,7 @@ mod details;
 mod editor;
 mod filmstrip;
 mod lyrics;
+mod menu;
 mod palette;
 mod settings;
 mod songs;
@@ -26,6 +27,7 @@ use medium_core::clock;
 use medium_core::commands::{self, Command, Keymap, Shortcut};
 use medium_core::formats::{self, Kind};
 use medium_core::history::Card;
+use medium_core::i18n;
 use medium_core::queue::{Entries, Queue, Repeat};
 use medium_core::settings::Settings;
 use medium_core::{Look, PRODUCT_NAME};
@@ -45,6 +47,7 @@ pub use editor::{Edit, Editor, Panel};
 pub use filmstrip::{STRIP_HEIGHT, Tile, strip_reach};
 pub use generated::Page;
 use generated::{App, Drag, Main};
+pub use menu::Menu;
 pub use palette::Palette;
 
 /// The keys of the commands, and what the settings page does with them.
@@ -167,6 +170,10 @@ pub struct View<'a> {
     pub keyboard: &'a Keyboard,
     /// For the page of a song.
     pub art: Option<&'a Art>,
+    /// The open list of subtitles or sound tracks.
+    pub menu: Option<&'a Menu>,
+    /// The window is small and stays over the others.
+    pub mini: bool,
 }
 
 /// A small picture of one place in a video: red, green, blue and opacity in rows from the top,
@@ -302,6 +309,9 @@ pub struct Interface {
     settings: settings::Page,
     palette: palette::Shown,
     art: art::Shown,
+    menu: menu::Shown,
+    /// The language that the texts are in.
+    language: Cell<&'static str>,
     primary_key: &'static str,
     /// The keys that hints show.
     keymap: Rc<RefCell<Keymap>>,
@@ -337,6 +347,7 @@ impl Interface {
             let keymap = keymap.clone();
             move |name, _| keymap.borrow().hint(&name, primary_key).into()
         });
+        app.on_word_at(|text, _| i18n::tr(&text).into());
         app.on_keys_at({
             let keymap = keymap.clone();
             move |name, _| keymap.borrow().shortcut(&name, primary_key).into()
@@ -405,6 +416,8 @@ impl Interface {
             settings: settings::Page::default(),
             palette: palette::Shown::default(),
             art: art::Shown::default(),
+            menu: menu::Shown::default(),
+            language: Cell::new("en"),
             primary_key,
             keymap,
         };
@@ -447,6 +460,15 @@ impl Interface {
         colors.set_accent(slint::Color::from_rgb_u8(red, green, blue));
         colors.set_motion(look.motion);
 
+        let language = i18n::code();
+        if self.language.replace(language) != language {
+            // English is what is written, so there is nothing to select then.
+            let _ = slint::select_bundled_translation(language);
+            let app = main.global::<App>();
+            app.set_keys_revision(app.get_keys_revision().wrapping_add(1));
+            // What was made with the texts is made again.
+            *self.recent.borrow_mut() = None;
+        }
         if *self.keymap.borrow() != view.keyboard.keymap {
             self.keymap.borrow_mut().clone_from(&view.keyboard.keymap);
             let app = main.global::<App>();
@@ -485,7 +507,7 @@ impl Interface {
             (_, name) => name,
         };
         main.set_bar_title(match view.recent.private {
-            true => format!("{title} - Private").into(),
+            true => format!("{title} - {}", i18n::tr("Private")).into(),
             false => title.into(),
         });
         self.show_recent(view.recent);
@@ -523,6 +545,8 @@ impl Interface {
         self.editor.show(main, view.editor);
         self.details.show(main, view.details);
         self.art.show(main, view.art);
+        self.menu.show(main, view.menu);
+        main.set_mini(view.mini);
         let (keymap, primary_key) = (&view.keyboard.keymap, self.primary_key);
         self.palette.show(main, view.palette, keymap, primary_key);
         main.set_faded(view.faded);
@@ -578,11 +602,11 @@ impl Interface {
         let card = |((name, kind), card): ((&str, &str), &Option<Card>)| {
             let card = card.clone().unwrap_or_default();
             generated::Recent {
-                kind: kind.into(),
+                kind: i18n::tr(kind).into(),
                 command: format!("Open recent={name}").into(),
                 title: card.title.into(),
                 detail: match card.is_missing {
-                    true => "Not found".into(),
+                    true => i18n::tr("Not found").into(),
                     false => card.detail.into(),
                 },
                 progress: card.progress.unwrap_or(-1.0) as f32,
@@ -604,7 +628,7 @@ impl Interface {
         main.set_can_browse(count > 1);
         main.set_has_previous(queue.neighbour(false).is_some());
         main.set_has_next(queue.neighbour(true).is_some());
-        main.set_place(format!("{number} of {count}").into());
+        main.set_place(i18n::trf("{} of {}", &[&number, &count]).into());
         main.set_can_shuffle(queue.goes_on() && count > 1);
         main.set_shuffled(queue.is_shuffled());
         main.set_repeat(match queue.repeat() {
@@ -627,7 +651,7 @@ impl Interface {
             main.set_songs(ModelRc::new(Songs(queue.entries().clone())));
         }
         main.set_queue_title(match queue.name() {
-            "" => "Queue".into(),
+            "" => i18n::tr("Queue").into(),
             name => name.into(),
         });
         main.set_current_song(number as i32 - 1);

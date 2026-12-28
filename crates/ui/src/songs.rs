@@ -4,6 +4,7 @@
 
 use medium_core::clock;
 use medium_core::formats::{self, Kind};
+use medium_core::i18n::{tr, trf};
 use medium_core::queue::Entries;
 use slint::{Model, ModelTracker};
 
@@ -38,19 +39,22 @@ pub fn total(entries: &Entries) -> String {
     let is_song = |path| formats::kind_of(path) == Some(Kind::Audio);
     let all_songs = entries.iter().all(|entry| is_song(&entry.path));
     let count = match (entries.len(), all_songs) {
-        (1, true) => "1 song".into(),
-        (1, false) => "1 file".into(),
-        (count, true) => format!("{count} songs"),
-        (count, false) => format!("{count} files"),
+        (1, true) => tr("1 song").into(),
+        (1, false) => tr("1 file").into(),
+        (count, true) => trf("{} songs", &[&count]),
+        (count, false) => trf("{} files", &[&count]),
     };
     let lengths = entries.iter().map(|entry| entry.length);
     match lengths.sum::<Option<f64>>() {
         Some(seconds) if seconds >= 3600.0 => {
             let minutes = (seconds / 60.0).round() as u64;
-            format!("{count}, {} h {} min", minutes / 60, minutes % 60)
+            trf(
+                "{}, {} h {} min",
+                &[&count, &(minutes / 60), &(minutes % 60)],
+            )
         }
         Some(seconds) if seconds > 0.0 => {
-            format!("{count}, {} min", (seconds / 60.0).round().max(1.0))
+            trf("{}, {} min", &[&count, &(seconds / 60.0).round().max(1.0)])
         }
         _ => count,
     }

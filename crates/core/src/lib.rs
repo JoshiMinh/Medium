@@ -8,6 +8,7 @@ pub mod commands;
 pub mod folder;
 pub mod formats;
 pub mod history;
+pub mod i18n;
 pub mod languages;
 pub mod naming;
 pub mod playlist;

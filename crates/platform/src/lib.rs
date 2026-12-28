@@ -84,6 +84,13 @@ pub trait Platform {
         }
     }
 
+    /// The language of the user, such as "vi-VN", if the system says.
+    fn language() -> Option<String> {
+        ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .into_iter()
+            .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+    }
+
     /// The folder for the settings of this user. It may not exist yet.
     fn settings_folder() -> Option<PathBuf>;
 

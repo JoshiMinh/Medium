@@ -6,6 +6,7 @@ import { Look } from "look.slint";
 import { Found, Palette } from "palette.slint";
 import { LyricsView, LyricsLines } from "lyrics.slint";
 import { Music } from "music.slint";
+import { TrackMenu } from "menu.slint";
 import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
 import { App, Bubble, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
@@ -50,96 +51,56 @@ export struct Recent {
     is-missing: bool,
 }
 
-/// An empty panel, or the file that was opened last, which one click opens again.
+/// An empty tile, or the file that was opened last, which one click opens again.
 component Card inherits VerticalLayout {
     in property <Recent> card;
     in property <length> wide;
     in property <length> high;
     in property <Shape> shape;
-    property <length> symbol: min(64px, root.wide * 45%);
     property <bool> has-file: root.card.title != "";
 
     width: root.wide;
-    alignment: center;
-    spacing: 2px;
+    alignment: start;
+    spacing: 4px;
 
-    if !root.has-file: Rectangle {
+    Pressable {
         width: root.wide;
         height: root.high;
-        border-radius: 16px;
-        border-width: 1px;
-        border-color: Look.line;
-        background: Look.panel;
-        Icon {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: root.symbol;
-            shape: root.shape;
-            colour: Look.quiet;
-        }
-        Text {
-            x: 16px;
-            y: 16px;
-            text: root.card.kind;
-            color: Look.quiet;
-            font-size: Look.small;
-        }
-    }
-    if root.has-file: Pressable {
-        width: root.wide;
-        height: root.high;
-        command: root.card.command;
-        label: root.card.kind + ": " + root.card.title + ", " + root.card.detail;
-        border-radius: 16px;
-        border-width: 1px;
-        border-color: Look.line;
+        command: root.has-file ? root.card.command : "";
+        label: root.has-file ? root.card.kind + ": " + root.card.title + ", " + root.card.detail : root.card.kind;
+        enabled: root.has-file;
+        border-radius: 12px;
         background: self.has-hover ? Look.hover : Look.panel;
         Icon {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: root.symbol;
+            width: 40px;
             shape: root.shape;
-            colour: root.card.is-missing ? Look.quiet : Look.ink;
-        }
-        Text {
-            x: 16px;
-            y: 16px;
-            text: root.card.kind;
-            color: Look.quiet;
-            font-size: Look.small;
-            accessible-role: none;
-        }
-        if root.card.progress >= 0: Rectangle {
-            x: 16px;
-            y: parent.height - 20px;
-            width: parent.width - 32px;
-            height: 4px;
-            border-radius: 2px;
-            background: Look.track;
-            Rectangle {
-                x: 0;
-                width: parent.width * root.card.progress;
-                border-radius: parent.border-radius;
-                background: Look.accent;
-            }
+            colour: root.has-file && !root.card.is-missing ? Look.ink : Look.quiet;
         }
     }
-    if root.has-file: Rectangle {
-        height: 10px;
+    Rectangle {
+        height: 4px;
+        background: root.has-file && root.card.progress >= 0 ? Look.track : transparent;
+        if root.has-file && root.card.progress >= 0: Rectangle {
+            x: 0;
+            width: parent.width * root.card.progress;
+            background: Look.accent;
+        }
     }
-    if root.has-file: Text {
+    Text {
         width: root.wide;
-        text: root.card.title;
-        color: Look.ink;
+        text: root.has-file ? root.card.title : root.card.kind;
+        color: root.has-file ? Look.ink : Look.quiet;
         font-size: Look.body;
         font-weight: 600;
         overflow: elide;
         accessible-role: none;
     }
-    if root.has-file: Text {
+    Text {
         width: root.wide;
-        text: root.card.detail;
-        color: root.card.is-missing ? Look.ink : Look.quiet;
+        text: root.has-file ? root.card.detail : @tr("Nothing yet");
+        color: Look.quiet;
         font-size: Look.small;
         overflow: elide;
         accessible-role: none;
@@ -152,47 +113,74 @@ component Start {
     in property <bool> history-on;
     in property <bool> has-history;
     in property <bool> confirms-clear;
-    property <length> margin: min(96px, root.width * 7.5%);
-    property <bool> wide: root.width >= 960px && root.height >= 480px;
-    property <length> column: min(432px, root.width * 40%);
-    /// The cards get smaller before they would cover the text.
-    property <float> scale: min(1, (root.width - root.margin - root.column - 80px) / 616px);
-    /// In a low window there is no room for the line at the bottom.
+    property <length> margin: min(80px, root.width * 6%);
+    property <length> inner: root.width - 2 * root.margin;
+    property <length> wide: min(260px, (root.inner - 52px) / 3);
+    /// In a low window there is only room for the box.
+    property <bool> has-cards: root.height >= 520px && root.width >= 640px;
     property <bool> has-line: root.height >= 400px;
 
-    VerticalLayout {
+    zone := Rectangle {
         x: root.margin;
-        y: 0;
-        width: root.wide ? root.column : root.width - 2 * root.margin;
-        height: root.height - (root.has-line ? 56px : 0px);
-        alignment: center;
-        spacing: 20px;
-        Heading { text: "Drop a file to open it"; }
-        Text {
-            text: "Video, music or pictures, anywhere in this window.";
-            color: Look.quiet;
-            font-size: Look.large;
-            wrap: word-wrap;
-        }
-        HorizontalLayout {
-            alignment: start;
-            padding-top: 8px;
-            spacing: 12px;
-            TextButton { command: "Open file"; shape: Icons.folder; filled: true; }
-            if root.width >= 400px: TextButton { command: "Settings"; shape: Icons.settings; }
+        y: root.has-cards ? 48px : 16px;
+        width: root.inner;
+        height: root.has-cards ? 232px : max(0px, root.height - (root.has-line ? 72px : 32px));
+        border-radius: 16px;
+        border-width: 2px;
+        border-color: Look.line;
+        VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            padding: 16px;
+            if zone.height >= 220px: HorizontalLayout {
+                alignment: center;
+                Icon {
+                    width: 32px;
+                    shape: Icons.folder;
+                    colour: Look.accent;
+                }
+            }
+            Text {
+                text: @tr("Drop a video, song or picture here");
+                color: Look.ink;
+                font-size: Look.heading;
+                font-weight: 600;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 12px;
+                TextButton { command: "Open file"; shape: Icons.folder; filled: true; }
+                if root.width >= 520px: Text {
+                    text: @tr("or press {}", App.keys("Open file"));
+                    color: Look.quiet;
+                    font-size: Look.small;
+                    vertical-alignment: center;
+                }
+            }
         }
     }
 
-    // Three panels that get smaller, like those of the logo.
-    if root.wide: HorizontalLayout {
-        x: parent.width - self.width - 56px;
+    if root.has-cards: Text {
+        x: root.margin;
+        y: 312px;
+        text: @tr("Continue");
+        color: Look.ink;
+        font-size: Look.heading;
+        font-weight: 600;
+    }
+    if root.has-cards: HorizontalLayout {
+        x: root.margin;
+        y: 352px;
         width: self.preferred-width;
-        spacing: 16px;
+        height: self.preferred-height;
+        spacing: 26px;
         for card[i] in root.cards: Card {
             card: card;
             shape: i == 0 ? Icons.video : i == 1 ? Icons.music : Icons.picture;
-            wide: (i == 0 ? 304px : i == 1 ? 176px : 104px) * root.scale;
-            high: min(i == 0 ? 432px : i == 1 ? 344px : 264px, root.height * 0.8 - 80px);
+            wide: root.wide;
+            high: min(150px, max(64px, root.height - 468px));
         }
     }
 
@@ -200,14 +188,14 @@ component Start {
     if root.has-line: HorizontalLayout {
         x: root.margin;
         y: root.height - 56px;
-        width: root.width - 2 * root.margin;
+        width: root.inner;
         height: 44px;
         spacing: 8px;
         if root.width >= 720px: Text {
             horizontal-stretch: 1;
-            text: root.private-mode ? "Private mode: nothing is remembered, and recent files are hidden."
-                : root.history-on ? "Recent files are remembered on this computer only."
-                : "Nothing you open is remembered.";
+            text: root.private-mode ? @tr("Private mode: nothing is remembered, and recent files are hidden.")
+                : root.history-on ? @tr("Recent files are remembered on this computer only.")
+                : @tr("Nothing you open is remembered.");
             color: Look.quiet;
             font-size: Look.small;
             vertical-alignment: center;
@@ -219,16 +207,20 @@ component Start {
         PlainButton {
             command: "Private mode";
             shape: Icons.private;
-            label: root.private-mode ? "End private mode" : "Private mode";
+            label: root.private-mode ? @tr("End private mode") : @tr("Private mode");
         }
         if root.has-history: PlainButton {
             command: "Clear history";
             shape: Icons.trash;
-            label: root.confirms-clear ? "Click again to clear" : "Clear history";
+            label: root.confirms-clear ? @tr("Click again to clear") : @tr("Clear history");
         }
         if !root.private-mode && root.width >= 480px: PlainButton {
             command: root.history-on ? "Set=history=off" : "Set=history=on";
-            label: root.history-on ? "Turn history off" : "Turn history on";
+            label: root.history-on ? @tr("Turn history off") : @tr("Turn history on");
+        }
+        if root.width >= 560px: PlainButton {
+            command: "Settings";
+            shape: Icons.settings;
         }
     }
 }
@@ -236,6 +228,7 @@ component Start {
 component Problem {
     in property <string> title;
     in property <string> detail;
+    in property <bool> has-next;
 
     VerticalLayout {
         width: min(704px, root.width - 64px);
@@ -251,11 +244,17 @@ component Problem {
         HorizontalLayout {
             alignment: start;
             padding-top: 12px;
+            spacing: 8px;
             TextButton {
                 command: "Open file";
-                label: "Open another file";
+                label: @tr("Open another file");
                 shape: Icons.folder;
                 filled: true;
+            }
+            if root.has-next: TextButton {
+                command: "Next";
+                label: @tr("Next file");
+                shape: Icons.next;
             }
         }
     }
@@ -269,6 +268,8 @@ component Controls {
     in property <bool> is-picture;
     /// The page above has a waveform, so there is no seek bar here.
     in property <bool> has-wave;
+    /// The window is small and stays over the others.
+    in property <bool> mini;
     in property <bool> can-browse;
     in property <bool> has-previous;
     in property <bool> has-next;
@@ -344,8 +345,8 @@ component Controls {
             value: root.progress;
             marks: root.chapters;
             bookmarks: root.bookmarks;
-            label: "Position";
-            value-text: root.position + " of " + root.duration;
+            label: @tr("Position");
+            value-text: @tr("{} of {}", root.position, root.duration);
             colour: Look.accent;
             shows-time: true;
             changed(part, step) => { root.seek(part, step); }
@@ -378,7 +379,7 @@ component Controls {
         }
         if root.can-play: IconButton {
             command: "Play or pause";
-            label: root.playing ? "Pause" : "Play";
+            label: root.playing ? @tr("Pause") : @tr("Play");
             shape: root.playing ? Icons.pause : Icons.play;
             filled: true;
         }
@@ -424,7 +425,7 @@ component Controls {
             Slider {
                 width: 120px;
                 value: root.zoom-part;
-                label: "Zoom";
+                label: @tr("Zoom");
                 value-text: root.scale;
                 changed(part, step) => { root.zoom(part); }
             }
@@ -435,7 +436,7 @@ component Controls {
         if root.is-picture && root.width >= 640px: Centred {
             PlainButton {
                 command: root.fits ? "Full size" : "Fit to window";
-                label: root.fits ? "Fit, " + root.scale : root.scale;
+                label: root.fits ? @tr("Fit, {}", root.scale) : root.scale;
             }
         }
         if root.is-picture: Centred {
@@ -444,7 +445,7 @@ component Controls {
         if root.has-sound: Centred {
             IconButton {
                 command: "Mute";
-                label: root.muted ? "Turn sound on" : "Mute";
+                label: root.muted ? @tr("Turn sound on") : @tr("Mute");
                 shape: root.muted ? Icons.muted : Icons.volume;
             }
         }
@@ -453,29 +454,31 @@ component Controls {
             Slider {
                 width: 88px;
                 value: root.muted ? 0 : root.volume;
-                label: "Volume";
+                label: @tr("Volume");
                 value-text: round(root.volume * 100) + "%";
                 changed(volume, step) => { root.set-volume(volume); }
             }
         }
         if root.has-subtitles: Centred {
             IconButton {
-                command: "Subtitles";
-                label: root.subtitles == "" ? "Subtitles: off" : "Subtitles: " + root.subtitles;
+                command: "Subtitle menu";
+                hint: App.hint("Subtitles");
+                label: root.subtitles == "" ? @tr("Subtitles: off") : @tr("Subtitles: {}", root.subtitles);
                 shape: root.subtitles == "" ? Icons.no-subtitles : Icons.subtitles;
             }
         }
         if root.sound-track != "" && root.width >= 560px: Centred {
             IconButton {
-                command: "Sound track";
-                label: "Sound track: " + root.sound-track;
+                command: "Sound menu";
+                hint: App.hint("Sound track");
+                label: @tr("Sound track: {}", root.sound-track);
                 shape: Icons.sound-track;
             }
         }
         if root.can-shuffle && root.width >= (root.sound-track == "" ? 760px : 820px): Centred {
             IconButton {
                 command: "Shuffle";
-                label: root.shuffled ? "Shuffle: on" : "Shuffle: off";
+                label: root.shuffled ? @tr("Shuffle: on") : @tr("Shuffle: off");
                 shape: Icons.shuffle;
                 is-on: root.shuffled;
             }
@@ -483,7 +486,7 @@ component Controls {
         if root.can-shuffle && root.width >= (root.sound-track == "" ? 760px : 820px): Centred {
             IconButton {
                 command: "Repeat";
-                label: root.repeat == Repeat.off ? "Repeat: off" : root.repeat == Repeat.all ? "Repeat: all" : "Repeat: this one";
+                label: root.repeat == Repeat.off ? @tr("Repeat: off") : root.repeat == Repeat.all ? @tr("Repeat: all") : @tr("Repeat: this one");
                 shape: root.repeat == Repeat.one ? Icons.repeat-one : Icons.repeat;
                 is-on: root.repeat != Repeat.off;
             }
@@ -499,6 +502,9 @@ component Controls {
         }
         if root.width >= 880px: Centred {
             IconButton { command: "Settings"; shape: Icons.settings; }
+        }
+        if root.mini || (root.width >= 640px && !root.fills-screen): Centred {
+            IconButton { command: "Mini window"; shape: Icons.mini; is-on: root.mini; }
         }
         Centred {
             IconButton {
@@ -572,6 +578,15 @@ export component Main inherits Window {
     in property <[float]> wave;
     /// The folder or list has more than one song.
     in property <bool> has-songs;
+    /// The window is small and stays over the others.
+    in property <bool> mini;
+    /// The open list: 1 of subtitles, 2 of sound tracks, 0 none.
+    in property <int> menu-kind;
+    in property <[string]> menu-items;
+    in property <int> menu-chosen;
+    in property <string> menu-delay;
+    in property <string> menu-size;
+    in property <bool> menu-night;
     in property <float> subtitle-size: 1;
     /// The width of the video divided by its height.
     in property <float> shape: 1.7778;
@@ -682,6 +697,7 @@ export component Main inherits Window {
         height: root.height - root.bar;
         title: root.problem-title;
         detail: root.problem-detail;
+        has-next: root.has-next;
     }
     // With lyrics, they show the name above them.
     if root.page == Page.sound && !root.lyrics.shown && !root.has-art: Heading {
@@ -767,6 +783,7 @@ export component Main inherits Window {
             height: 100%;
             is-picture: root.page == Page.picture;
             has-wave: root.has-art;
+            mini: root.mini;
             can-browse: root.can-browse;
             has-previous: root.has-previous;
             has-next: root.has-next;
@@ -874,6 +891,24 @@ export component Main inherits Window {
         height: max(0px, root.height - self.y - 140px);
         title: root.name;
         lines: root.lyrics;
+    }
+
+    // A click beside an open list closes it and does nothing else.
+    if root.menu-kind != 0 && root.has-controls: TouchArea {
+        clicked => { App.run(root.menu-kind == 1 ? "Subtitle menu" : "Sound menu"); }
+        scroll-event => { accept }
+    }
+    if root.menu-kind != 0 && root.has-controls: TrackMenu {
+        x: max(8px, (root.width + min(880px, root.width - 40px)) / 2 - self.width);
+        y: max(root.bar + 4px, root.height - self.height - 136px);
+        width: min(300px, root.width - 16px);
+        height: min(self.preferred-height, root.height - root.bar - 140px);
+        kind: root.menu-kind;
+        items: root.menu-items;
+        chosen: root.menu-chosen;
+        delay: root.menu-delay;
+        size: root.menu-size;
+        night: root.menu-night;
     }
 
     // Over the lyrics, because someone asked for it just now.

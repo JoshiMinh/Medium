@@ -400,6 +400,35 @@ impl Subtitles {
         self.choose(next);
     }
 
+    /// How much later than usual they appear, in seconds.
+    pub fn delay(&self) -> f64 {
+        self.delay
+    }
+
+    /// The names of all of them, in the order of the list.
+    pub fn names(&self) -> Vec<String> {
+        self.choices
+            .iter()
+            .map(|choice| choice.name.clone())
+            .collect()
+    }
+
+    /// Which of them are visible, counted from 1, or 0 for none.
+    pub fn number(&self) -> usize {
+        self.chosen.as_ref().map_or(0, |(at, _)| at + 1)
+    }
+
+    /// Shows those with this number, or none with 0.
+    pub fn pick(&mut self, number: usize) {
+        let at = number.checked_sub(1);
+        let at = at.filter(|at| *at < self.choices.len());
+        self.wanted = match at {
+            Some(at) => Wanted::Named(self.choices[at].name.clone()),
+            None => Wanted::Nothing,
+        };
+        self.choose(at);
+    }
+
     /// Hides subtitles that can't be read.
     pub fn give_up(&mut self) {
         self.choose(None);

@@ -198,8 +198,18 @@ impl Player {
     /// Goes on with the next sound track, and with the first one after the last. The pictures don't
     /// stop for it.
     pub fn next_sound_track(&mut self) -> Result<(), String> {
-        let next = (self.sound + 1) % self.sounds.len().max(1);
-        if next == self.sound || !self.has_sound_choice() {
+        self.choose_sound_track((self.sound + 1) % self.sounds.len().max(1))
+    }
+
+    /// The names of the sound tracks, and which of them plays.
+    pub fn sound_tracks(&self) -> (Vec<String>, usize) {
+        let names = self.sounds.iter().map(|track| track.name.clone());
+        (names.collect(), self.sound)
+    }
+
+    /// Plays a sound track, counted from 0.
+    pub fn choose_sound_track(&mut self, next: usize) -> Result<(), String> {
+        if next == self.sound || next >= self.sounds.len() || !self.has_sound_choice() {
             return Ok(());
         }
         let decoder = self.sounds[next].stream.copy().and_then(sound::decoder);

@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::formats::Kind;
+use crate::i18n;
 use crate::settings::{self, Id, Level, Value};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +63,16 @@ pub enum Command {
     NextSoundTrack,
     /// Turns night mode on or off.
     NightMode,
+    /// Opens the list of sound tracks, or closes it.
+    SoundMenu,
+    /// Plays a sound track of the file, counted from 1.
+    ChooseSoundTrack(usize),
+    /// Opens the list of subtitles, or closes it.
+    SubtitleMenu,
+    /// Shows subtitles of the list, counted from 1, or none with 0.
+    ChooseSubtitles(usize),
+    /// Makes the window small and keeps it over the others, or ends that.
+    MiniWindow,
     /// Opens the panel that edits the picture or trims the file, or closes it.
     Edit,
     /// Opens the panel that converts the file, or closes it.
@@ -463,6 +474,26 @@ pub const COMMANDS: &[Entry] = &[
         make: Make::Plain(|| Command::Mute),
     },
     Entry {
+        name: "Sound menu",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::SoundMenu),
+    },
+    Entry {
+        name: "Choose sound track",
+        shortcuts: &[],
+        make: Make::WithNumber(|number| Command::ChooseSoundTrack(number as usize)),
+    },
+    Entry {
+        name: "Subtitle menu",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::SubtitleMenu),
+    },
+    Entry {
+        name: "Choose subtitles",
+        shortcuts: &[],
+        make: Make::WithNumber(|number| Command::ChooseSubtitles(number as usize)),
+    },
+    Entry {
         name: "Sound track",
         shortcuts: &[plain(Key::Letter('b'))],
         make: Make::Plain(|| Command::NextSoundTrack),
@@ -626,6 +657,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Leave full screen",
         shortcuts: &[plain(Key::Escape)],
         make: Make::Plain(|| Command::LeaveFullScreen),
+    },
+    Entry {
+        name: "Mini window",
+        shortcuts: &[primary(Key::Letter('m'))],
+        make: Make::Plain(|| Command::MiniWindow),
     },
     Entry {
         name: "Minimise",
@@ -898,8 +934,8 @@ impl Keymap {
     pub fn hint(&self, name: &str, primary_key: &str) -> String {
         let name = name.split_once('=').map_or(name, |(name, _)| name);
         match self.shortcut(name, primary_key) {
-            keys if keys.is_empty() => name.into(),
-            keys => format!("{name} ({keys})"),
+            keys if keys.is_empty() => i18n::tr(name).into(),
+            keys => format!("{} ({keys})", i18n::tr(name)),
         }
     }
 

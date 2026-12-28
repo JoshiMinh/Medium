@@ -4,8 +4,10 @@
 //! they are needed.
 
 use medium_core::commands::{Keymap, Shortcut};
+use medium_core::i18n::{self, tr};
 use medium_core::queue::Repeat;
 use medium_core::settings::{Id, Value};
+use medium_platform::{Os, Platform};
 use medium_ui::Page;
 use winit::window::Theme;
 
@@ -73,8 +75,12 @@ impl App {
     pub fn toggle_thumbnails(&mut self) {
         let shows = !self.settings.is_on(Id::Thumbnails);
         self.set(Id::Thumbnails, Value::Switch(shows));
-        let state = if shows { "on" } else { "off" };
-        self.note(format!("Thumbnails: {state}"));
+        let state = if shows {
+            "Thumbnails: on"
+        } else {
+            "Thumbnails: off"
+        };
+        self.note(tr(state).into());
     }
 
     /// The user changed a setting.
@@ -85,6 +91,7 @@ impl App {
         self.memory.note(id);
         match id {
             Id::NightMode => self.volume.set_night(self.settings.is_on(id)),
+            Id::Language => self.choose_language(),
             Id::Theme => {
                 if let Some(window) = &self.window {
                     window.set_theme(self.theme());
@@ -98,6 +105,12 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Takes the language of the settings, or else that of the system.
+    pub fn choose_language(&self) {
+        let system = Os::language();
+        i18n::choose(self.settings.chosen_language(), system.as_deref());
     }
 
     pub fn prefer_subtitles(&mut self) {

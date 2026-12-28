@@ -95,7 +95,7 @@ export component Palette inherits Rectangle {
                 selection-background-color: Look.accent;
                 selection-foreground-color: Look.back;
                 accessible-role: text-input;
-                accessible-label: "Search commands and files";
+                accessible-label: @tr("Search commands and files");
                 edited => {
                     root.search = self.text;
                     root.selected = 0;
@@ -109,7 +109,7 @@ export component Palette inherits Rectangle {
             }
             if input.text == "": Text {
                 x: 48px;
-                text: "Search commands and files";
+                text: @tr("Search commands and files");
                 color: Look.quiet;
                 font-size: Look.large;
                 vertical-alignment: center;
@@ -190,7 +190,7 @@ export component Palette inherits Rectangle {
                 }
                 if root.found.length == 0: Text {
                     height: 44px;
-                    text: "Nothing has these words.";
+                    text: @tr("Nothing has these words.");
                     color: Look.quiet;
                     horizontal-alignment: center;
                     vertical-alignment: center;

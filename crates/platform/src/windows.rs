@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use medium_core::{Look, PRODUCT_NAME};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
 use windows::Win32::System::Threading::{
@@ -107,6 +108,16 @@ impl Platform for Os {
             accents: accents.map(|(dark, light)| [dark, light]),
             motion: motion.unwrap_or(true),
         }
+    }
+
+    #[allow(unsafe_code)] // A direct call to Windows.
+    fn language() -> Option<String> {
+        // As long as Windows says such a name can be.
+        let mut name = [0u16; 85];
+        let length = unsafe { GetUserDefaultLocaleName(&mut name) };
+        // The end of the text counts too.
+        let length = usize::try_from(length).ok()?.checked_sub(1)?;
+        String::from_utf16(name.get(..length)?).ok()
     }
 
     fn settings_folder() -> Option<PathBuf> {

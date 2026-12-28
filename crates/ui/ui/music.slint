@@ -18,7 +18,7 @@ component Waveform {
     property <float> shown: touch.pressed ? root.pointed : clamp(root.progress, 0, 1);
 
     accessible-role: slider;
-    accessible-label: "Position";
+    accessible-label: @tr("Position");
     accessible-value: root.value-text;
 
     for level[i] in root.levels: Rectangle {
@@ -83,7 +83,7 @@ component Cover {
             source: root.picture;
             image-fit: cover;
             accessible-role: image;
-            accessible-label: "Cover";
+            accessible-label: @tr("Cover");
         }
     }
 }
@@ -161,7 +161,7 @@ export component Music {
         progress: root.progress;
         marks: root.marks;
         bookmarks: root.bookmarks;
-        value-text: root.position + " of " + root.duration;
+        value-text: @tr("{} of {}", root.position, root.duration);
         can-seek: root.can-seek;
         seek(part, step) => { root.seek(part, step); }
     }

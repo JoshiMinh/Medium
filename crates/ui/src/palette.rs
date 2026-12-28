@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use medium_core::commands::{self, Keymap};
 use medium_core::formats::Kind;
+use medium_core::i18n::tr;
 use slint::{ModelRc, VecModel};
 
 use crate::generated::{Found, Main};
@@ -50,10 +51,17 @@ impl Shown {
 }
 
 fn rows(palette: &Palette, search: &str, keymap: &Keymap, primary_key: &str) -> Vec<Found> {
-    let mut rows: Vec<Found> = commands::search(search)
+    let mut names = commands::search(search);
+    // The names that are shown count too.
+    let translated = commands::search("")
+        .into_iter()
+        .filter(|name| commands::has_words(tr(name), search) && !names.contains(name));
+    let translated: Vec<_> = translated.collect();
+    names.extend(translated);
+    let mut rows: Vec<Found> = names
         .into_iter()
         .map(|name| Found {
-            title: name.into(),
+            title: tr(name).into(),
             keys: keymap.shortcut(name, primary_key).into(),
             command: name.into(),
             section: "".into(),
@@ -61,9 +69,9 @@ fn rows(palette: &Palette, search: &str, keymap: &Keymap, primary_key: &str) -> 
         })
         .collect();
     if let Some(first) = rows.first_mut() {
-        first.section = "Commands".into();
+        first.section = tr("Commands").into();
     }
-    let mut section = "Recent files";
+    let mut section = tr("Recent files");
     let files = palette.files.iter().filter_map(|(path, kind)| {
         let name = path.file_name()?.to_string_lossy();
         commands::has_words(&name, search).then(|| Found {

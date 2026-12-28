@@ -2,6 +2,7 @@
 
 //! Deletes, renames and moves the open file, and takes that back.
 
+use medium_core::i18n::{tr, trf};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
@@ -132,7 +133,7 @@ impl App {
         }
         let current = self.current.as_ref()?;
         if self.queue.is_playlist() || current.start != 0.0 || current.end.is_some() {
-            self.note("Files can't be changed from a playlist".into());
+            self.note(tr("Files can't be changed from a playlist").into());
             return None;
         }
         let path = current.path.clone();
@@ -228,7 +229,7 @@ impl App {
             return;
         }
         let Some(done) = self.organising.done.pop() else {
-            return self.note("There is nothing to undo".into());
+            return self.note(tr("There is nothing to undo").into());
         };
         self.start_job(match done {
             Done::Recycled { path, since } => Job::Restore { path, since },
@@ -372,13 +373,14 @@ impl App {
                 self.bookmarks.set_aside(&path);
                 self.list_again(&path);
                 let (name, key) = (file_name(&path), Os::PRIMARY_KEY);
-                self.note(format!(
-                    "{name} is in the Recycle Bin. {key}+Z brings it back"
+                self.note(trf(
+                    "{} is in the Recycle Bin. {}+Z brings it back",
+                    &[&name, &key],
                 ));
                 self.organising.done.push(Done::Recycled { path, since });
             }
             Job::Restore { path, .. } => {
-                self.note(format!("{} is back", file_name(&path)));
+                self.note(trf("{} is back", &[&file_name(&path)]));
                 self.bookmarks.put_back(&path);
                 self.open_file(path, None);
             }
@@ -394,13 +396,13 @@ impl App {
                     self.list_again(&from);
                 }
                 if undoes {
-                    self.note(format!("{} is back", file_name(&to)));
+                    self.note(trf("{} is back", &[&file_name(&to)]));
                     self.open_file(to, time);
                     return;
                 }
                 self.note(match to.parent() {
-                    Some(folder) if !is_rename => format!("Moved to {}", file_name(folder)),
-                    _ => format!("Renamed to {}", file_name(&to)),
+                    Some(folder) if !is_rename => trf("Moved to {}", &[&file_name(folder)]),
+                    _ => trf("Renamed to {}", &[&file_name(&to)]),
                 });
                 if is_rename && still_there {
                     self.open_file(to.clone(), time);

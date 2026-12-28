@@ -3,6 +3,7 @@
 //! What a video or music file is made of, and why some of it can't be played. Gathered when the
 //! file opens, and told to the user in the details panel, in a note, or instead of the file.
 
+use medium_core::i18n::trf;
 use std::sync::Mutex;
 
 use medium_images::details::Row;
@@ -165,12 +166,12 @@ impl About {
             add("Video", codec(video));
             if video.width > 0 && video.height > 0 {
                 let (width, height) = (video.width, video.height);
-                add("Resolution", format!("{width} × {height} pixels"));
+                add("Resolution", trf("{} × {} pixels", &[&width, &height]));
             }
             add("Frame rate", frame_rate(video.frame_rate));
             add("Video rate", rate(video.bit_rate));
             add("Decoder", decoder.into());
-            add("Dropped", format!("{dropped} pictures"));
+            add("Dropped", trf("{} pictures", &[&dropped]));
         }
         let track = sound.unwrap_or(0);
         if let Some(audio) = self.sounds.get(track) {

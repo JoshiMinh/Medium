@@ -6,6 +6,7 @@
 //! It has its own thread. So nothing waits while it is prepared, and if the GPU is lost in the
 //! middle of a drawing, what Slint leaves behind ends with the thread.
 
+use medium_core::i18n::trf;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -21,8 +22,8 @@ use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_subtitles::Lyrics;
 use medium_ui::{
-    Action, Art, CONTROLS_HEIGHT, Cursor, Editor, Interface, Keyboard, Page, Palette, Pointer,
-    Preview, Recent, STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
+    Action, Art, CONTROLS_HEIGHT, Cursor, Editor, Interface, Keyboard, Menu, Page, Palette,
+    Pointer, Preview, Recent, STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
@@ -61,6 +62,9 @@ pub struct State {
     pub preview: Option<Arc<Preview>>,
     /// The cover, the tags and the waveform of the song.
     pub art: Option<Arc<Art>>,
+    /// The open list of subtitles or sound tracks.
+    pub menu: Option<Menu>,
+    pub mini: bool,
     /// The open panel.
     pub editor: Option<Arc<Editor>>,
     pub speed: f64,
@@ -497,7 +501,8 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             || self.state.dropping
             || self.state.renaming.is_some()
             || self.state.palette.is_some()
-            || self.state.editor.is_some();
+            || self.state.editor.is_some()
+            || self.state.menu.is_some();
         (hides && !is_busy).then(|| self.used + rest)
     }
 
@@ -533,7 +538,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             page: state.page,
             awake,
             name: &state.name,
-            problem_title: &format!("{PRODUCT_NAME} can't open this file"),
+            problem_title: &trf("{} can't open this file", &[&PRODUCT_NAME]),
             problem_detail: &state.problem,
             can_play: state.can_play,
             has_sound: state.has_sound,
@@ -544,6 +549,8 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             bookmarks: &state.bookmarks,
             preview: state.preview.as_deref(),
             art: state.art.as_deref(),
+            menu: state.menu.as_ref(),
+            mini: state.mini,
             editor: editor.as_ref(),
             speed: state.speed,
             volume: state.level,

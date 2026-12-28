@@ -1,0 +1,124 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+// The lists of subtitles and of sound tracks.
+
+import { Look } from "look.slint";
+import { App, IconButton, Icons, Pressable } from "parts.slint";
+
+component Words inherits Text {
+    color: Look.ink;
+    font-size: Look.body;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Entry inherits Pressable {
+    in property <string> text;
+    in property <string> end;
+    in property <bool> chosen;
+    label: root.text;
+    height: 40px;
+    frame: 0px;
+    border-radius: 8px;
+    background: root.chosen ? Look.hover : self.usual-background;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        Words {
+            width: 12px;
+            text: root.chosen ? "\u{25cf}" : "";
+            color: Look.accent;
+        }
+        Words {
+            text: root.text;
+            horizontal-stretch: 1;
+        }
+        Words {
+            text: root.end;
+            color: Look.quiet;
+        }
+    }
+}
+
+component Stepper inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> down;
+    in property <string> up;
+    padding-left: 10px;
+    spacing: 4px;
+    height: 44px;
+    Words {
+        text: root.label;
+        color: Look.quiet;
+        horizontal-stretch: 1;
+    }
+    IconButton { command: root.down; shape: Icons.less; }
+    Words { text: root.value; }
+    IconButton { command: root.up; shape: Icons.more; at-edge: true; }
+}
+
+export component TrackMenu inherits Rectangle {
+    /// 1 for subtitles, 2 for sound tracks.
+    in property <int> kind;
+    in property <[string]> items;
+    /// The row that is in use.
+    in property <int> chosen;
+    in property <string> delay;
+    in property <string> size;
+    in property <bool> night;
+    preferred-height: column.preferred-height;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Look.line;
+    background: Look.back;
+    clip: true;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #00000059;
+
+    TouchArea { }
+    Flickable {
+        content-height: column.preferred-height;
+        column := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            Words {
+                height: 28px;
+                text: "  " + App.word(root.kind == 1 ? "Subtitles" : "Sound track");
+                color: Look.quiet;
+                font-size: Look.small;
+            }
+            for name[i] in root.items: Entry {
+                text: name;
+                chosen: root.chosen == i;
+                command: root.kind == 1 ? "Choose subtitles=\{i}" : "Choose sound track=\{i + 1}";
+            }
+            Rectangle {
+                height: 1px;
+                background: Look.line;
+            }
+            if root.kind == 1: Entry {
+                text: @tr("Add from a file…");
+                command: "Open file";
+            }
+            if root.kind == 1: Stepper {
+                label: @tr("Delay");
+                value: root.delay;
+                down: "Subtitles earlier";
+                up: "Subtitles later";
+            }
+            if root.kind == 1: Stepper {
+                label: @tr("Size");
+                value: root.size;
+                down: "Smaller subtitles";
+                up: "Larger subtitles";
+            }
+            if root.kind == 2: Entry {
+                text: @tr("Night mode");
+                end: root.night ? @tr("On") : @tr("Off");
+                command: "Night mode";
+            }
+        }
+    }
+}

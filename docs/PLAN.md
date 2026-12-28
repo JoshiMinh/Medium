@@ -59,6 +59,9 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
 | Command palette | Ctrl+K, and on Windows a field in the title bar: commands that need nothing else, and up to five recent files | Not tried on Windows; its place on screen is fixed in three files (title-bar.slint, lib.rs, title_bar.rs) |
 | Music page | Cover from the file, or `cover`, `folder` or `front` (JPEG, PNG) beside it; artist, album, year and format; a waveform that is also the seek bar. The list shows only with two or more songs | With lyrics, or below 560 × 440, the ordinary seek bar takes over |
+| Mini window | Ctrl+M: a 420 × 280 window that stays over the others | |
+| Track menus | Subtitles and sound tracks are picked from a list; S and B still go on to the next one | |
+| Languages | English and Vietnamese, after the system or the setting. One gettext file for each language (`crates/ui/lang`), read by the interface and by Rust | Messages from FFmpeg and Windows, and the command line, stay English |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
 | Packaging | Windows installer and Explorer thumbnail DLL | Not signed, Slint notice missing |
 
@@ -112,7 +115,7 @@ prototypes/   Phase 0 experiments, not reused
 6. Every seek carries a generation number, so stale frames are dropped.
 7. Paused or minimised means close to zero CPU and GPU.
 
-**One source for each fact:** the format registry (`crates/core/src/formats.rs`), the command registry (`commands.rs`), the settings schema (`settings.rs`), design tokens and, later, one translation catalogue.
+**One source for each fact:** the format registry (`crates/core/src/formats.rs`), the command registry (`commands.rs`), the settings schema (`settings.rs`), design tokens and one translation file for each language.
 
 **Code rules:** OS code only in `platform` and the named backends (`app/tests/source_rules.rs`); one library per job; no GPL or AGPL (`cargo deny`); no copied code; new files carry the StackBase copyright line; tests never open a visible window or take focus.
 

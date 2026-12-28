@@ -10,6 +10,7 @@ use crate::{Look, PRODUCT_NAME, languages};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Id {
     Theme,
+    Language,
     Thumbnails,
     Remember,
     FullScreen,
@@ -95,6 +96,19 @@ pub const SETTINGS: &[Entry] = &[
         section: LOOKS,
         level: Level::Short,
         kind: Kind::Choice(&[("system", "System"), ("light", "Light"), ("dark", "Dark")]),
+    },
+    Entry {
+        id: Id::Language,
+        key: "language",
+        title: "Language",
+        detail: "Of menus and messages.",
+        section: LOOKS,
+        level: Level::Short,
+        kind: Kind::Choice(&[
+            ("system", "System"),
+            ("en", "English"),
+            ("vi", "Ti\u{1ebf}ng Vi\u{1ec7}t"),
+        ]),
     },
     Entry {
         id: Id::Thumbnails,
@@ -560,6 +574,11 @@ impl Settings {
     }
 
     /// What the system wants, except where the user wants something else.
+    /// The language that the user chose, or nothing to follow the system.
+    pub fn chosen_language(&self) -> Option<&'static str> {
+        Some(self.choice(Id::Language)).filter(|code| *code != "system")
+    }
+
     pub fn look(&self, system: Look) -> Look {
         Look {
             dark: self.dark().unwrap_or(system.dark),

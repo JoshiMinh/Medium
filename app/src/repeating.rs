@@ -2,6 +2,7 @@
 
 //! Repeating the part between two points that the user marks.
 
+use medium_core::i18n::{tr, trf};
 use std::time::{Duration, Instant};
 
 use medium_core::clock;
@@ -79,12 +80,12 @@ impl App {
         let written = |time: f64| clock::written(time - from_entry);
         let marked = self.part.mark(self.stage.position());
         self.note(match marked {
-            Marked::Start(start) => format!("Repeat from {}", written(start)),
+            Marked::Start(start) => trf("Repeat from {}", &[&written(start)]),
             Marked::Both(start, end) => {
-                format!("Repeating {} to {}", written(start), written(end))
+                trf("Repeating {} to {}", &[&written(start), &written(end)])
             }
-            Marked::TooShort => "That part is too short to repeat".into(),
-            Marked::Nothing => "Not repeating a part".into(),
+            Marked::TooShort => tr("That part is too short to repeat").into(),
+            Marked::Nothing => tr("Not repeating a part").into(),
         });
         if let Marked::Both(start, _) = marked {
             self.seek(start - from_entry);

@@ -20,7 +20,7 @@ export component Rename inherits Rectangle {
         padding: 20px;
         spacing: 14px;
         Text {
-            text: "Rename";
+            text: @tr("Rename");
             color: Look.ink;
             font-size: Look.heading;
             font-weight: 600;
@@ -42,7 +42,7 @@ export component Rename inherits Rectangle {
                 selection-background-color: Look.accent;
                 selection-foreground-color: Look.back;
                 accessible-role: text-input;
-                accessible-label: "New name";
+                accessible-label: @tr("New name");
                 accepted => { App.run("Rename to=" + self.text); }
                 init => {
                     self.text = root.name;
@@ -57,7 +57,7 @@ export component Rename inherits Rectangle {
             PlainButton { command: "Rename"; label: "Cancel"; }
             PlainButton {
                 command: "Rename to=" + input.text;
-                label: "Rename";
+                label: @tr("Rename");
             }
         }
     }

@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use medium_core::commands::{self, Keymap};
+use medium_core::i18n::{tr, trf};
 use medium_core::settings::{Entry, Kind, Level, SETTINGS, Settings, Unit, Value};
 use slint::{Model, ModelRc, VecModel};
 
@@ -98,8 +99,8 @@ fn bindings(wanted: &Wanted, primary_key: &str) -> Vec<Binding> {
     }
     let keymap: &Keymap = &wanted.keyboard.keymap;
     let row = |name: &'static str| {
-        let keys = keymap.text(name, primary_key).join(" or ");
-        let text = format!("{name} {keys}");
+        let keys = keymap.text(name, primary_key).join(tr(" or "));
+        let text = format!("{name} {} {keys}", tr(name));
         if !commands::has_words(&text, &wanted.search) {
             return None;
         }
@@ -118,7 +119,8 @@ fn bindings(wanted: &Wanted, primary_key: &str) -> Vec<Binding> {
             && let Some(owner) = keymap.owner(pressed, name)
         {
             let shown = pressed.text(primary_key);
-            row.warning = format!("{shown} already runs \u{201c}{owner}\u{201d}.").into();
+            let owner = tr(owner);
+            row.warning = trf("{} already runs \u{201c}{}\u{201d}.", &[&shown, &owner]).into();
             row.take = format!("Assign keys={name}={}", pressed.text("Ctrl")).into();
         }
         Some(row)
@@ -141,7 +143,9 @@ fn rows(wanted: &Wanted) -> Vec<Setting> {
         (level, true) => is_here(entry) && (wanted.all || level == Level::Short),
         // The search looks everywhere, because nobody knows what is on which page.
         (_, false) => {
+            let words_shown = [entry.section, entry.title, entry.detail].map(tr);
             let text = [entry.section, entry.title, entry.detail, entry.key];
+            let text = [text.join(" "), words_shown.join(" ")];
             let text = text.join(" ").to_lowercase();
             words.iter().all(|word| text.contains(word.as_str()))
         }
@@ -152,7 +156,7 @@ fn rows(wanted: &Wanted) -> Vec<Setting> {
         let mut row = row(entry, wanted.settings.get(entry.id));
         // The page of a section has its name at the top already.
         if std::mem::replace(&mut section, entry.section) != entry.section && !words.is_empty() {
-            row.section = entry.section.into();
+            row.section = tr(entry.section).into();
         }
         row
     };
@@ -162,8 +166,8 @@ fn rows(wanted: &Wanted) -> Vec<Setting> {
 fn row(entry: &Entry, value: Value) -> Setting {
     let mut row = Setting {
         key: entry.key.into(),
-        title: entry.title.into(),
-        detail: entry.detail.into(),
+        title: tr(entry.title).into(),
+        detail: tr(entry.detail).into(),
         changed: value != entry.usual(),
         ..Setting::default()
     };
@@ -176,7 +180,7 @@ fn row(entry: &Entry, value: Value) -> Setting {
                 false => Control::List,
             };
             row.chosen = chosen as i32;
-            row.value = options[chosen].1.into();
+            row.value = tr(options[chosen].1).into();
         }
         Value::Number(number) => {
             row.control = Control::Number;
@@ -184,7 +188,7 @@ fn row(entry: &Entry, value: Value) -> Setting {
         }
     }
     let choice = |(name, label): (&str, &str)| Choice {
-        label: label.into(),
+        label: tr(label).into(),
         command: format!("Set={}={name}", entry.key).into(),
     };
     let options: Vec<Choice> = options.into_iter().map(choice).collect();

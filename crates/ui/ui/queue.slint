@@ -58,22 +58,22 @@ component Row inherits Pressable {
                 alignment: end;
                 IconButton {
                     command: "Move entry up=\{root.number}";
-                    label: "Move up";
-                    hint: "Move up";
+                    label: @tr("Move up");
+                    hint: @tr("Move up");
                     shape: Icons.up;
                     enabled: root.number > 1;
                 }
                 IconButton {
                     command: "Move entry down=\{root.number}";
-                    label: "Move down";
-                    hint: "Move down";
+                    label: @tr("Move down");
+                    hint: @tr("Move down");
                     shape: Icons.down;
                     enabled: root.number < root.count;
                 }
                 IconButton {
                     command: "Remove entry=\{root.number}";
-                    label: "Remove from the list";
-                    hint: "Remove";
+                    label: @tr("Remove from the list");
+                    hint: @tr("Remove");
                     shape: Icons.close;
                     at-edge: true;
                     enabled: !root.is-current;
@@ -132,19 +132,19 @@ export component Queue {
         }
         if root.changes: IconButton {
             command: "Add to list";
-            label: "Add a file";
-            hint: "Add a file";
+            label: @tr("Add a file");
+            hint: @tr("Add a file");
             shape: Icons.more;
         }
         if root.changes: IconButton {
             command: "Save list";
-            label: "Save the list";
-            hint: "Save as a playlist";
+            label: @tr("Save the list");
+            hint: @tr("Save as a playlist");
             shape: Icons.save;
         }
         IconButton {
-            label: root.changes ? "Done" : "Change the list";
-            hint: root.changes ? "Done" : "Change the list";
+            label: root.changes ? @tr("Done") : @tr("Change the list");
+            hint: root.changes ? @tr("Done") : @tr("Change the list");
             shape: Icons.arrange;
             is-on: root.changes;
             at-edge: true;

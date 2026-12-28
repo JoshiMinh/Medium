@@ -73,9 +73,9 @@ component Choice inherits Pressable {
     label: root.text;
     height: 40px;
     min-width: max(content.preferred-width + 16px, 44px);
-    border-radius: 6px;
+    border-radius: 8px;
     Rectangle {
-        border-radius: 6px;
+        border-radius: 8px;
         background: root.main ? Look.accent : root.chosen ? Look.accent.with-alpha(22%) : root.has-hover ? Look.hover : Look.panel;
         border-width: root.main ? 0px : root.chosen ? 2px : 1px;
         border-color: root.chosen ? Look.accent : Look.line;
@@ -134,7 +134,7 @@ component Field inherits HorizontalLayout {
     Rectangle {
         width: 84px;
         height: 36px;
-        border-radius: 6px;
+        border-radius: 8px;
         background: Look.panel;
         border-width: input.has-focus ? 2px : 1px;
         border-color: input.has-focus ? Look.accent : Look.line;
@@ -177,7 +177,7 @@ component Surface inherits TouchArea {
 component PictureEditor inherits Rectangle {
     in property <Editor> editor;
     property <length> side: min(320px, root.width * 45%);
-    property <length> room-width: root.width - root.side - 48px;
+    property <length> room-width: root.width - root.side - 64px;
     property <length> room-height: root.height - 88px;
     property <length> shown-width: min(root.room-width, root.room-height * max(root.editor.shape, 0.01));
     property <length> shown-height: root.shown-width / max(root.editor.shape, 0.01);
@@ -246,9 +246,15 @@ component PictureEditor inherits Rectangle {
     }
 
     Rectangle {
-        x: root.width - root.side;
+        x: root.width - root.side - 16px;
+        y: 12px;
         width: root.side;
+        height: root.height - 24px;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Look.line;
         background: Look.back;
+        clip: true;
         Flickable {
             x: 0;
             y: 0;
@@ -261,31 +267,31 @@ component PictureEditor inherits Rectangle {
                 alignment: start;
                 HorizontalLayout {
                     Words {
-                        text: "Edit picture";
+                        text: @tr("Edit picture");
                         font-size: Look.heading;
                         horizontal-stretch: 1;
                     }
                     IconButton {
-                        label: "Close";
-                        hint: "Close (Esc)";
+                        label: @tr("Close");
+                        hint: @tr("Close (Esc)");
                         shape: Icons.close;
                         at-edge: true;
                         pressed => { Editing.press("close", 0); }
                     }
                 }
-                Quiet { text: "Crop"; }
-                Choices { texts: ["Free", "Original", "1:1"]; what: "choice"; chosen: root.editor.choice; }
+                Quiet { text: @tr("Crop"); }
+                Choices { texts: [@tr("Free"), @tr("Original"), "1:1"]; what: "choice"; chosen: root.editor.choice; }
                 Choices { texts: ["4:3", "16:9", "9:16"]; what: "choice"; first: 3; chosen: root.editor.choice; }
-                Quiet { text: "Turn and flip"; }
-                Choices { texts: ["Left", "Right"]; shapes: [Icons.turn-left, Icons.rotate]; what: "turn"; chosen: -1; }
-                Choices { texts: ["Mirror", "Upside down"]; shapes: [Icons.mirror, Icons.flip]; what: "turn"; first: 2; chosen: -1; }
-                Quiet { text: "Size"; }
-                Field { label: "Width"; value: root.editor.first; what: "first"; alignment: start; }
-                Field { label: "Height"; value: root.editor.second; what: "second"; alignment: start; }
+                Quiet { text: @tr("Turn and flip"); }
+                Choices { texts: [@tr("Left"), @tr("Right")]; shapes: [Icons.turn-left, Icons.rotate]; what: "turn"; chosen: -1; }
+                Choices { texts: [@tr("Mirror"), @tr("Upside down")]; shapes: [Icons.mirror, Icons.flip]; what: "turn"; first: 2; chosen: -1; }
+                Quiet { text: @tr("Size"); }
+                Field { label: @tr("Width"); value: root.editor.first; what: "first"; alignment: start; }
+                Field { label: @tr("Height"); value: root.editor.second; what: "second"; alignment: start; }
                 for row in [
-                    { name: "Brightness", what: "brightness", value: root.editor.brightness },
-                    { name: "Contrast", what: "contrast", value: root.editor.contrast },
-                    { name: "Saturation", what: "saturation", value: root.editor.saturation },
+                    { name: @tr("Brightness"), what: "brightness", value: root.editor.brightness },
+                    { name: @tr("Contrast"), what: "contrast", value: root.editor.contrast },
+                    { name: @tr("Saturation"), what: "saturation", value: root.editor.saturation },
                 ]: VerticalLayout {
                     Quiet { text: row.name + (row.value == 0 ? "" : row.value > 0 ? " +" + row.value : " " + row.value); }
                     Slider {
@@ -295,23 +301,23 @@ component PictureEditor inherits Rectangle {
                         changed(part, step) => { Editing.press(row.what, round(part * 200) - 100); }
                     }
                 }
-                Quiet { text: "Save as"; }
+                Quiet { text: @tr("Save as"); }
                 Choices { texts: ["JPEG", "PNG", "WebP"]; what: "format"; chosen: root.editor.format; }
                 if root.editor.format == 0: HorizontalLayout {
                     spacing: 6px;
                     Choice {
                         text: "−";
-                        label: "Less quality";
+                        label: @tr("Less quality");
                         pressed => { Editing.press("quality", -5); }
                     }
                     Words {
-                        text: "Quality " + round(root.editor.quality);
+                        text: @tr("Quality {}", round(root.editor.quality));
                         horizontal-alignment: center;
                         horizontal-stretch: 1;
                     }
                     Choice {
                         text: "+";
-                        label: "More quality";
+                        label: @tr("More quality");
                         pressed => { Editing.press("quality", 5); }
                     }
                 }
@@ -327,14 +333,14 @@ component PictureEditor inherits Rectangle {
             padding-top: 8px;
             spacing: 8px;
             Choice {
-                text: root.editor.busy ? "Working…" : "Save a copy";
+                text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
                 shape: Icons.save;
                 main: true;
                 enabled: !root.editor.busy;
                 pressed => { Editing.press("go", 0); }
             }
             Quiet {
-                text: root.editor.note == "" ? "The original is never changed." : root.editor.note;
+                text: root.editor.note == "" ? @tr("The original is never changed.") : root.editor.note;
                 horizontal-alignment: center;
             }
         }
@@ -344,16 +350,21 @@ component PictureEditor inherits Rectangle {
 component TrimEditor inherits Rectangle {
     in property <Editor> editor;
     /// A narrow window has no room for icons beside the words.
-    property <bool> icons: root.width >= 800px;
+    property <bool> icons: root.width >= 830px;
     property <Shape> none: { lines: "", solid: "" };
     TouchArea {
         y: 0;
-        height: parent.height - panel.height;
+        height: panel.y;
         scroll-event => { accept }
     }
     panel := Rectangle {
-        y: parent.height - self.height;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 20px;
+        width: min(960px, parent.width - 24px);
         height: 208px;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Look.line;
         background: Look.back;
         TouchArea {
             scroll-event => { accept }
@@ -364,7 +375,7 @@ component TrimEditor inherits Rectangle {
             HorizontalLayout {
                 spacing: 16px;
                 Words {
-                    text: "Trim";
+                    text: @tr("Trim");
                     font-size: Look.large;
                 }
                 Words {
@@ -374,8 +385,8 @@ component TrimEditor inherits Rectangle {
                     overflow: elide;
                 }
                 IconButton {
-                    label: "Close";
-                    hint: "Close (Esc)";
+                    label: @tr("Close");
+                    hint: @tr("Close (Esc)");
                     shape: Icons.close;
                     at-edge: true;
                     pressed => { Editing.press("close", 0); }
@@ -430,19 +441,19 @@ component TrimEditor inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Choice {
-                    text: "Play the part";
+                    text: @tr("Play the part");
                     shape: root.icons ? Icons.play : root.none;
                     pressed => { Editing.press("play", 0); }
                 }
                 if !root.editor.sound-only: Choices {
-                    texts: ["Picture and sound", "Sound only", "No sound"];
+                    texts: [@tr("Picture and sound"), @tr("Sound only"), @tr("No sound")];
                     shapes: root.icons ? [Icons.video, Icons.music, Icons.muted] : [];
                     what: "choice";
                     chosen: root.editor.choice;
                 }
                 Rectangle { horizontal-stretch: 1; }
                 Choice {
-                    text: root.editor.busy ? "Working…" : "Save a copy";
+                    text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
                     shape: root.icons ? Icons.save : root.none;
                     main: true;
                     enabled: !root.editor.busy;
@@ -465,7 +476,7 @@ component ConvertEditor inherits Rectangle {
         height: min(column.preferred-height, parent.height - 24px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        border-radius: 12px;
+        border-radius: 16px;
         border-width: 1px;
         border-color: Look.line;
         background: Look.back;
@@ -477,31 +488,31 @@ component ConvertEditor inherits Rectangle {
                 spacing: 10px;
                 HorizontalLayout {
                     Words {
-                        text: "Convert";
+                        text: @tr("Convert");
                         font-size: Look.heading;
                         horizontal-stretch: 1;
                     }
                     IconButton {
-                        label: "Close";
-                        hint: "Close (Esc)";
+                        label: @tr("Close");
+                        hint: @tr("Close (Esc)");
                         shape: Icons.close;
                         at-edge: true;
                         pressed => { Editing.press("close", 0); }
                     }
                 }
                 Quiet { text: root.editor.title; }
-                if !root.editor.sound-only: Quiet { text: "Video (AV1 and Opus, slow)"; }
+                if !root.editor.sound-only: Quiet { text: @tr("Video (AV1 and Opus, slow)"); }
                 if !root.editor.sound-only: Choices { texts: ["MP4", "WebM", "MKV"]; shapes: [Icons.video, Icons.video, Icons.video]; what: "choice"; chosen: root.editor.choice; }
-                if !root.editor.sound-only: Quiet { text: "Moving picture (30 s at most)"; }
+                if !root.editor.sound-only: Quiet { text: @tr("Moving picture (30 s at most)"); }
                 if !root.editor.sound-only: Choices { texts: ["GIF"]; shapes: [Icons.picture]; what: "choice"; first: 3; chosen: root.editor.choice; alignment: start; }
-                Quiet { text: "Sound only"; }
+                Quiet { text: @tr("Sound only"); }
                 Choices { texts: ["MP3", "Opus", "FLAC", "WAV"]; shapes: [Icons.music, Icons.music, Icons.music, Icons.music]; what: "choice"; first: 4; chosen: root.editor.choice; }
-                Quiet { text: "Part"; }
+                Quiet { text: @tr("Part"); }
                 HorizontalLayout {
                     spacing: 16px;
                     alignment: start;
-                    Field { label: "From"; value: root.editor.first; what: "first"; }
-                    Field { label: "To"; value: root.editor.second; what: "second"; }
+                    Field { label: @tr("From"); value: root.editor.first; what: "first"; }
+                    Field { label: @tr("To"); value: root.editor.second; what: "second"; }
                 }
                 Quiet { text: root.editor.note; }
                 if root.running: Rectangle {
@@ -524,12 +535,12 @@ component ConvertEditor inherits Rectangle {
                         overflow: elide;
                     }
                     Choice {
-                        text: root.running ? "Stop" : "Cancel";
+                        text: root.running ? @tr("Stop") : @tr("Cancel");
                         shape: root.running ? Icons.stop : Icons.close;
                         pressed => { Editing.press(root.running ? "stop" : "close", 0); }
                     }
                     Choice {
-                        text: "Convert";
+                        text: @tr("Convert");
                         shape: Icons.convert;
                         main: true;
                         enabled: !root.running;

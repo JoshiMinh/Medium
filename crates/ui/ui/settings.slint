@@ -181,8 +181,8 @@ component Changer inherits HorizontalLayout {
     if root.setting.changed: Centred {
         IconButton {
             command: "Reset=" + root.setting.key;
-            label: "Reset " + root.setting.title;
-            hint: "As usual";
+            label: @tr("Reset {}", root.setting.title);
+            hint: @tr("As usual");
             shape: Icons.undo;
             changed has-focus => { if (self.has-focus) { root.reached(); } }
         }
@@ -374,8 +374,8 @@ component KeyRow {
                         padding-right: 10px;
                         Text {
                             text: root.binding.waiting
-                                ? (root.narrow ? "Press keys…" : "Press the new keys… Esc cancels")
-                                : root.binding.keys == "" ? "None" : root.binding.keys;
+                                ? (root.narrow ? @tr("Press keys…") : @tr("Press the new keys… Esc cancels"))
+                                : root.binding.keys == "" ? @tr("None") : root.binding.keys;
                             color: root.binding.keys == "" && !root.binding.waiting ? Look.quiet : Look.ink;
                             font-size: Look.small;
                             vertical-alignment: center;
@@ -388,8 +388,8 @@ component KeyRow {
                 width: 44px;
                 if root.binding.reset != "": IconButton {
                     command: root.binding.reset;
-                    label: "Reset the keys for " + root.binding.name;
-                    hint: "As usual";
+                    label: @tr("Reset the keys for {}", App.word(root.binding.name));
+                    hint: @tr("As usual");
                     at-edge: true;
                     shape: Icons.undo;
                     changed has-focus => { if (self.has-focus) { root.reached(); } }
@@ -399,8 +399,8 @@ component KeyRow {
                 alignment: center;
                 IconButton {
                     command: root.binding.change;
-                    label: "Change the keys for " + root.binding.name;
-                    hint: "Change";
+                    label: @tr("Change the keys for {}", App.word(root.binding.name));
+                    hint: @tr("Change");
                     at-edge: true;
                     shape: Icons.edit;
                     is-on: root.binding.waiting;
@@ -421,7 +421,7 @@ component KeyRow {
             }
             PlainButton {
                 command: root.binding.take;
-                label: "Use it here instead";
+                label: @tr("Use it here instead");
                 background: self.has-hover ? Look.hover : Look.panel;
             }
         }
@@ -482,7 +482,7 @@ export component Settings {
             height: 44px;
             spacing: 16px;
             if !root.narrow: Text {
-                text: root.search != "" && !root.is-keyboard ? "Settings" : root.section;
+                text: root.search != "" && !root.is-keyboard ? @tr("Settings") : App.word(root.section);
                 color: Look.ink;
                 font-size: 28px;
                 font-weight: 600;
@@ -507,11 +507,11 @@ export component Settings {
                     selection-background-color: Look.accent;
                     selection-foreground-color: Look.back;
                     accessible-role: text-input;
-                    accessible-label: root.is-keyboard ? "Search commands or keys" : "Search settings";
+                    accessible-label: root.is-keyboard ? @tr("Search commands or keys") : @tr("Search settings");
                 }
                 if input.text == "": Text {
                     x: 14px;
-                    text: root.is-keyboard ? "Search commands or keys" : "Search settings";
+                    text: root.is-keyboard ? @tr("Search commands or keys") : @tr("Search settings");
                     color: Look.quiet;
                     font-size: Look.body;
                     accessible-role: none;
@@ -519,7 +519,7 @@ export component Settings {
             }
             PlainButton {
                 command: "Settings";
-                label: "Done";
+                label: @tr("Done");
                 background: self.has-hover ? Look.hover : Look.panel;
             }
         }
@@ -538,7 +538,7 @@ export component Settings {
                 { name: "Keyboard", shape: Icons.keyboard },
                 { name: "Privacy", shape: Icons.shield },
             ]: NavItem {
-                label: page.name;
+                label: App.word(page.name);
                 shape: page.shape;
                 small: root.small-nav;
                 current: root.section == page.name && (root.search == "" || root.is-keyboard);
@@ -575,7 +575,7 @@ export component Settings {
                 if root.is-keyboard && root.bindings.length == 0: VerticalLayout {
                     padding-top: 32px;
                     Text {
-                        text: "No command has these words or keys.";
+                        text: @tr("No command has these words or keys.");
                         color: Look.quiet;
                         font-size: Look.large;
                         wrap: word-wrap;
@@ -586,7 +586,7 @@ export component Settings {
                     padding-top: 20px;
                     PlainButton {
                         command: "Reset keys=";
-                        label: "Reset all keys";
+                        label: @tr("Reset all keys");
                         shape: Icons.undo;
                         background: self.has-hover ? Look.hover : Look.panel;
                     }
@@ -599,7 +599,7 @@ export component Settings {
                 if !root.is-keyboard && root.settings.length == 0: VerticalLayout {
                     padding-top: 32px;
                     Text {
-                        text: "No setting has these words.";
+                        text: @tr("No setting has these words.");
                         color: Look.quiet;
                         font-size: Look.large;
                         wrap: word-wrap;
@@ -609,7 +609,7 @@ export component Settings {
                     alignment: start;
                     padding-top: 20px;
                     more := PlainButton {
-                        label: root.all ? "Show fewer settings" : "Show all settings";
+                        label: root.all ? @tr("Show fewer settings") : @tr("Show all settings");
                         background: self.has-hover ? Look.hover : Look.panel;
                         pressed => { root.all = !root.all; }
                         changed has-focus => {
@@ -624,7 +624,7 @@ export component Settings {
                     spacing: 12px;
                     PlainButton {
                         command: "Private mode";
-                        label: root.private-mode ? "End private mode" : "Private mode";
+                        label: root.private-mode ? @tr("End private mode") : @tr("Private mode");
                         background: self.has-hover ? Look.hover : Look.panel;
                         changed has-focus => {
                             if (self.has-focus) { root.reveal(rows.content-height - 80px, 80px); }
@@ -632,7 +632,7 @@ export component Settings {
                     }
                     PlainButton {
                         command: "Clear history";
-                        label: root.confirms-clear ? "Click again to clear" : "Clear history";
+                        label: root.confirms-clear ? @tr("Click again to clear") : @tr("Clear history");
                         background: self.has-hover ? Look.hover : Look.panel;
                         changed has-focus => {
                             if (self.has-focus) { root.reveal(rows.content-height - 80px, 80px); }

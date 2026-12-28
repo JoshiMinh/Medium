@@ -2,6 +2,7 @@
 
 //! The way through a folder or playlist: what comes next, and when.
 
+use medium_core::i18n::{tr, trf};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -40,8 +41,10 @@ impl App {
             (current.asked, current.automatic) = (asked, true);
         }
         if left_out > 0 {
-            let end = if left_out == 1 { "" } else { "es" };
-            self.note(format!("Left out {left_out} internet address{end}"));
+            self.note(match left_out {
+                1 => tr("Left out 1 internet address").into(),
+                count => trf("Left out {} internet addresses", &[&count]),
+            });
         }
     }
 
@@ -157,7 +160,7 @@ impl App {
     pub fn add_to_list(&mut self, path: PathBuf) {
         match formats::kind_of(&path) {
             Some(Kind::Audio | Kind::Video) => self.queue.add(Entry::file(path)),
-            _ => self.note("Only music and videos can be added to the list".into()),
+            _ => self.note(tr("Only music and videos can be added to the list").into()),
         }
     }
 
@@ -178,7 +181,7 @@ impl App {
         match playlist::write(&path, entries) {
             Ok(()) => {
                 let name = path.file_name().unwrap_or(path.as_os_str());
-                self.note(format!("Saved {}", name.to_string_lossy()));
+                self.note(trf("Saved {}", &[&name.to_string_lossy()]));
             }
             Err(problem) => self.note(crate::sentence(&problem)),
         }

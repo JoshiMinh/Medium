@@ -5,6 +5,7 @@
 //!
 //! The file has one line for each file that was shown, so that a damaged line loses only that one.
 
+use crate::i18n::{tr, trf};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
@@ -112,15 +113,13 @@ impl Record {
         let (title, detail) = match self.kind {
             Kind::Video => (stem(&self.path), folder()),
             Kind::Audio | Kind::Picture => {
-                let one = if self.kind == Kind::Audio {
-                    "song"
-                } else {
-                    "picture"
-                };
+                let is_music = self.kind == Kind::Audio;
                 let detail = match self.count {
                     0 => String::new(),
-                    1 => format!("1 {one}"),
-                    count => format!("{count} {one}s"),
+                    1 if is_music => tr("1 song").into(),
+                    1 => tr("1 picture").into(),
+                    count if is_music => trf("{} songs", &[&count]),
+                    count => trf("{} pictures", &[&count]),
                 };
                 (self.list.as_deref().map_or_else(folder, stem), detail)
             }
@@ -180,9 +179,9 @@ impl Record {
 fn left(seconds: f64) -> String {
     let minutes = (seconds / 60.0).ceil().max(1.0) as u64;
     match (minutes / 60, minutes % 60) {
-        (0, minutes) => format!("{minutes} min left"),
-        (hours, 0) => format!("{hours} h left"),
-        (hours, minutes) => format!("{hours} h {minutes} min left"),
+        (0, minutes) => trf("{} min left", &[&minutes]),
+        (hours, 0) => trf("{} h left", &[&hours]),
+        (hours, minutes) => trf("{} h {} min left", &[&hours, &minutes]),
     }
 }
 

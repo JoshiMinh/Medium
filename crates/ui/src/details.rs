@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 
+use medium_core::i18n::tr;
 use medium_images::details::Row;
 use slint::{ModelRc, VecModel};
 
@@ -22,7 +23,7 @@ impl Shown {
         }
         *shown = rows.to_vec();
         let lines = rows.iter().map(|(label, value)| Detail {
-            label: (*label).into(),
+            label: tr(label).into(),
             value: value.into(),
         });
         main.set_details(ModelRc::new(VecModel::from_iter(lines)));

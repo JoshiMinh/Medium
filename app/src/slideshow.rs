@@ -3,6 +3,7 @@
 //! Shows the pictures of the folder or playlist one after another. Each stays for the time that the
 //! user set, counted from when it is visible.
 
+use medium_core::i18n::tr;
 use std::time::{Duration, Instant};
 
 use medium_core::commands::Command;
@@ -95,21 +96,21 @@ impl App {
             return;
         }
         if self.shown.page != Some(Page::Picture) {
-            return self.note("A slideshow needs a picture".into());
+            return self.note(tr("A slideshow needs a picture").into());
         }
         if self.queue.next_round(is_picture).is_none() {
-            return self.note("There is no other picture".into());
+            return self.note(tr("There is no other picture").into());
         }
         self.slideshow.0 = Some(Running {
             number: self.turns.current(),
             phase: Phase::Arriving { dark: false },
         });
-        self.note("Slideshow".into());
+        self.note(tr("Slideshow").into());
     }
 
     fn stop_slideshow(&mut self) {
         if self.slideshow.0.take().is_some() {
-            self.note("Slideshow stopped".into());
+            self.note(tr("Slideshow stopped").into());
         }
     }
 

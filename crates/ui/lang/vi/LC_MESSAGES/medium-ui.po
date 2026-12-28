@@ -1,0 +1,891 @@
+# Copyright © 2026 StackBase Inc. All rights reserved.
+# Vietnamese. One line for each text: the interface and the Rust code both read this file.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: vi\n"
+
+msgid "Edit picture"
+msgstr "Sửa ảnh"
+
+msgid "Close"
+msgstr "Đóng"
+
+msgid "Close (Esc)"
+msgstr "Đóng (Esc)"
+
+msgid "Crop"
+msgstr "Cắt xén"
+
+msgid "Free"
+msgstr "Tự do"
+
+msgid "Original"
+msgstr "Gốc"
+
+msgid "Turn and flip"
+msgstr "Xoay và lật"
+
+msgid "Left"
+msgstr "Trái"
+
+msgid "Right"
+msgstr "Phải"
+
+msgid "Mirror"
+msgstr "Lật ngang"
+
+msgid "Upside down"
+msgstr "Lật dọc"
+
+msgid "Size"
+msgstr "Kích thước"
+
+msgid "Width"
+msgstr "Chiều rộng"
+
+msgid "Height"
+msgstr "Chiều cao"
+
+msgid "Brightness"
+msgstr "Độ sáng"
+
+msgid "Contrast"
+msgstr "Độ tương phản"
+
+msgid "Saturation"
+msgstr "Độ bão hòa"
+
+msgid "Save as"
+msgstr "Lưu dạng"
+
+msgid "Less quality"
+msgstr "Giảm chất lượng"
+
+msgid "Quality {}"
+msgstr "Chất lượng {}"
+
+msgid "More quality"
+msgstr "Tăng chất lượng"
+
+msgid "Working…"
+msgstr "Đang xử lý…"
+
+msgid "Save as new file"
+msgstr "Lưu thành tệp mới"
+
+msgid "The original is never changed."
+msgstr "Tệp gốc không bao giờ bị thay đổi."
+
+msgid "Trim"
+msgstr "Cắt ngắn"
+
+msgid "Play the part"
+msgstr "Phát phần này"
+
+msgid "Picture and sound"
+msgstr "Hình và tiếng"
+
+msgid "Sound only"
+msgstr "Chỉ âm thanh"
+
+msgid "No sound"
+msgstr "Không âm thanh"
+
+msgid "Convert"
+msgstr "Chuyển đổi"
+
+msgid "Video (AV1 and Opus, slow)"
+msgstr "Video (AV1 và Opus, chậm)"
+
+msgid "Moving picture (30 s at most)"
+msgstr "Ảnh động (tối đa 30 giây)"
+
+msgid "Part"
+msgstr "Đoạn"
+
+msgid "From"
+msgstr "Từ"
+
+msgid "To"
+msgstr "Đến"
+
+msgid "Stop"
+msgstr "Dừng"
+
+msgid "Cancel"
+msgstr "Hủy"
+
+msgid "Details"
+msgstr "Chi tiết"
+
+msgid "Rename"
+msgstr "Đổi tên"
+
+msgid "New name"
+msgstr "Tên mới"
+
+msgid "Reset {}"
+msgstr "Đặt lại {}"
+
+msgid "As usual"
+msgstr "Như mặc định"
+
+msgid "Press keys…"
+msgstr "Nhấn phím…"
+
+msgid "Press the new keys… Esc cancels"
+msgstr "Nhấn phím mới… Esc để hủy"
+
+msgid "None"
+msgstr "Không có"
+
+msgid "Reset the keys for {}"
+msgstr "Đặt lại phím cho {}"
+
+msgid "Change the keys for {}"
+msgstr "Đổi phím cho {}"
+
+msgid "Change"
+msgstr "Đổi"
+
+msgid "Use it here instead"
+msgstr "Dùng ở đây"
+
+msgid "Settings"
+msgstr "Cài đặt"
+
+msgid "Search commands or keys"
+msgstr "Tìm lệnh hoặc phím"
+
+msgid "Search settings"
+msgstr "Tìm cài đặt"
+
+msgid "Done"
+msgstr "Xong"
+
+msgid "No command has these words or keys."
+msgstr "Không có lệnh hay phím nào khớp."
+
+msgid "Reset all keys"
+msgstr "Đặt lại tất cả phím"
+
+msgid "No setting has these words."
+msgstr "Không có cài đặt nào khớp."
+
+msgid "Show fewer settings"
+msgstr "Hiện ít cài đặt hơn"
+
+msgid "Show all settings"
+msgstr "Hiện tất cả cài đặt"
+
+msgid "End private mode"
+msgstr "Tắt chế độ riêng tư"
+
+msgid "Private mode"
+msgstr "Chế độ riêng tư"
+
+msgid "Click again to clear"
+msgstr "Nhấn lần nữa để xóa"
+
+msgid "Clear history"
+msgstr "Xóa lịch sử"
+
+msgid "Restore"
+msgstr "Thu nhỏ lại"
+
+msgid "Maximise"
+msgstr "Phóng to"
+
+msgid "Search commands and files"
+msgstr "Tìm lệnh và tệp"
+
+msgid "Add from a file…"
+msgstr "Thêm từ tệp…"
+
+msgid "Delay"
+msgstr "Độ trễ"
+
+msgid "Night mode"
+msgstr "Chế độ ban đêm"
+
+msgid "On"
+msgstr "Bật"
+
+msgid "Off"
+msgstr "Tắt"
+
+msgid "Position"
+msgstr "Vị trí"
+
+msgid "Cover"
+msgstr "Ảnh bìa"
+
+msgid "{} of {}"
+msgstr "{} trên {}"
+
+msgid "Nothing yet"
+msgstr "Chưa có gì"
+
+msgid "Drop a video, song or picture here"
+msgstr "Thả video, bài hát hoặc ảnh vào đây"
+
+msgid "or press {}"
+msgstr "hoặc nhấn {}"
+
+msgid "Continue"
+msgstr "Tiếp tục"
+
+msgid "Private mode: nothing is remembered, and recent files are hidden."
+msgstr "Chế độ riêng tư: không ghi nhớ gì, và ẩn các tệp gần đây."
+
+msgid "Recent files are remembered on this computer only."
+msgstr "Tệp gần đây chỉ được ghi nhớ trên máy tính này."
+
+msgid "Nothing you open is remembered."
+msgstr "Những gì bạn mở không được ghi nhớ."
+
+msgid "Turn history off"
+msgstr "Tắt lịch sử"
+
+msgid "Turn history on"
+msgstr "Bật lịch sử"
+
+msgid "Open another file"
+msgstr "Mở tệp khác"
+
+msgid "Next file"
+msgstr "Tệp tiếp theo"
+
+msgid "Pause"
+msgstr "Tạm dừng"
+
+msgid "Play"
+msgstr "Phát"
+
+msgid "Zoom"
+msgstr "Thu phóng"
+
+msgid "Fit, {}"
+msgstr "Vừa khung, {}"
+
+msgid "Turn sound on"
+msgstr "Bật âm thanh"
+
+msgid "Mute"
+msgstr "Tắt tiếng"
+
+msgid "Volume"
+msgstr "Âm lượng"
+
+msgid "Subtitles: off"
+msgstr "Phụ đề: tắt"
+
+msgid "Subtitles: {}"
+msgstr "Phụ đề: {}"
+
+msgid "Sound track: {}"
+msgstr "Bản âm thanh: {}"
+
+msgid "Shuffle: on"
+msgstr "Trộn bài: bật"
+
+msgid "Shuffle: off"
+msgstr "Trộn bài: tắt"
+
+msgid "Repeat: off"
+msgstr "Lặp lại: tắt"
+
+msgid "Repeat: all"
+msgstr "Lặp lại: tất cả"
+
+msgid "Repeat: this one"
+msgstr "Lặp lại: bài này"
+
+msgid "Nothing has these words."
+msgstr "Không có gì khớp."
+
+msgid "Move up"
+msgstr "Chuyển lên"
+
+msgid "Move down"
+msgstr "Chuyển xuống"
+
+msgid "Remove from the list"
+msgstr "Xóa khỏi danh sách"
+
+msgid "Remove"
+msgstr "Xóa"
+
+msgid "Add a file"
+msgstr "Thêm tệp"
+
+msgid "Save the list"
+msgstr "Lưu danh sách"
+
+msgid "Save as a playlist"
+msgstr "Lưu thành danh sách phát"
+
+msgid "Change the list"
+msgstr "Sửa danh sách"
+
+msgid "{} × {} of {} × {}"
+msgstr "{} × {} trên {} × {}"
+
+msgid "Start {} · End {} · Length {}"
+msgstr "Bắt đầu {} · Kết thúc {} · Dài {}"
+
+msgid "The picture can only start on a keyframe: this copy starts at {}."
+msgstr "Hình chỉ có thể bắt đầu ở khung hình khóa: bản sao này bắt đầu tại {}."
+
+msgid "No quality is lost."
+msgstr "Không giảm chất lượng."
+
+msgid "Saves {} beside the original. Subtitles and other sound tracks are left out."
+msgstr "Lưu {} cạnh tệp gốc. Phụ đề và các bản âm thanh khác bị bỏ ra."
+
+msgid "Another file is still being saved"
+msgstr "Đang lưu một tệp khác"
+
+msgid "Write times as 90, 1:30 or 0:01:30."
+msgstr "Nhập thời gian dạng 90, 1:30 hoặc 0:01:30."
+
+msgid "The end has to come after the start."
+msgstr "Điểm kết thúc phải sau điểm bắt đầu."
+
+msgid "Converting…"
+msgstr "Đang chuyển đổi…"
+
+msgid "The file could not be saved"
+msgstr "Không lưu được tệp"
+
+msgid "Saved {}"
+msgstr "Đã lưu {}"
+
+msgid "About {} left"
+msgstr "Còn khoảng {}"
+
+msgid "Stopped"
+msgstr "Đã dừng"
+
+msgid "{} can't open this file"
+msgstr "{} không mở được tệp này"
+
+msgid "A slideshow needs a picture"
+msgstr "Trình chiếu cần có ảnh"
+
+msgid "There is no other picture"
+msgstr "Không có ảnh nào khác"
+
+msgid "Slideshow"
+msgstr "Trình chiếu"
+
+msgid "Slideshow stopped"
+msgstr "Đã dừng trình chiếu"
+
+msgid "{} × {} pixels"
+msgstr "{} × {} điểm ảnh"
+
+msgid "{} pictures"
+msgstr "{} ảnh"
+
+msgid "Left out 1 internet address"
+msgstr "Đã bỏ qua 1 địa chỉ internet"
+
+msgid "Left out {} internet addresses"
+msgstr "Đã bỏ qua {} địa chỉ internet"
+
+msgid "Only music and videos can be added to the list"
+msgstr "Chỉ thêm được nhạc và video vào danh sách"
+
+msgid "Files can't be changed from a playlist"
+msgstr "Không thể thay đổi tệp từ danh sách phát"
+
+msgid "There is nothing to undo"
+msgstr "Không có gì để hoàn tác"
+
+msgid "{} is in the Recycle Bin. {}+Z brings it back"
+msgstr "{} đã vào Thùng rác. {}+Z để lấy lại"
+
+msgid "{} is back"
+msgstr "{} đã trở lại"
+
+msgid "Moved to {}"
+msgstr "Đã chuyển vào {}"
+
+msgid "Renamed to {}"
+msgstr "Đã đổi tên thành {}"
+
+msgid "Private mode: nothing is remembered"
+msgstr "Chế độ riêng tư: không ghi nhớ gì"
+
+msgid "Private mode is off"
+msgstr "Đã tắt chế độ riêng tư"
+
+msgid "Clear history once more to forget everything"
+msgstr "Nhấn Xóa lịch sử lần nữa để quên tất cả"
+
+msgid "The history is cleared"
+msgstr "Đã xóa lịch sử"
+
+msgid "Thumbnails: on"
+msgstr "Ảnh thu nhỏ: bật"
+
+msgid "Thumbnails: off"
+msgstr "Ảnh thu nhỏ: tắt"
+
+msgid "Only music and playlists can be shuffled"
+msgstr "Chỉ trộn được nhạc và danh sách phát"
+
+msgid "Zoom: fit"
+msgstr "Thu phóng: vừa khung"
+
+msgid "Zoom: {}%"
+msgstr "Thu phóng: {}%"
+
+msgid "This file has only one sound track"
+msgstr "Tệp này chỉ có một bản âm thanh"
+
+msgid "This video has no subtitles"
+msgstr "Video này không có phụ đề"
+
+msgid "off"
+msgstr "tắt"
+
+msgid "Subtitles on time"
+msgstr "Phụ đề đúng nhịp"
+
+msgid "Subtitles {} s later"
+msgstr "Phụ đề chậm hơn {} giây"
+
+msgid "Subtitles {} s earlier"
+msgstr "Phụ đề sớm hơn {} giây"
+
+msgid "Subtitle size: {}%"
+msgstr "Cỡ phụ đề: {}%"
+
+msgid "Speed: {}x"
+msgstr "Tốc độ: {}x"
+
+msgid "Volume: {}%"
+msgstr "Âm lượng: {}%"
+
+msgid "Sound delay: {} s"
+msgstr "Độ trễ âm thanh: {} giây"
+
+msgid "Everything {} opens"
+msgstr "Mọi tệp {} mở được"
+
+msgid "Video"
+msgstr "Video"
+
+msgid "Music"
+msgstr "Nhạc"
+
+msgid "Pictures"
+msgstr "Ảnh"
+
+msgid "Resumed at {} — Home starts over"
+msgstr "Tiếp tục từ {} — Home để phát từ đầu"
+
+msgid "Night mode: on"
+msgstr "Chế độ ban đêm: bật"
+
+msgid "Night mode: off"
+msgstr "Chế độ ban đêm: tắt"
+
+msgid "Repeat from {}"
+msgstr "Lặp từ {}"
+
+msgid "Repeating {} to {}"
+msgstr "Đang lặp {} đến {}"
+
+msgid "That part is too short to repeat"
+msgstr "Đoạn này quá ngắn để lặp"
+
+msgid "Not repeating a part"
+msgstr "Không lặp đoạn nào"
+
+msgid "Turn history on to use bookmarks"
+msgstr "Bật lịch sử để dùng dấu trang"
+
+msgid "This file can't have bookmarks"
+msgstr "Tệp này không đặt được dấu trang"
+
+msgid "Bookmark at {} removed"
+msgstr "Đã xóa dấu trang tại {}"
+
+msgid "This file can't have more bookmarks"
+msgstr "Tệp này không thể có thêm dấu trang"
+
+msgid "Bookmark at {}"
+msgstr "Dấu trang tại {}"
+
+msgid "Commands"
+msgstr "Lệnh"
+
+msgid "Recent files"
+msgstr "Tệp gần đây"
+
+msgid "Private"
+msgstr "Riêng tư"
+
+msgid "Not found"
+msgstr "Không tìm thấy"
+
+msgid "Queue"
+msgstr "Hàng đợi"
+
+msgid " or "
+msgstr " hoặc "
+
+msgid "{} already runs “{}”."
+msgstr "{} đang chạy “{}”."
+
+msgid "1 song"
+msgstr "1 bài"
+
+msgid "1 file"
+msgstr "1 tệp"
+
+msgid "{} songs"
+msgstr "{} bài"
+
+msgid "{} files"
+msgstr "{} tệp"
+
+msgid "{}, {} h {} min"
+msgstr "{}, {} giờ {} phút"
+
+msgid "{}, {} min"
+msgstr "{}, {} phút"
+
+msgid "1 picture"
+msgstr "1 ảnh"
+
+msgid "{} min left"
+msgstr "Còn {} phút"
+
+msgid "{} h left"
+msgstr "Còn {} giờ"
+
+msgid "{} h {} min left"
+msgstr "Còn {} giờ {} phút"
+
+msgid "Theme"
+msgstr "Giao diện"
+
+msgid "Controls over videos and pictures are always dark."
+msgstr "Thanh điều khiển trên video và ảnh luôn tối."
+
+msgid "Language"
+msgstr "Ngôn ngữ"
+
+msgid "Of menus and messages."
+msgstr "Của trình đơn và thông báo."
+
+msgid "Thumbnails under pictures"
+msgstr "Ảnh thu nhỏ dưới ảnh"
+
+msgid "Of the other files in the folder, above the controls."
+msgstr "Của các tệp khác trong thư mục, phía trên thanh điều khiển."
+
+msgid "Animations"
+msgstr "Hiệu ứng chuyển động"
+
+msgid "Controls can fade in and out, or change at once."
+msgstr "Thanh điều khiển có thể mờ dần hoặc đổi ngay."
+
+msgid "Hide the controls after"
+msgstr "Ẩn thanh điều khiển sau"
+
+msgid "Over a video or picture, when nothing moves."
+msgstr "Trên video hoặc ảnh, khi không có gì di chuyển."
+
+msgid "Start videos in full screen"
+msgstr "Phát video ở chế độ toàn màn hình"
+
+msgid "Counts for the first video in a window."
+msgstr "Áp dụng cho video đầu tiên trong cửa sổ."
+
+msgid "Go on with the next video"
+msgstr "Phát tiếp video kế"
+
+msgid "When a video ends, the next one in its folder starts. Music and playlists always go on."
+msgstr "Khi video kết thúc, video kế trong thư mục sẽ phát. Nhạc và danh sách phát luôn phát tiếp."
+
+msgid "Skip"
+msgstr "Tua"
+
+msgid "How far A and D jump."
+msgstr "Khoảng cách mà A và D nhảy."
+
+msgid "How long each picture stays. F5 starts and stops the slideshow."
+msgstr "Mỗi ảnh hiện bao lâu. F5 bắt đầu và dừng trình chiếu."
+
+msgid "Remember volume, shuffle and repeat"
+msgstr "Nhớ âm lượng, trộn bài và lặp lại"
+
+msgid "Otherwise every start is at full volume and in order."
+msgstr "Nếu không, mỗi lần mở đều ở âm lượng tối đa và theo thứ tự."
+
+msgid "Preferred language"
+msgstr "Ngôn ngữ ưu tiên"
+
+msgid "For files with several sound tracks. Counts from the next file."
+msgstr "Cho tệp có nhiều bản âm thanh. Áp dụng từ tệp tiếp theo."
+
+msgid "Volume step"
+msgstr "Bước âm lượng"
+
+msgid "For the up and down arrow keys and the mouse wheel."
+msgstr "Cho phím mũi tên lên, xuống và con lăn chuột."
+
+msgid "Quiet speech gets louder and loud effects softer. N turns it on or off."
+msgstr "Lời nói nhỏ được to lên và tiếng lớn dịu đi. N để bật hoặc tắt."
+
+msgid "Show subtitles"
+msgstr "Hiện phụ đề"
+
+msgid "If the video suggests some, or a file with them lies beside it."
+msgstr "Khi video đề xuất, hoặc có tệp phụ đề nằm cạnh."
+
+msgid "Subtitles in this language appear even if the video doesn't suggest them."
+msgstr "Phụ đề bằng ngôn ngữ này hiện dù video không đề xuất."
+
+msgid "Also changes with the shortcuts for larger and smaller subtitles."
+msgstr "Cũng đổi được bằng phím tắt tăng, giảm cỡ phụ đề."
+
+msgid "Remember what I opened"
+msgstr "Nhớ những gì đã mở"
+
+msgid "For the start page, and to go on where you stopped. It stays on this computer."
+msgstr "Cho trang bắt đầu, và để phát tiếp chỗ đã dừng. Chỉ lưu trên máy này."
+
+msgid "System"
+msgstr "Theo hệ thống"
+
+msgid "Light"
+msgstr "Sáng"
+
+msgid "Dark"
+msgstr "Tối"
+
+msgid "English"
+msgstr "English"
+
+msgid "Tiếng Việt"
+msgstr "Tiếng Việt"
+
+msgid "Any"
+msgstr "Bất kỳ"
+
+msgid "Appearance"
+msgstr "Hiển thị"
+
+msgid "Playback"
+msgstr "Phát lại"
+
+msgid "Sound"
+msgstr "Âm thanh"
+
+msgid "Subtitles"
+msgstr "Phụ đề"
+
+msgid "Privacy"
+msgstr "Quyền riêng tư"
+
+msgid "Keyboard"
+msgstr "Bàn phím"
+
+msgid "Sound track"
+msgstr "Bản âm thanh"
+
+msgid "Open file"
+msgstr "Mở tệp"
+
+msgid "Previous"
+msgstr "Trước"
+
+msgid "Next"
+msgstr "Tiếp"
+
+msgid "Add to list"
+msgstr "Thêm vào danh sách"
+
+msgid "Save list"
+msgstr "Lưu danh sách phát"
+
+msgid "Shuffle"
+msgstr "Trộn bài"
+
+msgid "Repeat"
+msgstr "Lặp lại"
+
+msgid "Play or pause"
+msgstr "Phát hoặc tạm dừng"
+
+msgid "Back"
+msgstr "Lùi"
+
+msgid "Forward"
+msgstr "Tới"
+
+msgid "Previous frame"
+msgstr "Khung hình trước"
+
+msgid "Next frame"
+msgstr "Khung hình sau"
+
+msgid "Repeat a part"
+msgstr "Lặp một đoạn"
+
+msgid "Go to start"
+msgstr "Về đầu"
+
+msgid "Slower"
+msgstr "Chậm hơn"
+
+msgid "Faster"
+msgstr "Nhanh hơn"
+
+msgid "Louder"
+msgstr "To hơn"
+
+msgid "Quieter"
+msgstr "Nhỏ hơn"
+
+msgid "Sound menu"
+msgstr "Chọn bản âm thanh"
+
+msgid "Subtitle menu"
+msgstr "Chọn phụ đề"
+
+msgid "Lyrics"
+msgstr "Lời bài hát"
+
+msgid "Sound earlier"
+msgstr "Tiếng sớm hơn"
+
+msgid "Sound later"
+msgstr "Tiếng muộn hơn"
+
+msgid "Previous chapter"
+msgstr "Chương trước"
+
+msgid "Next chapter"
+msgstr "Chương sau"
+
+msgid "Bookmark"
+msgstr "Dấu trang"
+
+msgid "Edit"
+msgstr "Chỉnh sửa"
+
+msgid "Subtitles earlier"
+msgstr "Phụ đề sớm hơn"
+
+msgid "Subtitles later"
+msgstr "Phụ đề muộn hơn"
+
+msgid "Larger subtitles"
+msgstr "Phụ đề lớn hơn"
+
+msgid "Smaller subtitles"
+msgstr "Phụ đề nhỏ hơn"
+
+msgid "Zoom in"
+msgstr "Phóng to hình"
+
+msgid "Zoom out"
+msgstr "Thu nhỏ hình"
+
+msgid "Full size"
+msgstr "Kích thước thật"
+
+msgid "Fit to window"
+msgstr "Vừa cửa sổ"
+
+msgid "Rotate"
+msgstr "Xoay"
+
+msgid "Rotate left"
+msgstr "Xoay trái"
+
+msgid "Look left"
+msgstr "Nhìn sang trái"
+
+msgid "Look right"
+msgstr "Nhìn sang phải"
+
+msgid "Look up"
+msgstr "Nhìn lên"
+
+msgid "Look down"
+msgstr "Nhìn xuống"
+
+msgid "Thumbnails"
+msgstr "Ảnh thu nhỏ"
+
+msgid "Full screen"
+msgstr "Toàn màn hình"
+
+msgid "Leave full screen"
+msgstr "Thoát toàn màn hình"
+
+msgid "Mini window"
+msgstr "Cửa sổ nhỏ"
+
+msgid "Minimise"
+msgstr "Thu xuống thanh tác vụ"
+
+msgid "Command palette"
+msgstr "Bảng lệnh"
+
+msgid "Delete"
+msgstr "Xóa tệp"
+
+msgid "Move"
+msgstr "Di chuyển"
+
+msgid "Move again"
+msgstr "Di chuyển lần nữa"
+
+msgid "Undo"
+msgstr "Hoàn tác"
+
+msgid "Quit"
+msgstr "Thoát"
+
+msgid "Container"
+msgstr "Định dạng tệp"
+
+msgid "Bit rate"
+msgstr "Tốc độ bit"
+
+msgid "Resolution"
+msgstr "Độ phân giải"
+
+msgid "Frame rate"
+msgstr "Tốc độ khung hình"
+
+msgid "Video rate"
+msgstr "Tốc độ bit hình"
+
+msgid "Decoder"
+msgstr "Bộ giải mã"
+
+msgid "Dropped"
+msgstr "Bỏ khung"
+
+msgid "Sample rate"
+msgstr "Tần số lấy mẫu"
+
+msgid "Channels"
+msgstr "Kênh"
+
+msgid "Sound rate"
+msgstr "Tốc độ bit tiếng"
+
+msgid "Problem"
+msgstr "Sự cố"

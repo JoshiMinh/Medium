@@ -16,6 +16,7 @@ winit.workspace = true
 windows = { workspace = true, features = [
     "UI_ViewManagement",
     "Win32_Graphics_Dwm",
+    "Win32_Globalization",
     "Win32_Graphics_Gdi",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",

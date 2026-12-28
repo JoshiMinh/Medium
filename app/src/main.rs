@@ -17,7 +17,9 @@ mod keys;
 mod lyrics;
 mod media_details;
 mod memory;
+mod menus;
 mod messages;
+mod mini;
 mod names;
 mod opening;
 mod options;
@@ -40,6 +42,7 @@ mod tools;
 mod viewer;
 mod watching;
 
+use medium_core::i18n::{tr, trf};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -303,6 +306,12 @@ struct App {
     note: Option<(String, Instant)>,
     /// The command palette, while it is open.
     palette: Option<medium_ui::Palette>,
+    /// The open list of subtitles or sound tracks.
+    menu: Option<menus::Kind>,
+    /// The window is small and stays over the others.
+    mini: bool,
+    /// What the window was before it became small.
+    before_mini: Option<mini::Before>,
     /// The keys of the commands, and what the settings page does with them.
     keyboard: medium_ui::Keyboard,
     turns: Arc<Turns>,
@@ -324,6 +333,7 @@ impl App {
         }
         // What the palette was for is chosen, or something else happened.
         self.palette = None;
+        self.close_menu_for(&command);
         if matches!(command, Command::Open(_)) && self.are_settings_open() {
             self.toggle_settings();
         }
@@ -367,27 +377,27 @@ impl App {
                 }
             }
             Command::Shuffle if !self.queue.goes_on() => {
-                self.note("Only music and playlists can be shuffled".into());
+                self.note(tr("Only music and playlists can be shuffled").into());
             }
             Command::Shuffle => {
                 self.queue.toggle_shuffle();
                 self.remember_order();
                 let state = if self.queue.is_shuffled() {
-                    "on"
+                    "Shuffle: on"
                 } else {
-                    "off"
+                    "Shuffle: off"
                 };
-                self.note(format!("Shuffle: {state}"));
+                self.note(tr(state).into());
             }
             Command::Repeat => {
                 self.queue.change_repeat();
                 self.remember_order();
                 let state = match self.queue.repeat() {
-                    Repeat::Off => "off",
-                    Repeat::All => "all",
-                    Repeat::One => "this one",
+                    Repeat::Off => "Repeat: off",
+                    Repeat::All => "Repeat: all",
+                    Repeat::One => "Repeat: this one",
                 };
-                self.note(format!("Repeat: {state}"));
+                self.note(tr(state).into());
             }
             Command::PlayOrPause if self.is_at_end() => self.restart(),
             Command::PlayOrPause if self.stage.is_paused() => self.resume_playing(),
@@ -434,10 +444,20 @@ impl App {
             Command::Chapter(forward) => self.go_to_chapter(forward),
             Command::Bookmark => self.toggle_bookmark(),
             Command::NextSoundTrack => self.next_sound_track(),
+            Command::SoundMenu => self.toggle_menu(menus::Kind::Sound),
+            Command::ChooseSoundTrack(number) => self.choose_sound_track(number),
+            Command::SubtitleMenu => self.toggle_menu(menus::Kind::Subtitles),
+            Command::ChooseSubtitles(number) => self.choose_subtitles(number),
+            Command::MiniWindow => self.toggle_mini(),
             Command::NightMode => {
                 let on = !self.settings.is_on(Id::NightMode);
                 self.set(Id::NightMode, Value::Switch(on));
-                self.note(format!("Night mode: {}", if on { "on" } else { "off" }));
+                let state = if on {
+                    "Night mode: on"
+                } else {
+                    "Night mode: off"
+                };
+                self.note(tr(state).into());
             }
             Command::NextSubtitles => self.next_subtitles(),
             Command::Lyrics => self.toggle_lyrics(),
@@ -464,10 +484,17 @@ impl App {
                 lens.move_by(room, [-x * width as f64, -y * height as f64]);
             }),
             Command::Thumbnails => self.toggle_thumbnails(),
-            Command::FullScreen => self.fill_screen(!self.full_screen),
-            Command::LeaveFullScreen => self.fill_screen(false),
+            Command::FullScreen => {
+                self.leave_mini();
+                self.fill_screen(!self.full_screen);
+            }
+            Command::LeaveFullScreen if self.full_screen => self.fill_screen(false),
+            Command::LeaveFullScreen => self.leave_mini(),
             Command::Minimise => self.minimise(),
-            Command::Maximise => self.maximise(),
+            Command::Maximise => {
+                self.leave_mini();
+                self.maximise();
+            }
             Command::Settings => self.toggle_settings(),
             // Done above.
             Command::Palette => {}
@@ -520,8 +547,8 @@ impl App {
         let lens = self.current.as_ref().map(|current| current.lens);
         if let Some((lens, room)) = lens.zip(self.room()) {
             let text = match lens.fits(&room) {
-                true => "Zoom: fit".into(),
-                false => format!("Zoom: {:.0}%", lens.scale(&room) * 100.0),
+                true => tr("Zoom: fit").into(),
+                false => trf("Zoom: {}%", &[&(lens.scale(&room) * 100.0).round()]),
             };
             self.note(text);
         }
@@ -581,6 +608,7 @@ impl App {
 
     fn begin(&mut self, current: Current) {
         self.palette = None;
+        self.menu = None;
         self.organising.renaming = None;
         self.current = Some(current);
         self.previews.close();
@@ -620,19 +648,19 @@ impl App {
         });
     }
 
-    fn next_sound_track(&mut self) {
+    pub(crate) fn next_sound_track(&mut self) {
         let player = match &mut self.file {
             Some(Opened::Media(player)) if player.has_sound => player,
             _ => return,
         };
         if !player.has_sound_choice() {
-            return self.note("This file has only one sound track".into());
+            return self.note(tr("This file has only one sound track").into());
         }
         let result = player.next_sound_track();
         let name = player.sound_track().unwrap_or_default().to_string();
         match result {
             Ok(()) => {
-                self.note(format!("Sound track: {name}"));
+                self.note(trf("Sound track: {}", &[&name]));
                 self.sound_track = Some(name);
             }
             Err(problem) => {
@@ -647,13 +675,15 @@ impl App {
             return;
         }
         if !self.subtitles.has_any() {
-            return self.note("This video has no subtitles".into());
+            return self.note(tr("This video has no subtitles").into());
         }
         self.subtitles.next();
-        self.note(format!(
-            "Subtitles: {}",
-            self.subtitles.name().unwrap_or("off")
-        ));
+        self.note_subtitles();
+    }
+
+    pub(crate) fn note_subtitles(&mut self) {
+        let name = self.subtitles.name().unwrap_or(tr("off"));
+        self.note(trf("Subtitles: {}", &[&name]));
     }
 
     fn shift_subtitles(&mut self, seconds: f64) {
@@ -663,9 +693,9 @@ impl App {
         let delay = self.subtitles.shift(seconds);
         self.controls.refresh();
         self.note(match delay {
-            0.0 => "Subtitles on time".into(),
-            delay if delay > 0.0 => format!("Subtitles {delay:.1} s later"),
-            delay => format!("Subtitles {:.1} s earlier", -delay),
+            0.0 => tr("Subtitles on time").into(),
+            delay if delay > 0.0 => trf("Subtitles {} s later", &[&format!("{delay:.1}")]),
+            delay => trf("Subtitles {} s earlier", &[&format!("{:.1}", -delay)]),
         });
     }
 
@@ -673,7 +703,7 @@ impl App {
         if self.has_video() {
             self.set(Id::SubtitleSize, Value::Number(size * 100.0));
             let size = self.settings.number(Id::SubtitleSize);
-            self.note(format!("Subtitle size: {size}%"));
+            self.note(trf("Subtitle size: {}%", &[&size]));
         }
     }
 
@@ -690,7 +720,7 @@ impl App {
         self.stage.set_speed(speed);
         self.controls.refresh();
         if self.has_time() {
-            self.note(format!("Speed: {speed}x"));
+            self.note(trf("Speed: {}x", &[&speed]));
         }
     }
 
@@ -820,7 +850,7 @@ impl App {
         self.set_volume(self.level + change, false);
         // The slider ends at 100%, so it can't show this.
         if was_louder || self.level > 1.0 {
-            self.note(format!("Volume: {:.0}%", self.level * 100.0));
+            self.note(trf("Volume: {}%", &[&(self.level * 100.0).round()]));
         }
     }
 
@@ -832,10 +862,10 @@ impl App {
         let delay = (self.stage.sound_delay() + seconds).clamp(-2.0, 2.0);
         let delay = (delay * 10.0).round() / 10.0;
         self.stage.set_sound_delay(delay);
-        self.note(format!("Sound delay: {delay:+.1} s"));
+        self.note(trf("Sound delay: {} s", &[&format!("{delay:+.1}")]));
     }
 
-    fn fill_screen(&mut self, full_screen: bool) {
+    pub(crate) fn fill_screen(&mut self, full_screen: bool) {
         self.full_screen = full_screen;
         // A window that fills the screen can't stay in the background.
         if self.options.place == Place::Desktop
@@ -857,7 +887,7 @@ impl App {
     }
 
     /// Makes the window as large as the display allows, or as large as before.
-    fn maximise(&mut self) {
+    pub(crate) fn maximise(&mut self) {
         if self.full_screen {
             self.fill_screen(false);
         }
@@ -885,10 +915,10 @@ impl App {
         }
         self.choosing = true;
         let filters = [
-            (format!("Everything {PRODUCT_NAME} opens"), None),
-            ("Video".into(), Some(Kind::Video)),
-            ("Music".into(), Some(Kind::Audio)),
-            ("Pictures".into(), Some(Kind::Picture)),
+            (trf("Everything {} opens", &[&PRODUCT_NAME]), None),
+            (tr("Video").into(), Some(Kind::Video)),
+            (tr("Music").into(), Some(Kind::Audio)),
+            (tr("Pictures").into(), Some(Kind::Picture)),
         ];
         let mut filters: Vec<_> = filters
             .into_iter()
@@ -1115,6 +1145,8 @@ impl App {
             note: self.note.clone(),
             palette: self.palette.clone(),
             keyboard: self.keyboard.clone(),
+            menu: self.menu_shown(),
+            mini: self.mini,
             // Only these pages show it, and it takes a moment to gather.
             recent: match (self.are_settings_open(), shown.page) {
                 (false, Some(Page::Start)) | (true, _) => self.recent(),
@@ -1376,6 +1408,10 @@ impl App {
             }
             return;
         }
+        if self.menu.is_some() && event.logical_key == Key::Named(NamedKey::Escape) {
+            self.menu = None;
+            return;
+        }
         // While a name is typed, keys write it and do nothing else.
         if self.organising.renaming.is_some() {
             match &event.logical_key {
@@ -1528,7 +1564,7 @@ impl ApplicationHandler<Event> for App {
                 let resumed = self.current.as_ref().and_then(|current| current.resumed);
                 if let Some(time) = resumed.filter(|_| self.gpu_losses == 0) {
                     let time = clock::written(time);
-                    self.note(format!("Resumed at {time} \u{2014} Home starts over"));
+                    self.note(trf("Resumed at {} \u{2014} Home starts over", &[&time]));
                 }
                 // After a lost GPU, the picture looks as before.
                 let lens = self.current.as_ref().map(|current| current.lens);
@@ -1569,10 +1605,7 @@ impl ApplicationHandler<Event> for App {
                 {
                     current.subtitles.push(path);
                 }
-                self.note(format!(
-                    "Subtitles: {}",
-                    self.subtitles.name().unwrap_or("off")
-                ));
+                self.note_subtitles();
             }
             Event::Lyrics(number, found) => {
                 if self.turns.is_current(number) {
@@ -1898,6 +1931,9 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         filmstrip: Filmstrip::default(),
         previews: Default::default(),
         arts: Default::default(),
+        menu: None,
+        mini: false,
+        before_mini: None,
         panels: Default::default(),
         details: Default::default(),
         slideshow: Default::default(),
@@ -1955,6 +1991,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         warn(&problem);
         app.note(sentence(&problem));
     }
+    app.choose_language();
     // Opening the GPU takes longest, so it starts before the window.
     app.open_gpu(Weak::new());
     if let Some(Command::Open(path)) = command {

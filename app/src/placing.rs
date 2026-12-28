@@ -61,6 +61,8 @@ impl App {
         let Some(window) = &self.window else { return };
         if self.options.place != Place::Desktop
             || self.full_screen
+            // Small only for now.
+            || self.mini
             || window.is_minimized() == Some(true)
             || self.private
         {

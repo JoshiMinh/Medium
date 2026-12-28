@@ -86,7 +86,7 @@ export component TitleBar {
             WindowButton {
                 width: root.button-width;
                 command: "Maximise";
-                label: root.maximised ? "Restore" : "Maximise";
+                label: root.maximised ? @tr("Restore") : @tr("Maximise");
                 shape: root.maximised ? Icons.restore : Icons.maximise;
             }
             WindowButton { width: root.button-width; command: "Quit"; label: "Close"; shape: Icons.close; closes: true; }
@@ -100,7 +100,7 @@ export component TitleBar {
         height: 32px;
         frame: 1px;
         command: "Command palette";
-        label: "Search commands and files";
+        label: @tr("Search commands and files");
         border-radius: 8px;
         border-width: 1px;
         border-color: Look.line;
@@ -111,7 +111,7 @@ export component TitleBar {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
-                text: "Search commands and files";
+                text: @tr("Search commands and files");
                 color: Look.quiet;
                 font-size: Look.small;
                 vertical-alignment: center;

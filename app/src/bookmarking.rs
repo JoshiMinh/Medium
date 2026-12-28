@@ -6,6 +6,7 @@
 //! They are explicit, but still say what was watched. So private mode and a history that is off
 //! neither record nor show them, and "Clear history" forgets them too.
 
+use medium_core::i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 
 use medium_core::bookmarks::{self, Bookmarks, Change, MOST_PER_FILE};
@@ -127,17 +128,17 @@ impl App {
             return;
         }
         if self.private {
-            return self.note("Private mode: nothing is remembered".into());
+            return self.note(tr("Private mode: nothing is remembered").into());
         }
         if !self.remembers() {
-            return self.note("Turn history on to use bookmarks".into());
+            return self.note(tr("Turn history on to use bookmarks").into());
         }
         let Some(current) = &self.current else {
             return;
         };
         let path = full(&current.path);
         if !bookmarks::can_keep(&path) {
-            return self.note("This file can't have bookmarks".into());
+            return self.note(tr("This file can't have bookmarks").into());
         }
         self.bookmarks.refresh();
         let time = self.stage.position().max(0.0);
@@ -145,14 +146,14 @@ impl App {
         let written = |time: f64| clock::written((time - self.start()).max(0.0));
         let (change, text) = match known.near(&path, time, THERE) {
             Some(time) => {
-                let text = format!("Bookmark at {} removed", written(time));
+                let text = trf("Bookmark at {} removed", &[&written(time)]);
                 (Change::Remove { path, time }, text)
             }
             None if known.of(&path).len() >= MOST_PER_FILE => {
-                return self.note("This file can't have more bookmarks".into());
+                return self.note(tr("This file can't have more bookmarks").into());
             }
             None => {
-                let text = format!("Bookmark at {}", written(time));
+                let text = trf("Bookmark at {}", &[&written(time)]);
                 (Change::Add { path, time }, text)
             }
         };
@@ -168,7 +169,7 @@ impl App {
         };
         let mut places = player.chapters.clone();
         let marks = self.bookmarks_shown().into_iter();
-        places.extend(marks.map(|time| (time, format!("Bookmark at {}", clock::written(time)))));
+        places.extend(marks.map(|time| (time, trf("Bookmark at {}", &[&clock::written(time)]))));
         places.sort_by(|a, b| a.0.total_cmp(&b.0));
         let position = self.position();
         let found = match forward {
