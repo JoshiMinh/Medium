@@ -174,19 +174,6 @@ jobs:
           path: target/media/*.*
           key: media-${{ env.FFMPEG_TOOL_SHA256 }}-${{ hashFiles('tools/test-media/src/**') }}
 
-      - name: Record the shaders
-        shell: pwsh
-        env:
-          MEDIUM_SOFTWARE_GPU: '1'
-        run: |
-          cargo run -p medium-ui --example record-shaders --locked
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $bytes = [IO.File]::ReadAllBytes('crates/render/src/gpu/shaders.bin')
-          $text = [Convert]::ToBase64String($bytes)
-          for ($i = 0; $i -lt $text.Length; $i += 4000) {
-            Write-Output ('SHADERS:' + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)))
-          }
-
       - name: Build
         run: cargo build --workspace --locked ${{ env.TESTING == 'true' && '--all-targets' || '' }}
 

@@ -1,6 +1,6 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. Session 3 is written. It has not been tried on Windows, and its last two steps have not been compiled. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Session 3 is written, and it builds and passes its tests on the build server. It has not been tried by hand on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 
@@ -50,7 +50,7 @@ Portable is first because it is small and independent.
 ### Checking
 
 - All of it is Windows work. GitHub's runners have no GPU and no sound device, so steps 2, 3 and 5 need a Windows computer.
-- A changed shader needs `cargo run -p medium-ui --example record-shaders` on Windows. The stored shaders are out of date now.
+- A changed shader needs `cargo run -p medium-ui --example record-shaders` on Windows.
 
 ## Session 4: Release
 

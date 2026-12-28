@@ -39,7 +39,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 
 | Area | What works | Known limits |
 |---|---|---|
-| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, night mode, zoom and turn, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; HDR10 and HLG are mapped to SDR on every display, not yet built or tested |
+| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, night mode, zoom and turn, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; HDR10 and HLG are mapped to SDR on every display, not yet tried by hand |
 | Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed, comma and period step one picture, P marks a part to repeat | Keys can't be changed |
 | Pictures | All core formats and the extended ones but HEIC (which add 0.44 MB to the installer), zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or HEIC; above about 50 MP nothing is prepared. EXR and HDR are clipped at white; of a DDS file only the first picture, and a few old kinds of pixel are refused |
 | Slideshow | F5 goes round the pictures of the folder or playlist, 1 to 60 s each (usually 5), with a short fade through black unless animations are off; Escape, editing, changing files or opening a video or music stops it | No crossfade; does not keep the display awake; not tried on Windows |
@@ -60,9 +60,9 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
 | Quick preview | "Quick preview" in the Explorer menu opens a small window that Escape closes | Installer only; on Windows 11 under "Show more options" |
 | Compare | Two pictures side by side, zoomed and moved together | Pictures only |
-| Media keys, taskbar | Media keys also without focus, the Windows media overlay, taskbar buttons and progress | Windows only; not yet built or tried |
+| Media keys, taskbar | Media keys also without focus, the Windows media overlay, taskbar buttons and progress | Windows only; not yet tried by hand |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
-| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program | Not signed, Slint notice missing; zip not built or tried yet |
+| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program | Not signed, Slint notice missing; zip not tried yet |
 
 ### In progress
 
