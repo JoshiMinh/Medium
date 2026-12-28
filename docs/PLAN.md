@@ -184,7 +184,7 @@ Network, for 1.0: HTTP(S), HLS, DASH, RTSP. Mounted drives work already. Later: 
 
 ## 6. Upcoming work
 
-Planned work is only what the [roadmap](ROADMAP.md) lists, in four sessions.
+Planned work is only what the [roadmap](ROADMAP.md) lists, in five sessions.
 
 ## 7. Performance targets and measurements
 
