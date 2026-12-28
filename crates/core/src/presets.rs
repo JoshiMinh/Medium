@@ -142,7 +142,9 @@ pub fn write(name: &str, preset: Option<&Preset>, text: &str) -> Result<String, 
                 }
             }
         }
-        (Some(place), None) => tables.remove(place),
+        (Some(place), None) => {
+            tables.remove(place);
+        }
         (None, Some(preset)) => tables.push(preset.table()),
         (None, None) => {}
     }

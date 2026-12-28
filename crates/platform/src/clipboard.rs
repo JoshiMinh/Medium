@@ -43,7 +43,7 @@ fn dib(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     // No resolution and no table of colours.
     data.extend([0; 16]);
     for line in rgba.chunks_exact(row.max(1)).rev() {
-        for pixel in line.chunks_exact(4) {
+        for pixel in line.as_chunks::<4>().0 {
             let alpha = u32::from(pixel[3]);
             let on_white = |colour: u8| {
                 let mixed = u32::from(colour) * alpha + 255 * (255 - alpha);

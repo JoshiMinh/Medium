@@ -992,8 +992,8 @@ msgstr "Chọn một mẫu rồi nhập tên chưa dùng"
 msgid "Type a name"
 msgstr "Nhập tên"
 
-msgid "A name can't contain < > : \" / \ | ? *"
-msgstr "Tên không được chứa < > : \" / \ | ? *"
+msgid "A name can't contain < > : \" / \\ | ? *"
+msgstr "Tên không được chứa < > : \" / \\ | ? *"
 
 msgid "Windows keeps this name for itself"
 msgstr "Windows giữ tên này cho riêng nó"
