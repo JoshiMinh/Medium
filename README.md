@@ -4,11 +4,13 @@
 
 One small, fast app that opens any video, audio file or picture on Windows, macOS and Linux. No account, ads, subscription or telemetry.
 
-Medium is a working name. It needs a trademark check before any public release.
+[Website](https://joshiminh.github.io/Medium/) · [Download](https://github.com/JoshiMinh/Medium/releases/latest) · [Documentation](https://joshiminh.github.io/Medium/docs/)
+
+Medium is a working name. It still needs a trademark check.
 
 ## Status
 
-Phase 2 has begun: the engine has its first controls. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files, and also JPEG 2000, QOI, TGA, DDS, OpenEXR, Radiance HDR, Netpbm, PCX and cursor files. From an open file you can go through the rest of its folder, and below a picture, thumbnails of the files beside it open any of them with one click. Videos show subtitles, from inside the file or from a file beside it, ASS subtitles with all their styles, and the closed captions that television puts inside the pictures. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in the [plan](docs/PLAN.md#7-performance-targets-and-measurements).
+Version 1.0 runs on Windows. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files, and also JPEG 2000, QOI, TGA, DDS, OpenEXR, Radiance HDR, Netpbm, PCX and cursor files. From an open file you can go through the rest of its folder, and below a picture, thumbnails of the files beside it open any of them with one click. Videos show subtitles, from inside the file or from a file beside it, ASS subtitles with all their styles, and the closed captions that television puts inside the pictures. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in the [plan](docs/PLAN.md#7-performance-targets-and-measurements).
 
 Open a file with the button, with Ctrl+O, or by dropping it on the window.
 
@@ -47,10 +49,12 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | V | Compare the picture with another one beside it, or stop. Both are zoomed and moved together, and the keys for the next and previous file change the one on the right |
 | F5 | Start or stop a slideshow of the pictures in the folder or playlist. Each stays five seconds, or as long as the settings say |
 | F, F11, double click | Full screen. On the title bar, a double click maximises the window |
-| Escape | Stop the slideshow, otherwise leave full screen |
+| Escape | Stop the slideshow, leave full screen, or else close the file and go back to the start page |
 | Ctrl+comma | Settings |
 | Ctrl+P | Private mode: nothing is remembered |
 | Tab, Enter | Move between buttons and press one |
+
+The arrow at the top left of an open file goes back to the start page, and Medium keeps your place in the file. The settings have a switch for a search field at the top that opens the command palette; it is off at first, and Ctrl+K opens the palette either way.
 
 In the app, the panels behind E and C crop, turn, resize, trim and convert, and always save a new file. Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. `medium convert` also makes MP4, MKV, WebM (all with AV1 and Opus), GIF, MP3, Opus, FLAC and WAV files from video and music. `medium info` says what a file is made of, with `--json` for scripts, and `medium help` lists every tool. With `--out-dir` in place of `-o`, one command changes many files. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
 
@@ -172,11 +176,11 @@ It downloads FFmpeg's source, checks that it is the pinned file, and leaves the 
 
 It takes the FFmpeg of `target\ffmpeg` if there is one, and `FFMPEG_DIR` otherwise.
 
-On GitHub, publishing a release does this and adds the installer and the zip to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.9.0`.
+On GitHub, publishing a release does this and adds the installer and the zip to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v1.0.0`.
 
-It leaves the installer, a portable zip and the collected program in `target\package`. The zip holds the program with `portable.txt`, without what the installer registers with Explorer. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Videos, music and pictures also get "Quick preview" in their menu (on Windows 11 under "Show more options"): a small window that Escape closes, which keeps nothing in the history. Windows lets only the user choose the default app, under Settings, Default apps.
+It leaves the installer, a portable zip and the collected program in `target\package`. The zip holds the program with `portable.txt`, without what the installer registers with Explorer. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Videos, music and pictures also get "Quick preview" in their menu (on Windows 11 under "Show more options"): a small window that Escape closes, which keeps nothing in the history. Windows lets only the user choose the default app, under Settings, Default apps. Setup can also add the command-line tool: an option, unchecked at first, that installs `medium.com` and adds Medium to the `PATH` of the user, so that `medium` works in a terminal. The zip holds `medium.com` in any case.
 
-It is not ready to give to others: it is not signed, the Slint notice is missing, and the legal questions of the [plan](docs/PLAN.md) are open.
+The installer is not signed yet, so Windows warns before running it. The legal questions of the [plan](docs/PLAN.md#9-legal-and-naming) are still open.
 
 ## Running the prototypes
 
@@ -196,7 +200,7 @@ cargo run --release -p hw-decode -- verify FILE
 
 ## Website
 
-The website in `web/` uses Astro with Starlight and needs Node.js 22.23.4 or later and pnpm. It reads the format and shortcut lists from `crates/core`, so they never need copying. The name and address are in `web/src/site.mjs`.
+The website in `web/` is at [joshiminh.github.io/Medium](https://joshiminh.github.io/Medium/): the landing page with the downloads at `/`, and the documentation at `/docs/`. Its screenshots go in `web/src/assets/screenshots`. It uses Astro with Starlight and needs Node.js 22.23.4 or later and pnpm. It reads the format and shortcut lists from `crates/core`, so they never need copying. The name and address are in `web/src/site.mjs`.
 
 ```powershell
 pnpm install
@@ -210,7 +214,7 @@ pnpm check
 pnpm build
 ```
 
-GitHub checks the same. Nothing is published until GitHub Pages is turned on in the settings of the repository and someone starts the `Web` workflow by hand on `main`.
+A push to `main` that changes the site publishes it to GitHub Pages (`.github/workflows/web.yml`).
 
 ## Icons
 

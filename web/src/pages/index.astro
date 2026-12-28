@@ -1,410 +1,278 @@
 ---
-import Demo from '../components/Demo.astro';
 import Glyph, { type Shape } from '../components/Glyph.astro';
 import Icon from '../components/Icon.astro';
+import Shot from '../components/Shot.astro';
 import Page from '../layouts/Page.astro';
-import { formats, type Kind } from '../registry';
+import { screenshot } from '../screenshots';
 import { name, repo } from '../site.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const list = (kind: Kind) => formats.filter((f) => f.kind === kind).flatMap((f) => f.core);
+// Where the buttons lead until the script below has found the files themselves.
+const latest = `${repo}/releases/latest`;
 
-const promises: [Shape, string, string][] = [
-  ['no-account', 'No account', 'Open a file and it plays'],
-  ['no-ads', 'No ads', 'Nothing between you and the film'],
-  ['no-subscription', 'No subscription', 'The plan is a free app'],
-  ['no-telemetry', 'No telemetry', 'It reports nothing about you'],
-];
-
-const kinds: {
-  title: string;
-  icon: Shape;
-  facts: [Shape, string][];
-  link: [string, string];
-  formats: string[];
-}[] = [
+const features: { icon: Shape; title: string; text: string; link: [string, string] }[] = [
   {
-    title: 'Video',
     icon: 'video',
-    facts: [
-      ['chip', 'Decoded by the graphics card where it can'],
-      ['subtitles', 'Subtitles from inside the film or a file beside it'],
-      ['sound-track', 'Another sound track while it plays'],
-    ],
-    link: ['Playing video', 'video/'],
-    formats: list('Video'),
+    title: 'Video',
+    text: 'Decoded by the graphics card where it can. Subtitles, sound tracks, chapters and speeds from 0.25x to 4x.',
+    link: ['Playing video', 'docs/video/'],
   },
   {
-    title: 'Music',
     icon: 'music',
-    facts: [
-      ['folder', 'Open one song and the rest of its folder follows'],
-      ['list', 'Playlists and cue sheets'],
-      ['shuffle', 'Shuffle and repeat'],
-    ],
-    link: ['Playing music', 'files/#play-a-playlist'],
-    formats: list('Audio'),
+    title: 'Music',
+    text: 'Open one song and the rest of its folder follows. Playlists, shuffle, repeat, cover art and lyrics.',
+    link: ['Playing a list', 'docs/files/#play-a-playlist'],
   },
   {
-    title: 'Pictures',
     icon: 'picture',
-    facts: [
-      ['zoom', 'Zoom up to 32 times, and drag'],
-      ['rotate', 'Turn, without changing the file'],
-      ['forward', 'The next one is ready before you ask for it'],
-    ],
-    link: ['Viewing pictures', 'pictures/'],
-    formats: list('Picture'),
+    title: 'Pictures',
+    text: 'Zoom up to 32 times, turn, compare two side by side, or run a slideshow. The next one is ready early.',
+    link: ['Viewing pictures', 'docs/pictures/'],
   },
-];
-// From docs/PLAN.md, the slowest run on the NVIDIA card. Each bar shows how much of its limit is used.
-const measured: { icon: Shape; what: string; value: number; limit: number; unit: string }[] = [
-  { icon: 'video', what: '1080p video, from closed to first picture', value: 388, limit: 600, unit: ' ms' },
-  { icon: 'picture', what: '24-megapixel photo, from closed to visible', value: 409, limit: 500, unit: ' ms' },
-  { icon: 'forward', what: 'Next picture in the folder', value: 39, limit: 50, unit: ' ms' },
-  { icon: 'jump', what: 'Jump within a 1080p video', value: 10, limit: 50, unit: ' ms' },
-  { icon: 'chip', what: 'Processor use in 4K at 60 frames a second', value: 0.5, limit: 5, unit: '%' },
-  { icon: 'memory', what: 'Memory when idle', value: 103, limit: 100, unit: ' MB' },
+  {
+    icon: 'edit',
+    title: 'Edit and convert',
+    text: 'Crop and resize pictures, trim without loss and convert video or music. The original is never changed.',
+    link: ['Editing pictures', 'docs/pictures/#edit-and-convert'],
+  },
+  {
+    icon: 'keyboard',
+    title: 'Keyboard first',
+    text: 'Ctrl+K finds any command and your recent files. Change the shortcuts in the settings.',
+    link: ['All shortcuts', 'docs/shortcuts/'],
+  },
+  {
+    icon: 'private',
+    title: 'Yours alone',
+    text: 'No account, no ads, no telemetry. History stays on your computer, and private mode keeps none.',
+    link: ['Questions', 'docs/questions/'],
+  },
 ];
 
-const works = [
-  'Video, music and all common picture formats',
-  'Subtitles, also styled ones, and sound tracks',
-  'Going through a folder or a playlist',
-  'Shuffle and repeat for music and playlists',
-  'Zoom, drag and rotate for pictures',
+const shots = [
+  { name: 'video', alt: 'A video playing, with the controls below it', caption: 'Video' },
+  { name: 'music', alt: 'The music page with cover art and a list of songs', caption: 'Music' },
+  { name: 'pictures', alt: 'A picture with thumbnails of its folder below', caption: 'Pictures' },
+  { name: 'settings', alt: 'A page of the settings', caption: 'Settings' },
 ];
-const missing = [
-  'An installer. For now you build it yourself',
-  'Settings, and making or changing playlists',
-  'Camera RAW and HEIC pictures',
-  'HDR output',
-  'Testing on macOS and Linux',
-];
+const hasShots = import.meta.env.DEV || shots.some((shot) => screenshot(shot.name));
 ---
 
 <Page title={`${name}: one app for video, music and pictures`}>
-  <section class="band hero">
-    <h1>One small app for video, music and pictures</h1>
-    <div class="intro">
-      <p class="lead">Still in development. It runs on Windows today, and you build it yourself until there is an installer.</p>
-      <p class="actions">
-        <a class="button main" href={`${base}downloads/`}><Icon name="download" />Get the app</a>
-        <a class="button" href={`${base}docs/`}><Icon name="open-book" />Read the docs</a>
-      </p>
-    </div>
-
-    <div class="window">
-      <p class="title" aria-hidden="true">
-        <img src={`${base}favicon.svg`} alt="" width="16" height="16" />
-        <span id="demo-title">The last ferry</span>
-        <svg viewBox="0 0 100 12"><path d="M4 6h10M46 1h10v10H46ZM87 1l10 10M97 1 87 11"></path></svg>
-      </p>
-      <Demo />
-    </div>
-    <p class="caption">
-      A sketch of the interface that runs in your browser, without sound. It is not the app itself. <span class="touch">Tap the film to play or pause it.</span><span class="keys">Click it, then try <kbd>Space</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>S</kbd>, or <kbd>Page Down</kbd> for the next file.</span>
+  <section class="wrap hero">
+    <img src={`${base}favicon.svg`} alt="" width="72" height="72" />
+    <h1>Video, music and pictures. One small app.</h1>
+    <p class="lead">A fast, light player and viewer for Windows, with no account, ads or telemetry.</p>
+    <p class="actions">
+      <a class="button main" href={latest} data-asset="-setup.exe"><Icon name="windows" />Download for Windows</a>
+      <a class="button" href={`${base}docs/`}><Icon name="open-book" />Read the docs</a>
     </p>
-
-    <ul class="promises">
-      {promises.map(([icon, title, text]) => <li><Glyph name={icon} size={32} /><strong>{title}</strong><span>{text}</span></li>)}
-    </ul>
+    <p class="meta"><span data-version>Free</span> · Windows 10 22H2 or later</p>
   </section>
 
-  <section class="band kinds">
+  <div class="wrap">
+    <Shot name="home" alt="The start page of the app, with recently opened files" eager />
+  </div>
+
+  <section class="wrap part">
     <h2>Whatever is in the folder</h2>
-    <p class="lead">Files are recognised by what is in them, so one with the wrong name still opens. Nothing needs a codec pack.</p>
-    <div class="rows">
+    <p class="lead">Files are recognised by what is in them, so one with the wrong name still opens. No codec packs.</p>
+    <ul class="cards">
       {
-        kinds.map((kind) => (
-          <div>
-            <h3><Glyph name={kind.icon} size={44} />{kind.title}</h3>
-            <ul class="facts">{kind.facts.map(([icon, text]) => <li><Glyph name={icon} />{text}</li>)}</ul>
-            <div class="formats">
-              <p>{kind.formats.join(', ')}</p>
-              <a href={`${base}docs/${kind.link[1]}`}>{kind.link[0]}</a>
-            </div>
-          </div>
-        ))
-      }
-    </div>
-  </section>
-
-  <section class="band speed">
-    <div>
-      <h2>Fast, and measured</h2>
-      <p>Each measure has a limit, the line on its bar. Memory when idle is 3 MB over it. The rest stay under.</p>
-      <p class="small">
-        Slowest of the benchmark runs on 23 December 2026, on a laptop with an i7-11800H and an RTX 3050 Ti, after an earlier start. Starts took longer when the computer was busy. On its Intel graphics, idle memory was 178 MB. <a href={`${repo}/blob/main/docs/PLAN.md#7-performance-targets-and-measurements`}>All measurements</a>
-      </p>
-    </div>
-    <ul>
-      {
-        measured.map(({ icon, what, value, limit, unit }) => (
-          <li class:list={{ over: value > limit }}>
-            <span class="what"><Glyph name={icon} size={22} />{what}</span>
-            <strong>{`${value}${unit}`}</strong>
-            <div class="bar"><i style={`width: ${(value / limit) * 80}%`} /></div>
-            <small>{`Limit ${limit}${unit}`}</small>
+        features.map(({ icon, title, text, link: [label, to] }) => (
+          <li class="card">
+            <Glyph name={icon} size={30} />
+            <h3>{title}</h3>
+            <p>{text}</p>
+            <a href={`${base}${to}`}>{label}</a>
           </li>
         ))
       }
     </ul>
+    <p class="after"><a href={`${base}docs/formats/`}>Every format it opens</a></p>
   </section>
 
-  <section class="band state">
-    <h2>Where it stands</h2>
-    <div>
-      <h3>Works today, on Windows</h3>
-      <ul class="works">{works.map((item) => <li><Glyph name="check" size={20} />{item}</li>)}</ul>
-    </div>
-    <div>
-      <h3>Not there yet</h3>
-      <ul>{missing.map((item) => <li><Glyph name="less" size={20} />{item}</li>)}</ul>
+  {
+    hasShots && (
+      <section class="wrap part">
+        <h2>Out of the way</h2>
+        <p class="lead">The controls appear over what you are watching and fade out again.</p>
+        <div class="shots">
+          {shots.map((shot) => (
+            <Shot {...shot} />
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  <section class="wrap part">
+    <h2>Light and quick</h2>
+    <ul class="figures">
+      <li><strong>388 ms</strong><span>from closed to the first picture of a 1080p video</span></li>
+      <li><strong>39 ms</strong><span>to the next picture in a folder</span></li>
+      <li><strong>0.5%</strong><span>of the processor while playing 4K at 60 frames a second</span></li>
+      <li><strong data-size="-setup.exe">24 MB</strong><span>to download</span></li>
+    </ul>
+    <p class="small">
+      Times and processor use: the slowest benchmark runs on 23 December 2026, on a laptop with an i7-11800H and an RTX 3050 Ti, after an earlier start. <a href={`${repo}/blob/main/docs/PLAN.md#7-performance-targets-and-measurements`}>All measurements</a>
+    </p>
+  </section>
+
+  <section class="wrap part" id="download">
+    <h2>Download</h2>
+    <p class="lead"><span data-version>The newest release</span>, free, for Windows 10 22H2 or later.</p>
+    <ul class="cards two">
+      <li class="card">
+        <h3>Installer</h3>
+        <p>For most people. Installs for your account only and adds the app to “Open with”.</p>
+        <a class="button main" href={latest} data-asset="-setup.exe">
+          <Icon name="download" />Installer <small data-size="-setup.exe"></small>
+        </a>
+      </li>
+      <li class="card">
+        <h3>Portable</h3>
+        <p>Unzip and run. Settings and history stay in its folder, so it can live on a USB drive.</p>
+        <a class="button" href={latest} data-asset="-portable.zip">
+          <Icon name="download" />Zip <small data-size="-portable.zip"></small>
+        </a>
+      </li>
+    </ul>
+    <div class="small">
+      <p><strong>Windows may warn you,</strong> because the app is not signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
+      <p><strong>macOS and Linux</strong> are planned. Nothing has been tested there.</p>
+      <p>
+        Includes FFmpeg under the LGPL 2.1 or later: <a href="https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz">its source</a> and <a href={`${repo}/blob/main/packaging/windows/build-ffmpeg.ps1`}>how it is built</a>. <a href={`${repo}/releases`}>Earlier releases</a>
+      </p>
     </div>
   </section>
 </Page>
 
+<script>
+  // Points the buttons at the files of the newest release. Without it, they lead to its page.
+  import { repo } from '../site.mjs';
+
+  const api = repo.replace('//github.com/', '//api.github.com/repos/');
+  const set = (selector: string, text: string) => {
+    for (const element of document.querySelectorAll(selector)) element.textContent = text;
+  };
+
+  try {
+    const response = await fetch(`${api}/releases/latest`);
+    if (response.ok) {
+      const release: {
+        tag_name: string;
+        assets: { name: string; size: number; browser_download_url: string }[];
+      } = await response.json();
+      set('[data-version]', `Version ${release.tag_name.replace(/^v/, '')}`);
+      for (const asset of release.assets) {
+        const kind = ['-setup.exe', '-portable.zip'].find((end) => asset.name.endsWith(end));
+        if (!kind) continue;
+        for (const link of document.querySelectorAll<HTMLAnchorElement>(`a[data-asset="${kind}"]`)) {
+          link.href = asset.browser_download_url;
+        }
+        set(`[data-size="${kind}"]`, `${Math.round(asset.size / 1e6)} MB`);
+      }
+    }
+  } catch {
+    // Offline, or GitHub does not answer. The links still work.
+  }
+</script>
+
 <style>
   .hero {
-    padding-block: clamp(24px, 3vw, 44px) 0;
+    display: grid;
+    justify-items: center;
+    gap: 22px;
+    padding-block: clamp(48px, 8vw, 104px) clamp(32px, 5vw, 56px);
+    text-align: center;
   }
   h1 {
-    max-width: 20ch;
-    font-size: clamp(34px, 5.2vw, 66px);
+    max-width: 16ch;
   }
-  .intro {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    justify-content: space-between;
-    gap: 24px 48px;
-    margin-block: 20px clamp(24px, 2.6vw, 34px);
+  .hero .actions {
+    justify-content: center;
   }
-
-  .window {
-    overflow: hidden;
-    border-radius: 12px;
-    background: #1f1f1f;
-    box-shadow: 0 0 0 1px var(--line);
-  }
-  .title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 36px;
-    padding-inline: 12px 16px;
-    color: #f6f6f6;
-    font-size: 13px;
-  }
-  .title svg {
-    width: 100px;
-    margin-inline-start: auto;
-    fill: none;
-    stroke: currentColor;
-  }
-  .caption {
-    max-width: 80ch;
-    margin-top: 16px;
+  .meta {
     color: var(--quiet);
     font-size: 15px;
   }
-  .touch {
-    display: none;
+
+  .part {
+    padding-top: clamp(72px, 10vw, 136px);
+    scroll-margin-top: 0;
   }
-  @media (hover: none) {
-    .keys {
-      display: none;
-    }
-    .touch {
-      display: inline;
-    }
+  .part > .lead {
+    margin-top: 14px;
   }
-  .promises {
+  .after {
+    margin-top: 20px;
+  }
+
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+    gap: 24px;
+    margin-top: 32px;
+  }
+
+  .figures {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 28px clamp(20px, 3vw, 48px);
-    margin-top: clamp(36px, 4.5vw, 64px);
+    gap: 24px;
+    margin-top: 32px;
     padding: 0;
     list-style: none;
   }
-  .promises li {
+  .figures li {
     display: grid;
     align-content: start;
-    line-height: 1.4;
-  }
-  .promises strong {
-    margin-top: 12px;
-    font-weight: 650;
-  }
-  .promises span {
-    color: var(--quiet);
-    font-size: 15px;
-  }
-
-  .kinds .lead {
-    margin-top: 18px;
-  }
-  .rows > div {
-    display: grid;
-    grid-template-columns: 1fr 1.5fr 1.3fr;
-    gap: 20px clamp(24px, 4vw, 64px);
-  }
-  .rows h3 {
-    display: flex;
-    align-items: center;
-    align-self: start;
-    gap: 14px;
-    font-size: clamp(24px, 2.4vw, 32px);
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-  }
-  .facts {
-    display: grid;
-    gap: 12px;
-    padding: 0;
-    list-style: none;
-  }
-  .facts li,
-  .what,
-  .state li {
-    display: flex;
-    gap: 12px;
-  }
-  .facts li {
-    line-height: 1.45;
-  }
-  .formats {
-    font-size: 15px;
-  }
-  .formats p {
-    margin-bottom: 10px;
-    color: var(--quiet);
-  }
-
-  .speed {
-    display: grid;
-    grid-template-columns: 1fr 1.2fr;
-    gap: 40px clamp(32px, 6vw, 96px);
-    background: var(--dusk);
-    color: #fff;
-  }
-  .speed p {
-    margin-top: 18px;
-    color: #f3dfe6;
-  }
-  .speed .small {
-    font-size: 15px;
-  }
-  .speed ul {
-    display: grid;
-    gap: 22px;
-    padding: 0;
-    list-style: none;
-  }
-  .speed li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 100px;
-    gap: 6px 20px;
-    align-items: baseline;
-    line-height: 1.35;
-  }
-  .speed :is(strong, small) {
-    text-align: end;
-    white-space: nowrap;
-  }
-  .speed strong {
-    font-size: 24px;
-    font-weight: 700;
-  }
-  .speed small {
-    color: #f3dfe6;
-    font-size: 14px;
-  }
-  .bar {
-    position: relative;
-    align-self: center;
-    height: 8px;
-    background: #2c1328;
-  }
-  .bar::after {
-    content: '';
-    position: absolute;
-    inset: -5px auto -5px 80%;
-    width: 2px;
-    background: #fff;
-  }
-  .bar i {
-    display: block;
-    height: 100%;
-    background: #f3dfe6;
-  }
-  .over .bar i {
-    background: var(--glow);
-  }
-  .over strong {
-    color: var(--glow);
-  }
-
-  .state {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 32px clamp(24px, 4vw, 64px);
-  }
-  .state ul {
-    margin-top: 14px;
-    padding: 0;
-    list-style: none;
-  }
-  .state li {
-    padding-block: 11px;
-    line-height: 1.45;
+    gap: 6px;
+    padding-top: 20px;
     border-top: 1px solid var(--line);
+  }
+  .figures strong {
+    font-size: clamp(32px, 4vw, 48px);
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+  .figures span {
     color: var(--quiet);
+    font-size: 15px;
+    line-height: 1.45;
   }
 
-  .state svg {
-    margin-top: 2px;
+  .small {
+    display: grid;
+    gap: 8px;
+    max-width: 80ch;
+    margin-top: 28px;
+    color: var(--quiet);
+    font-size: 15px;
   }
-  .state .works svg {
+  .small :is(strong, b) {
     color: var(--ink);
+    font-weight: 600;
+  }
+  .card .button {
+    justify-self: start;
+    margin-top: 8px;
+  }
+  .button small {
+    font-size: 14px;
+    font-weight: 500;
+    opacity: 0.7;
+  }
+  .button small:empty {
+    display: none;
+  }
+  #download {
+    padding-bottom: clamp(56px, 8vw, 104px);
   }
 
-  @media (max-width: 960px) {
-    .rows > div {
+  @media (max-width: 800px) {
+    .figures {
       grid-template-columns: 1fr 1fr;
-    }
-    .rows h3 {
-      grid-column: 1 / -1;
-    }
-    .speed {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .state {
-      grid-template-columns: 1fr 1fr;
-    }
-    .state h2 {
-      grid-column: 1 / -1;
-    }
-    .promises {
-      grid-template-columns: 1fr 1fr;
-    }
-  }
-  @media (max-width: 600px) {
-    .rows > div,
-    .state {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .speed li {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .bar {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
-    .speed small {
-      grid-column: 1 / -1;
-      text-align: start;
     }
   }
 </style>

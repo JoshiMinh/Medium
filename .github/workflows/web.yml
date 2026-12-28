@@ -1,6 +1,6 @@
-# Checks the website on every change to it. It is published only when someone starts this workflow by
-# hand, on the Actions tab or with `gh workflow run web.yml`. That also needs GitHub Pages to be
-# turned on, under Settings > Pages > Source: GitHub Actions.
+# Checks the website on every change to it, and publishes it from `main` to GitHub Pages. To publish
+# again without a change, start this workflow on the Actions tab or with `gh workflow run web.yml`.
+# Pages must be turned on, under Settings > Pages > Source: GitHub Actions.
 name: Web
 
 on:
@@ -40,13 +40,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10

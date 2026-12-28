@@ -50,7 +50,7 @@ export default defineConfig({
         ThemeSelect: './src/components/ThemeToggle.astro',
       },
       sidebar: [
-        { label: 'Start', items: [{ slug: 'docs' }, { slug: 'docs/build' }] },
+        { label: 'Start', items: [{ slug: 'docs' }, { slug: 'docs/install' }] },
         {
           label: 'Use',
           items: [
@@ -64,6 +64,7 @@ export default defineConfig({
           label: 'Look up',
           items: [{ slug: 'docs/formats' }, { slug: 'docs/limits' }, { slug: 'docs/questions' }],
         },
+        { label: 'Develop', items: [{ slug: 'docs/build' }] },
       ],
     }),
   ],

@@ -1,9 +1,9 @@
 ---
-title: Build the app
+title: Build from source
 description: Build and run the app from its source code on Windows.
 ---
 
-Until there is something to download, you build the app from its source code. These steps are for Windows, the only system it has been run on.
+To use the app, [install it](../install/). These steps are for working on its source code, on Windows, the only system it has been run on.
 
 ## What you need
 
@@ -25,7 +25,7 @@ This lasts until you close the terminal, like every change to `PATH` on this pag
 
 ## Styled subtitles (optional)
 
-ASS subtitles can have their own fonts, positions, movement and karaoke. To see them that way, the app needs **libass**, version 0.17 or later. Without it, they appear as simple text.
+ASS subtitles can have their own fonts, positions, movement and karaoke. To see them that way, a build of your own needs **libass**, version 0.17 or later. Without it, they appear as simple text. The releases already have it.
 
 Install it with [vcpkg](https://vcpkg.io):
 

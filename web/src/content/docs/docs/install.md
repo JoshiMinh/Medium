@@ -1,0 +1,33 @@
+---
+title: Install
+description: Install the app on Windows, or run it from a folder without installing.
+---
+
+You need Windows 10 22H2 or later. [Download the newest release](https://github.com/JoshiMinh/Medium/releases/latest).
+
+## Installer
+
+Run the file that ends in `-setup.exe`. It installs for your account only, so it needs no administrator.
+
+The app isn't signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
+
+After installing:
+
+- The app is offered under **Open with** for videos, music and pictures. Windows lets only you choose it as the default, under **Settings**, **Default apps**.
+- Videos, music and pictures have **Quick preview** in their menu: a small window that <kbd>Escape</kbd> closes, and that keeps nothing in the history. On Windows 11 it is under **Show more options**.
+
+## Command-line tool
+
+Setup has an option, unchecked at first, that adds the `medium` command to your terminal. Open a new terminal after installing, and try:
+
+```powershell
+medium help
+```
+
+## Portable
+
+Unzip the file that ends in `-portable.zip` and run `medium.exe`. Settings, history and bookmarks are in a `data` folder beside it, so the whole folder can live on a USB drive. It adds nothing to Explorer.
+
+## Update or remove
+
+To update, run the newer installer. To remove the app, use **Installed apps** in the settings of Windows.

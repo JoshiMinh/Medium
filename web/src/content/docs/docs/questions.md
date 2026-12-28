@@ -9,19 +9,19 @@ No. There is no account and no telemetry. The app keeps a history of what you op
 
 ## What does it cost?
 
-The plan is a free app without advertising or a subscription. The licence is not decided yet.
+Nothing. There is no advertising and no subscription.
 
 ## Do I need codec packs?
 
-No. The app brings what it needs through FFmpeg, which you add yourself when you build the app.
+No. The app brings what it needs.
 
-## When will there be an installer?
+## Why does Windows warn me when I install it?
 
-There is no date. A Windows installer can be built from the source code, but it is not signed and not ready to give to others.
+The installer isn't signed yet. Choose **More info**, then **Run anyway**. Download it only from [the releases of the project](https://github.com/JoshiMinh/Medium/releases).
 
 ## Does it change my files?
 
-Only when you ask it to. You can [delete, rename and move files](../files/#sort-your-files), and take that back until you close the app. Turning a picture changes the view, not the file.
+Only when you ask it to. You can [delete, rename and move files](../files/#sort-your-files), and take that back until you close the app. Editing and converting always save a new file. Turning a picture while viewing it changes the view, not the file.
 
 ## How do I report a problem?
 

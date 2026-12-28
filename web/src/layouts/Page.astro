@@ -5,7 +5,7 @@ import Brand from '../components/Brand.astro';
 import Icon from '../components/Icon.astro';
 import NavLinks from '../components/NavLinks.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
-import { name, repo, summary } from '../site.mjs';
+import { repo, summary } from '../site.mjs';
 import '../styles/tokens.css';
 import '../styles/pages.css';
 
@@ -39,7 +39,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     </header>
     <main id="main"><slot /></main>
     <footer class="band foot">
-      <p>{name} is a working name. Made with Rust, FFmpeg, wgpu and <a href="https://slint.dev">Slint</a>.</p>
+      <p>© 2026 StackBase Inc. Made with Rust, FFmpeg, wgpu and <a href="https://slint.dev">Slint</a>.</p>
       <nav aria-label="More">
         <a href={`${base}docs/questions/`}>Questions</a>
         <a href={`${base}docs/limits/`}>Known limits</a>

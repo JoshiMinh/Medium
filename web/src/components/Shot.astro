@@ -1,0 +1,69 @@
+---
+// Copyright © 2026 StackBase Inc. All rights reserved.
+// A screenshot of the app, from src/assets/screenshots. While the file is missing, the built site
+// leaves it out, and `pnpm dev` shows where it goes.
+import { Image } from 'astro:assets';
+import { screenshot } from '../screenshots';
+
+interface Props {
+  name: string;
+  alt: string;
+  caption?: string;
+  eager?: boolean;
+}
+const { name, alt, caption, eager = false } = Astro.props;
+const image = screenshot(name);
+---
+
+{
+  (image || import.meta.env.DEV) && (
+    <figure>
+      {image ? (
+        <Image
+          src={image}
+          alt={alt}
+          widths={[640, 960, 1440, image.width]}
+          sizes="(max-width: 1120px) 100vw, 1120px"
+          loading={eager ? 'eager' : 'lazy'}
+        />
+      ) : (
+        <div class="missing">
+          <span>
+            Screenshot: <code>web/src/assets/screenshots/{name}.png</code>
+          </span>
+        </div>
+      )}
+      {caption && <figcaption>{caption}</figcaption>}
+    </figure>
+  )
+}
+
+<style>
+  figure {
+    margin: 0;
+  }
+  img,
+  .missing {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .missing {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    padding: 20px;
+    border-style: dashed;
+    color: var(--quiet);
+    font-size: 15px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  figcaption {
+    margin-top: 12px;
+    color: var(--quiet);
+    font-size: 15px;
+  }
+</style>
