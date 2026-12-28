@@ -11,7 +11,7 @@
 
 #![allow(unsafe_code)] // Direct calls to Windows.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -48,16 +48,25 @@ const EDGE_OVER_BUTTONS: f64 = 2.0;
 const ID: usize = 1;
 
 struct Shared {
-    bar: TitleBar,
+    bar: Cell<TitleBar>,
     /// winit was told that the pointer is over the content, but it is over the bar.
     is_over_bar: Cell<bool>,
 }
 
-/// Whether the search field is there. It takes clicks like the content.
-fn is_search(bar: TitleBar, (x, y): (f64, f64), width: f64) -> bool {
+thread_local! {
+    /// The windows of this thread that have the bar, and what their procedure reads. Windows could
+    /// tell with `GetWindowSubclass`, but the library that the program loads has no function of
+    /// that name, and the program would not start.
+    static INSTALLED: RefCell<Vec<(usize, *const Shared)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Whether the search field or the back button is there. They take clicks like the content.
+fn is_control(bar: TitleBar, (x, y): (f64, f64), width: f64) -> bool {
     let (field, least) = bar.search;
     let left = (width - field) / 2.0;
-    width >= least && (left..left + field).contains(&x) && (4.0..bar.height - 4.0).contains(&y)
+    let is_search = width >= least && (left..left + field).contains(&x);
+    let is_back = (4.0..4.0 + bar.back).contains(&x);
+    (is_search || is_back) && (4.0..bar.height - 4.0).contains(&y)
 }
 
 /// What is at a place, as Windows calls it. All in units without the scale of the display.
@@ -97,7 +106,7 @@ fn area(bar: TitleBar, (x, y): (f64, f64), (width, height): (f64, f64), has_edge
         Some(0) => HTCLOSE,
         Some(1) => HTMAXBUTTON,
         Some(_) => HTMINBUTTON,
-        None if is_in_bar && !is_search(bar, (x, y), width) => HTCAPTION,
+        None if is_in_bar && !is_control(bar, (x, y), width) => HTCAPTION,
         None => HTCLIENT,
     }
 }
@@ -107,8 +116,16 @@ pub fn install(window: &Window, bar: TitleBar) {
     let Some(handle) = super::handle(window) else {
         return;
     };
+    let key = handle.0 as usize;
+    let installed = INSTALLED.with_borrow(|all| all.iter().find(|one| one.0 == key).copied());
+    // Installed before: only the places of the things in the bar changed.
+    if let Some((_, shared)) = installed {
+        // It is in the list until the last message of the window, and only this thread gets that.
+        unsafe { &*shared }.bar.set(bar);
+        return;
+    }
     let shared = Box::new(Shared {
-        bar,
+        bar: Cell::new(bar),
         is_over_bar: Cell::new(false),
     });
     unsafe {
@@ -125,7 +142,9 @@ pub fn install(window: &Window, bar: TitleBar) {
         let corners = (&raw const corners).cast::<c_void>();
         let _ = DwmSetWindowAttribute(handle, DWMWA_WINDOW_CORNER_PREFERENCE, corners, size);
         let shared = Box::into_raw(shared);
-        if !SetWindowSubclass(handle, Some(receive), ID, shared as usize).as_bool() {
+        if SetWindowSubclass(handle, Some(receive), ID, shared as usize).as_bool() {
+            INSTALLED.with_borrow_mut(|all| all.push((key, shared.cast_const())));
+        } else {
             drop(Box::from_raw(shared));
         }
     }
@@ -144,6 +163,7 @@ unsafe extern "system" fn receive(
     let pointer = shared as *mut Shared;
     if message == WM_NCDESTROY {
         // The last message. Nothing calls this afterwards.
+        INSTALLED.with_borrow_mut(|all| all.retain(|one| one.0 != window.0 as usize));
         unsafe {
             let _: BOOL = RemoveWindowSubclass(window, Some(receive), ID);
             drop(Box::from_raw(pointer));
@@ -156,7 +176,7 @@ unsafe extern "system" fn receive(
     let button = what.0 as u32;
     let is_button = matches!(button, HTMINBUTTON | HTMAXBUTTON | HTCLOSE);
     match message {
-        WM_NCHITTEST => LRESULT(hit(window, shared.bar, position(place)) as isize),
+        WM_NCHITTEST => LRESULT(hit(window, shared.bar.get(), position(place)) as isize),
         WM_NCMOUSEMOVE if is_button || button == HTCAPTION => {
             shared.is_over_bar.set(true);
             track(window, TME_LEAVE | TME_NONCLIENT);
@@ -259,6 +279,7 @@ mod tests {
         height: 40.0,
         button_width: 46.0,
         search: (320.0, 720.0),
+        back: 0.0,
     };
     const SIZE: (f64, f64) = (1280.0, 720.0);
 
@@ -299,6 +320,25 @@ mod tests {
             (10.0, 710.0, HTCLIENT),
         ] {
             assert_eq!(area(BAR, (x, y), SIZE, true), expected, "{x}, {y}");
+        }
+    }
+
+    #[test]
+    fn the_things_in_the_bar_can_change() {
+        let bar = TitleBar {
+            search: (0.0, 720.0),
+            back: 40.0,
+            ..BAR
+        };
+        for (x, y, expected) in [
+            // The back button, and the bar around it.
+            (20.0, 20.0, HTCLIENT),
+            (45.0, 20.0, HTCAPTION),
+            (20.0, 38.0, HTCAPTION),
+            // No search field, so the middle moves the window.
+            (640.0, 20.0, HTCAPTION),
+        ] {
+            assert_eq!(area(bar, (x, y), SIZE, true), expected, "{x}, {y}");
         }
     }
 

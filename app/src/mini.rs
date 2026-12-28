@@ -2,7 +2,9 @@
 
 //! The mini window: small, and over all other windows.
 
+use medium_core::i18n::tr;
 use medium_platform::Place;
+use medium_ui::Page;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::WindowLevel;
 
@@ -23,6 +25,9 @@ impl App {
         if self.mini {
             return self.leave_mini();
         }
+        if !self.may_be_mini() {
+            return self.note(tr("The mini window is for videos").into());
+        }
         if self.full_screen {
             self.fill_screen(false);
         }
@@ -42,6 +47,19 @@ impl App {
             });
             window.set_window_level(WindowLevel::AlwaysOnTop);
             let _ = window.request_inner_size(SIZE);
+        }
+    }
+
+    /// Whether what is visible is a video, or a file on its way that may be one.
+    fn may_be_mini(&self) -> bool {
+        let is_video = matches!(self.shown.page, None | Some(Page::Opening | Page::Video));
+        is_video && !self.are_settings_open()
+    }
+
+    /// Anything but a video brings the usual window back.
+    pub fn follow_mini(&mut self) {
+        if self.mini && !self.may_be_mini() {
+            self.leave_mini();
         }
     }
 

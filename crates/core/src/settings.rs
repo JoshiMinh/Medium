@@ -12,6 +12,7 @@ pub enum Id {
     Theme,
     Language,
     Thumbnails,
+    SearchField,
     Remember,
     FullScreen,
     NextVideo,
@@ -124,6 +125,15 @@ pub const SETTINGS: &[Entry] = &[
         section: LOOKS,
         level: Level::Short,
         kind: Kind::Switch { usual: true },
+    },
+    Entry {
+        id: Id::SearchField,
+        key: "search-field",
+        title: "Command palette button at the top",
+        detail: "A search field in the title bar. Ctrl+K opens the palette either way.",
+        section: LOOKS,
+        level: Level::Short,
+        kind: Kind::Switch { usual: false },
     },
     Entry {
         id: Id::Motion,

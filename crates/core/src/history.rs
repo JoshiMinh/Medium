@@ -62,6 +62,8 @@ pub struct Card {
     pub progress: Option<f64>,
     /// The file is not there.
     pub is_missing: bool,
+    /// It stands for more than one file: a playlist, or the songs or pictures of a folder.
+    pub is_stack: bool,
 }
 
 impl Record {
@@ -102,12 +104,15 @@ impl Record {
             let name = folder.file_name().unwrap_or(folder.as_os_str());
             name.to_string_lossy().into_owned()
         };
+        // A video in a folder is still shown as itself.
+        let is_stack = self.count > 1 && (self.kind != Kind::Video || self.list.is_some());
         if let Some(at) = self.resume_at() {
             return Card {
                 title: stem(&self.path),
                 detail: left(self.duration - at),
                 progress: Some(at / self.duration),
                 is_missing: false,
+                is_stack,
             };
         }
         let (title, detail) = match self.kind {
@@ -127,6 +132,7 @@ impl Record {
         Card {
             title,
             detail,
+            is_stack,
             ..Card::default()
         }
     }

@@ -1,5 +1,9 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+// The font of the whole interface, built into the program.
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-SemiBold.ttf";
+
 import { Filmstrip, Tile } from "filmstrip.slint";
 import { Detail, Details } from "details.slint";
 import { Look } from "look.slint";
@@ -49,8 +53,12 @@ export struct Recent {
     /// How much was played, from 0 to 1. Below 0 if that doesn't matter.
     progress: float,
     is-missing: bool,
+    /// It stands for more than one file.
+    is-stack: bool,
     /// 0 for a video, 1 for music, 2 for a picture.
     icon: int,
+    /// Of the file, once it has a width.
+    picture: image,
 }
 
 /// An empty tile, or the file that was opened last, which one click opens again.
@@ -60,25 +68,66 @@ component Card inherits VerticalLayout {
     in property <length> high;
     in property <Shape> shape;
     property <bool> has-file: root.card.title != "";
+    property <bool> has-picture: root.has-file && root.card.picture.width > 0;
 
     width: root.wide;
     alignment: start;
     spacing: 4px;
 
-    Pressable {
+    Rectangle {
         width: root.wide;
         height: root.high;
-        command: root.has-file ? root.card.command : "";
-        label: root.has-file ? root.card.kind + ": " + root.card.title + ", " + root.card.detail : root.card.kind;
-        enabled: root.has-file;
-        border-radius: 12px;
-        background: self.has-hover ? Look.hover : Look.panel;
-        Icon {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: 40px;
-            shape: root.shape;
-            colour: root.has-file && !root.card.is-missing ? Look.ink : Look.quiet;
+        // Several files look like cards on top of each other: two more peek out above.
+        for behind in root.has-file && root.card.is-stack ? 2 : 0: Rectangle {
+            // The first is drawn first, so it is the one furthest back.
+            property <length> inset: behind == 0 ? 20px : 10px;
+            x: self.inset;
+            y: behind == 0 ? -10px : -5px;
+            width: parent.width - 2 * self.inset;
+            height: 24px;
+            border-radius: 10px;
+            border-width: Look.contrast ? 1px : 0px;
+            border-color: Look.line;
+            background: Look.contrast ? Look.back : Look.line;
+            opacity: behind == 0 ? 0.5 : 1;
+        }
+        // The colour of the tile under the pointer lets through what lies behind it.
+        if root.has-file && root.card.is-stack: Rectangle {
+            border-radius: 12px;
+            background: Look.back;
+        }
+
+        tile := Pressable {
+            width: 100%;
+            height: 100%;
+            command: root.has-file ? root.card.command : "";
+            label: root.has-file ? root.card.kind + ": " + root.card.title + ", " + root.card.detail : root.card.kind;
+            enabled: root.has-file;
+            border-radius: 12px;
+            background: self.has-hover ? Look.hover : Look.panel;
+            if !root.has-picture: Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 40px;
+                shape: root.shape;
+                colour: root.has-file && !root.card.is-missing ? Look.ink : Look.quiet;
+            }
+            if root.has-picture: Rectangle {
+                border-radius: 12px;
+                clip: true;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.card.picture;
+                    image-fit: cover;
+                }
+            }
+            // The picture hides the colour that says where the pointer is.
+            if root.has-picture && tile.has-hover: Rectangle {
+                border-radius: 12px;
+                border-width: 2px;
+                border-color: Look.accent;
+            }
         }
     }
     Rectangle {
@@ -216,10 +265,6 @@ component Start {
             shape: Icons.trash;
             label: root.confirms-clear ? @tr("Click again to clear") : @tr("Clear history");
         }
-        if !root.private-mode && root.width >= 480px: PlainButton {
-            command: root.history-on ? "Set=history=off" : "Set=history=on";
-            label: root.history-on ? @tr("Turn history off") : @tr("Turn history on");
-        }
         if root.width >= 560px: PlainButton {
             command: "Settings";
             shape: Icons.settings;
@@ -272,6 +317,8 @@ component Centred inherits VerticalLayout {
 
 component Controls {
     in property <bool> is-picture;
+    /// Only a video has the mini window.
+    in property <bool> is-video;
     /// The page above has a waveform, so there is no seek bar here.
     in property <bool> has-wave;
     /// The window is small and stays over the others.
@@ -309,33 +356,97 @@ component Controls {
     in property <image> preview;
     callback set-volume(volume: float);
     callback zoom(part: float);
+    /// A video or picture lies behind, so the buttons need a shade under them.
+    in property <bool> over-picture;
+    in property <bool> has-strip;
 
-    // A bar that floats above the content.
-    property <length> edge: root.width < 640px ? 8px : 20px;
-    property <length> inset: root.width < 640px ? 8px : 12px;
-    property <length> dock-width: min(880px, root.width - 2 * root.edge);
-    property <length> dock-height: (root.can-seek && !root.has-wave ? 108px : 72px);
-    property <length> left: (root.width - root.dock-width) / 2 + root.inset;
-    property <length> inner: root.dock-width - 2 * root.inset;
+    // Straight on the content, from edge to edge.
+    property <length> left: root.width < 640px ? 12px : 24px;
+    property <length> inner: root.width - 2 * root.left;
+    /// What the buttons and the line above them take.
+    property <length> area: root.mini ? 76px : root.can-seek && !root.has-wave ? 112px : 76px;
 
-    Rectangle {
-        x: (root.width - self.width) / 2;
-        y: root.height - self.height - 20px;
-        width: root.dock-width;
-        height: root.dock-height;
-        border-radius: 16px;
-        border-width: 1px;
-        border-color: Look.line;
-        background: Look.dock;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000059;
-        // Clicks between the buttons don't reach the content.
-        TouchArea { }
+    // For video and music, playing is in the middle of the window and the volume at its left.
+    /// The width of the buttons that play and go to the next file.
+    property <length> transport: root.can-browse ? (root.can-play ? 144px : 92px) : root.can-play ? 48px : 0px;
+    property <bool> centred: !root.is-picture && root.width >= 560px && root.transport > 0px;
+    /// How many buttons fit between the middle and the right edge.
+    property <int> slots: floor((root.width / 2 - 108px - (root.speed != "" ? 64px : 0px)) / 48px);
+    // The buttons at the right, the most needed first: full screen and opening a file, then these.
+    // Each number is how many places it takes to have this button and all those before it.
+    property <int> to-subtitles: 2 + (root.has-subtitles ? 1 : 0);
+    property <int> to-mini: root.to-subtitles + (root.is-video && !root.fills-screen ? 1 : 0);
+    property <int> to-settings: root.to-mini + 1;
+    property <int> to-edit: root.to-settings + (root.can-seek ? 1 : 0);
+    property <int> to-sound-track: root.to-edit + (root.sound-track != "" ? 1 : 0);
+    property <int> to-shuffle: root.to-sound-track + (root.can-shuffle ? 2 : 0);
+    property <int> to-all: root.to-shuffle + (root.can-seek ? 1 : 0);
+    /// If some are left out, the list of commands takes a place.
+    property <int> room: root.slots >= root.to-all ? root.slots : root.slots - 1;
+
+    if root.over-picture: Rectangle {
+        y: root.height - self.height;
+        height: root.mini ? 112px : root.has-strip ? 260px : 200px;
+        background: @linear-gradient(180deg, transparent 0%, Look.shade 100%);
+    }
+    // A shade is not enough for high contrast.
+    if root.over-picture && Look.contrast: Rectangle {
+        y: root.height - self.height;
+        height: root.area;
+        background: Look.back;
+    }
+    // Clicks between the buttons don't reach the content.
+    TouchArea {
+        y: root.height - self.height;
+        height: root.area;
     }
 
-    if root.can-seek && !root.has-wave: HorizontalLayout {
+    // The mini window has only what one needs at a glance.
+    if root.mini: HorizontalLayout {
+        x: 8px;
+        y: root.height - 72px;
+        width: root.width - 16px;
+        height: 44px;
+        alignment: center;
+        spacing: 4px;
+        if root.can-browse: IconButton {
+            command: "Previous";
+            shape: Icons.previous;
+            enabled: root.has-previous;
+        }
+        if root.can-play: IconButton {
+            command: "Play or pause";
+            label: root.playing ? @tr("Pause") : @tr("Play");
+            shape: root.playing ? Icons.pause : Icons.play;
+        }
+        if root.can-browse: IconButton {
+            command: "Next";
+            shape: Icons.next;
+            enabled: root.has-next;
+        }
+    }
+    if root.mini: IconButton {
+        x: root.width - self.width - 8px;
+        y: root.height - 72px;
+        command: "Mini window";
+        shape: Icons.mini;
+        is-on: true;
+        at-edge: true;
+    }
+    if root.mini && root.can-seek && !root.has-wave: Slider {
+        x: 12px;
+        y: root.height - 30px;
+        width: root.width - 24px;
+        value: root.progress;
+        label: @tr("Position");
+        value-text: @tr("{} of {}", root.position, root.duration);
+        colour: Look.accent;
+        changed(part, step) => { root.seek(part, step); }
+    }
+
+    if !root.mini && root.can-seek && !root.has-wave: HorizontalLayout {
         x: root.left;
-        y: root.height - 116px;
+        y: root.height - 100px;
         width: root.inner;
         height: 28px;
         spacing: 12px;
@@ -369,10 +480,11 @@ component Controls {
         }
     }
 
-    HorizontalLayout {
-        x: root.left;
-        y: root.height - 80px;
-        width: root.inner;
+    // Before the rest of the row, so that Tab reaches it first.
+    if !root.mini: HorizontalLayout {
+        x: root.centred ? (root.width - root.transport) / 2 : root.left;
+        y: root.height - 64px;
+        width: root.transport;
         height: 48px;
         spacing: 4px;
 
@@ -394,6 +506,45 @@ component Controls {
                 command: "Next";
                 shape: root.is-picture ? Icons.right : Icons.next;
                 enabled: root.has-next;
+            }
+        }
+    }
+
+    if !root.mini: HorizontalLayout {
+        // Where the buttons above are at the left, this starts after them.
+        property <length> taken: root.centred || root.transport == 0px ? 0px : root.transport + 4px;
+        x: root.left + self.taken;
+        y: root.height - 64px;
+        width: root.inner - self.taken;
+        height: 48px;
+        spacing: 4px;
+
+        if root.has-sound: Centred {
+            IconButton {
+                command: "Mute";
+                label: root.muted ? @tr("Turn sound on") : @tr("Mute");
+                shape: root.muted ? Icons.muted : Icons.volume;
+            }
+        }
+        if root.has-sound && root.width >= 640px: Centred {
+            HorizontalLayout {
+                spacing: 8px;
+                Slider {
+                    width: 88px;
+                    value: root.muted ? 0 : root.volume;
+                    label: @tr("Volume");
+                    value-text: round(root.volume * 100) + "%";
+                    changed(volume, step) => { root.set-volume(volume); }
+                }
+                // Up to 200%, further than the slider goes.
+                Text {
+                    width: 44px;
+                    text: round((root.muted ? 0 : root.volume) * 100) + "%";
+                    color: Look.ink;
+                    font-size: Look.small;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
             }
         }
         if root.can-browse && root.is-picture: HorizontalLayout {
@@ -448,24 +599,7 @@ component Controls {
         if root.is-picture: Centred {
             IconButton { command: "Rotate"; shape: Icons.rotate; }
         }
-        if root.has-sound: Centred {
-            IconButton {
-                command: "Mute";
-                label: root.muted ? @tr("Turn sound on") : @tr("Mute");
-                shape: root.muted ? Icons.muted : Icons.volume;
-            }
-        }
-        if root.has-sound && root.width >= (root.sound-track == "" ? 640px : 720px): Centred {
-            padding-right: 16px;
-            Slider {
-                width: 88px;
-                value: root.muted ? 0 : root.volume;
-                label: @tr("Volume");
-                value-text: round(root.volume * 100) + "%";
-                changed(volume, step) => { root.set-volume(volume); }
-            }
-        }
-        if root.has-subtitles: Centred {
+        if root.has-subtitles && (!root.centred || root.room >= root.to-subtitles): Centred {
             IconButton {
                 command: "Subtitle menu";
                 hint: App.hint("Subtitles");
@@ -473,7 +607,7 @@ component Controls {
                 shape: root.subtitles == "" ? Icons.no-subtitles : Icons.subtitles;
             }
         }
-        if root.sound-track != "" && root.width >= 560px: Centred {
+        if root.sound-track != "" && (root.centred ? root.room >= root.to-sound-track : root.width >= 560px): Centred {
             IconButton {
                 command: "Sound menu";
                 hint: App.hint("Sound track");
@@ -481,7 +615,7 @@ component Controls {
                 shape: Icons.sound-track;
             }
         }
-        if root.can-shuffle && root.width >= (root.sound-track == "" ? 760px : 820px): Centred {
+        if root.can-shuffle && (root.centred ? root.room >= root.to-shuffle : root.width >= (root.sound-track == "" ? 760px : 820px)): Centred {
             IconButton {
                 command: "Shuffle";
                 label: root.shuffled ? @tr("Shuffle: on") : @tr("Shuffle: off");
@@ -489,7 +623,7 @@ component Controls {
                 is-on: root.shuffled;
             }
         }
-        if root.can-shuffle && root.width >= (root.sound-track == "" ? 760px : 820px): Centred {
+        if root.can-shuffle && (root.centred ? root.room >= root.to-shuffle : root.width >= (root.sound-track == "" ? 760px : 820px)): Centred {
             IconButton {
                 command: "Repeat";
                 label: root.repeat == Repeat.off ? @tr("Repeat: off") : root.repeat == Repeat.all ? @tr("Repeat: all") : @tr("Repeat: this one");
@@ -497,23 +631,23 @@ component Controls {
                 is-on: root.repeat != Repeat.off;
             }
         }
-        if (root.is-picture || root.can-seek) && root.width >= 800px: Centred {
+        if (root.is-picture || root.can-seek) && (root.centred ? root.room >= root.to-edit : root.width >= 800px): Centred {
             IconButton { command: "Edit"; shape: Icons.edit; }
         }
-        if root.can-seek && !root.is-picture && root.width >= 880px: Centred {
+        if root.can-seek && !root.is-picture && (root.centred ? root.room >= root.to-all : root.width >= 880px): Centred {
             IconButton { command: "Convert"; shape: Icons.convert; }
         }
-        if root.width >= 480px: Centred {
+        if root.centred ? root.room >= 2 : root.width >= 480px: Centred {
             IconButton { command: "Open file"; shape: Icons.folder; }
         }
-        if root.width >= 880px: Centred {
+        if root.centred ? root.room >= root.to-settings : root.width >= 880px: Centred {
             IconButton { command: "Settings"; shape: Icons.settings; }
         }
-        if root.mini || (root.width >= 640px && !root.fills-screen): Centred {
-            IconButton { command: "Mini window"; shape: Icons.mini; is-on: root.mini; }
+        if root.is-video && !root.fills-screen && (root.centred ? root.room >= root.to-mini : root.width >= 640px): Centred {
+            IconButton { command: "Mini window"; shape: Icons.mini; }
         }
         // What has no room here is in the list of commands.
-        if root.width < 640px && !root.mini: Centred {
+        if root.centred ? root.slots < root.to-all : root.width < 640px: Centred {
             IconButton {
                 command: "Command palette";
                 label: @tr("More commands");
@@ -595,6 +729,13 @@ export component Main inherits Window {
     in property <bool> has-songs;
     /// The window is small and stays over the others.
     in property <bool> mini;
+    /// There is a way back to the start page.
+    in property <bool> home;
+    /// The title bar has a field that opens the command palette.
+    in property <bool> search-field;
+    /// The name and version of the program, for the page about it.
+    in property <string> product;
+    in property <string> version;
     /// The open list: 1 of subtitles, 2 of sound tracks, 0 none.
     in property <int> menu-kind;
     in property <[string]> menu-items;
@@ -688,6 +829,7 @@ export component Main inherits Window {
 
     background: root.over-picture || root.page == Page.opening ? transparent : Look.back;
     default-font-size: Look.body;
+    default-font-family: "Inter";
 
     if root.page == Page.start: Start {
         y: root.bar;
@@ -710,6 +852,8 @@ export component Main inherits Window {
         confirms-clear: root.confirms-clear;
         search <=> root.settings-search;
         all <=> root.all-settings;
+        product: root.product;
+        version: root.version;
     }
     if root.page == Page.problem: Problem {
         y: root.bar;
@@ -780,7 +924,7 @@ export component Main inherits Window {
         opacity: root.awake ? 1 : 0;
         animate opacity { duration: Look.fade; }
 
-        if root.over-picture && (root.fills-screen || root.bar > 0px): Rectangle {
+        if root.over-picture && (root.fills-screen || root.bar > 0px || root.home): Rectangle {
             y: 0;
             height: 96px;
             background: @linear-gradient(180deg, Look.shade 0%, transparent 100%);
@@ -790,9 +934,9 @@ export component Main inherits Window {
             y: 0;
             height: 96px;
             Text {
-                x: 32px;
-                y: 20px;
-                width: parent.width - 64px;
+                x: root.home ? 72px : 32px;
+                y: root.home ? 28px : 20px;
+                width: parent.width - self.x - 32px;
                 text: root.name;
                 color: Look.ink;
                 font-size: Look.body;
@@ -803,6 +947,9 @@ export component Main inherits Window {
             width: 100%;
             height: 100%;
             is-picture: root.page == Page.picture;
+            is-video: root.page == Page.video;
+            over-picture: root.over-picture;
+            has-strip: root.has-strip;
             has-wave: root.has-art;
             mini: root.mini;
             can-browse: root.can-browse;
@@ -839,16 +986,7 @@ export component Main inherits Window {
             set-volume(volume) => { root.set-volume(volume); }
         }
         // After the buttons, which the keyboard reaches first.
-        if root.has-strip: Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: root.height - 180px;
-            width: min(880px, parent.width - (root.width < 640px ? 16px : 40px));
-            height: 80px;
-            border-radius: 16px;
-            border-width: 1px;
-            border-color: Look.line;
-            background: Look.dock;
-        }
+
         if root.has-strip: Filmstrip {
             x: (parent.width - self.width) / 2;
             y: root.height - 178px;
@@ -920,10 +1058,10 @@ export component Main inherits Window {
         scroll-event => { accept }
     }
     if root.menu-kind != 0 && root.has-controls: TrackMenu {
-        x: max(8px, (root.width + min(880px, root.width - 40px)) / 2 - self.width);
-        y: max(root.bar + 4px, root.height - self.height - 136px);
+        x: max(8px, root.width - self.width - (root.width < 640px ? 12px : 24px));
+        y: max(root.bar + 4px, root.height - self.height - 116px);
         width: min(300px, root.width - 16px);
-        height: min(self.preferred-height, root.height - root.bar - 140px);
+        height: min(self.preferred-height, root.height - root.bar - 120px);
         kind: root.menu-kind;
         items: root.menu-items;
         chosen: root.menu-chosen;
@@ -971,6 +1109,19 @@ export component Main inherits Window {
         button-width: root.bar-button;
         maximised: root.maximised;
         active: root.active;
+        has-back: root.home;
+        search-shown: root.search-field;
+    }
+
+    // Without a title bar, the way back lies on the page itself.
+    if root.home && root.bar == 0px: IconButton {
+        x: 16px;
+        y: 16px;
+        command: "Start page";
+        shape: Icons.back;
+        hint-below: true;
+        opacity: root.awake || !root.over-picture ? 1 : 0;
+        animate opacity { duration: Look.fade; }
     }
 
     if root.renaming: Rename {
@@ -992,7 +1143,7 @@ export component Main inherits Window {
     if root.note != "": Bubble {
         // Out of the way of subtitles at the top, and below the title.
         x: 32px;
-        y: root.fills-screen || root.bar > 0px ? 56px : 24px;
+        y: root.bar > 0px ? 56px : root.home || root.fills-screen ? 72px : 24px;
         text: root.note;
     }
 

@@ -12,6 +12,7 @@ mod comparing;
 mod controls;
 mod converting;
 mod copies;
+mod covers;
 mod crashes;
 mod details;
 mod files;
@@ -143,6 +144,8 @@ enum Event {
     Media(MediaButton),
     /// A file on a card of the start page is not there.
     Missing(PathBuf),
+    /// A picture for a card of the start page.
+    Cover(covers::Moment, Arc<Image>),
     /// A file that could not be opened was moved or deleted.
     Gone(PathBuf),
     /// The picture of the file with this number is visible.
@@ -322,6 +325,8 @@ struct App {
     confirm_clear: Option<Instant>,
     /// Files of the start page that are not there.
     missing: Vec<PathBuf>,
+    /// The pictures of the cards of the start page.
+    covers: covers::Covers,
     /// The playlist that was opened last.
     list: Option<PathBuf>,
     /// Since when the place in the playing file is not saved. Nothing while nothing plays.
@@ -354,6 +359,8 @@ struct App {
     media: Option<MediaControls>,
     gpu: Arc<GpuPlace>,
     window: Option<Arc<Window>>,
+    /// What the window was last told about its title bar.
+    title_bar: Option<TitleBar>,
 }
 
 impl App {
@@ -533,13 +540,19 @@ impl App {
             Command::LeaveFullScreen if self.full_screen => self.fill_screen(false),
             Command::LeaveFullScreen if self.mini => self.leave_mini(),
             Command::LeaveFullScreen if self.options.preview => self.quit(events),
-            Command::LeaveFullScreen => {}
+            // Escape closes what is open, once there is nothing else to leave.
+            Command::LeaveFullScreen => {
+                if !self.dismiss_details() {
+                    self.go_home();
+                }
+            }
             Command::Minimise => self.minimise(),
             Command::Maximise => {
                 self.leave_mini();
                 self.maximise();
             }
             Command::Settings => self.toggle_settings(),
+            Command::Home => self.go_home(),
             // Done above.
             Command::Palette => {}
             Command::ChangeKeys(name) => self.wait_for_keys(name),
@@ -643,6 +656,75 @@ impl App {
             self.resume(&mut current);
         }
         self.begin(current);
+    }
+
+    /// Closes what is open and shows the start page. The place in the file is kept.
+    fn go_home(&mut self) {
+        if self.are_settings_open() {
+            self.toggle_settings();
+        }
+        if self.current.is_none() {
+            return;
+        }
+        self.abandon_key();
+        self.keep_position();
+        self.kept_at = None;
+        // Whatever still works on the file stops.
+        self.turns.ask();
+        self.end_compare();
+        self.menu = None;
+        self.organising.renaming = None;
+        self.current = None;
+        let remembers = self.settings.is_on(Id::Remember);
+        let remembered = |id| remembers && self.settings.is_on(id);
+        self.queue = Queue::new(remembered(Id::Shuffle), remembered(Id::RepeatAll));
+        self.passed_over = 0;
+        self.previews.close();
+        self.arts.close();
+        self.subtitles.close();
+        self.lyrics.close();
+        self.filmstrip.hold();
+        self.dragging = None;
+        self.part = repeating::Part::default();
+        // Closing a decoder can take a moment.
+        let old = self.file.take();
+        std::thread::spawn(move || drop(old));
+        self.stage.clear();
+        self.shown = Shown {
+            page: Some(Page::Start),
+            ..Shown::default()
+        };
+        self.set_title(None);
+        self.check_recent();
+    }
+
+    /// Where the window finds the things in its title bar.
+    fn title_bar_places(&self, has_home: bool) -> TitleBar {
+        let search = match self.settings.is_on(Id::SearchField) {
+            true => medium_ui::SEARCH_WIDTH,
+            false => 0.0,
+        };
+        TitleBar {
+            height: medium_ui::TITLE_BAR_HEIGHT,
+            button_width: medium_ui::WINDOW_BUTTON_WIDTH,
+            search: (search, medium_ui::SEARCH_LEAST_WIDTH),
+            back: match has_home {
+                true => medium_ui::BACK_WIDTH,
+                false => 0.0,
+            },
+        }
+    }
+
+    /// The things in the title bar come and go.
+    fn follow_title_bar(&mut self, state: &State) {
+        let has_home = medium_ui::has_home(state.page, state.mini, state.editor.is_some());
+        let places = self.title_bar_places(has_home);
+        if let Some(window) = &self.window
+            && self.title_bar != Some(places)
+        {
+            Os::add_title_bar(window, places);
+            self.title_bar = Some(places);
+        }
     }
 
     /// Opens a file at a time, in seconds.
@@ -1596,12 +1678,9 @@ impl ApplicationHandler<Event> for App {
         let attributes = Os::window(events, attributes, self.options.place);
         match events.create_window(attributes) {
             Ok(window) => {
-                let bar = TitleBar {
-                    height: medium_ui::TITLE_BAR_HEIGHT,
-                    button_width: medium_ui::WINDOW_BUTTON_WIDTH,
-                    search: (medium_ui::SEARCH_WIDTH, medium_ui::SEARCH_LEAST_WIDTH),
-                };
+                let bar = self.title_bar_places(false);
                 Os::add_title_bar(&window, bar);
+                self.title_bar = Some(bar);
                 self.add_media_controls(&window);
                 self.maximised = window.is_maximized();
                 self.window = Some(Arc::new(window));
@@ -1772,6 +1851,7 @@ impl ApplicationHandler<Event> for App {
             }
             Event::History(problem) => self.note(sentence(&problem)),
             Event::Missing(path) => self.missing.push(path),
+            Event::Cover(moment, picture) => self.covers.take(moment, picture),
             Event::Visible(number) => {
                 if self.turns.is_current(number) {
                     self.filmstrip.show_stored();
@@ -1893,10 +1973,14 @@ impl ApplicationHandler<Event> for App {
                 let has_strip = self.shown.page == Some(Page::Picture)
                     && self.filmstrip.is_shown()
                     && self.controls.is_open();
+                // Over a list, the wheel moves the list and leaves the volume alone.
                 match self.shown.page == Some(Page::Sound)
                     || has_strip
                     || self.are_settings_open()
                     || self.panels.is_open()
+                    || self.palette.is_some()
+                    || self.menu.is_some()
+                    || self.organising.renaming.is_some()
                 {
                     true => self.controls.turn_wheel(steps),
                     false => self.turn_wheel(steps),
@@ -1956,7 +2040,11 @@ impl ApplicationHandler<Event> for App {
         ];
         self.follow_strip();
         self.stage.reserve(self.side());
-        self.controls.show(self.interface_state());
+        self.follow_mini();
+        self.find_covers();
+        let state = self.interface_state();
+        self.follow_title_bar(&state);
+        self.controls.show(state);
         match next.into_iter().flatten().min() {
             Some(_) if close_at.is_some_and(|time| time <= now) => events.exit(),
             Some(time) => events.set_control_flow(ControlFlow::WaitUntil(time)),
@@ -2087,6 +2175,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         bookmarks,
         confirm_clear: None,
         missing: Vec::new(),
+        covers: covers::Covers::default(),
         list: None,
         kept_at: None,
         settings_page: None,
@@ -2107,6 +2196,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         media: None,
         gpu: Arc::default(),
         window: None,
+        title_bar: None,
     };
     app.set_volume(app.level, app.options.muted);
     app.volume.set_night(app.settings.is_on(Id::NightMode));

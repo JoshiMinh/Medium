@@ -36,6 +36,16 @@ impl App {
         };
     }
 
+    /// Closes the panel, and says whether there was one to see.
+    pub fn dismiss_details(&mut self) -> bool {
+        let is_seen = self.details.open && shows_panel(self.shown.page);
+        let is_seen = is_seen && !self.are_settings_open();
+        if is_seen {
+            self.toggle_details();
+        }
+        is_seen
+    }
+
     /// Says what of the open file can't be played, and keeps the panel up to date if it is open.
     /// Returns when to look again.
     pub fn follow_details(&mut self, now: Instant) -> Option<Instant> {

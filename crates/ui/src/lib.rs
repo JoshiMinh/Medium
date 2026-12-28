@@ -87,11 +87,30 @@ pub const WINDOW_BUTTON_WIDTH: f64 = 46.0;
 pub const SEARCH_WIDTH: f64 = 320.0;
 pub const SEARCH_LEAST_WIDTH: f64 = 720.0;
 
+/// The controls of the mini window are smaller.
+pub const MINI_CONTROLS_HEIGHT: f64 = 80.0;
+/// The back button at the left of the title bar, 4 from the left. As in title-bar.slint.
+pub const BACK_WIDTH: f64 = 40.0;
+
+/// Whether there is a button that goes back to the start page. The mini window has no room for
+/// it, and a panel has its own way out.
+pub fn has_home(page: Page, is_mini: bool, is_editing: bool) -> bool {
+    let is_file = matches!(
+        page,
+        Page::Video | Page::Sound | Page::Picture | Page::Problem
+    );
+    is_file && !is_mini && !is_editing
+}
+
 /// How much of a window of this height subtitles leave free for the controls at the bottom. In a
 /// very low window, all of them would leave no room for subtitles.
-pub fn covered(height: f64, are_controls_visible: bool) -> f64 {
+pub fn covered(height: f64, are_controls_visible: bool, is_mini: bool) -> f64 {
+    let controls = match is_mini {
+        true => MINI_CONTROLS_HEIGHT,
+        false => CONTROLS_HEIGHT,
+    };
     match are_controls_visible {
-        true => CONTROLS_HEIGHT.min(height * 0.45),
+        true => controls.min(height * 0.45),
         false => 0.0,
     }
 }
@@ -177,6 +196,8 @@ pub struct View<'a> {
     pub menu: Option<&'a Menu>,
     /// The window is small and stays over the others.
     pub mini: bool,
+    /// The title bar has a field that opens the command palette.
+    pub search_field: bool,
 }
 
 /// A small picture of one place in a video: red, green, blue and opacity in rows from the top,
@@ -190,9 +211,31 @@ pub struct Preview {
     pub pixels: Vec<u8>,
 }
 
+/// The picture on a card of the start page.
+#[derive(Clone, Debug)]
+pub struct Cover(pub Arc<medium_images::Image>);
+
+impl PartialEq for Cover {
+    /// Pictures are never changed, only replaced, so their pixels need no comparing.
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+fn card_picture(cover: &Cover) -> slint::Image {
+    let image = &cover.0;
+    slint::Image::from_rgba8_premultiplied(slint::SharedPixelBuffer::clone_from_slice(
+        &image.pixels,
+        image.width,
+        image.height,
+    ))
+}
+
 /// What was opened before, as the start page and the settings page show it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Recent {
+    /// The pictures of the cards, in the order of `cards` and then `more`.
+    pub covers: [Option<Cover>; 4],
     /// Video, music and pictures.
     pub cards: [Option<Card>; 3],
     /// The newest of what none of them shows: its kind, the file that opens it, and its card.
@@ -426,6 +469,8 @@ impl Interface {
             primary_key,
             keymap,
         };
+        interface.main.set_product(medium_core::PRODUCT_NAME.into());
+        interface.main.set_version(env!("CARGO_PKG_VERSION").into());
         interface.resize(size, scale);
         interface.send(WindowEvent::WindowActiveChanged(true));
         interface.main.show().map_err(|e| e.to_string())?;
@@ -538,8 +583,9 @@ impl Interface {
         main.set_subtitle_size(view.subtitle_size as f32);
         main.set_shape(view.shape as f32);
         let window = main.window();
-        let height = window.size().to_logical(window.scale_factor()).height;
-        main.set_covered(covered(height.into(), view.awake) as f32);
+        let size = window.size().to_logical(window.scale_factor());
+        main.global::<App>().set_view_width(size.width);
+        main.set_covered(covered(size.height.into(), view.awake, view.mini) as f32);
         if let Some(zoom) = view.zoom {
             let (width, height) = zoom.size;
             main.set_size(format!("{width} × {height}").into());
@@ -556,6 +602,8 @@ impl Interface {
         self.art.show(main, view.art);
         self.menu.show(main, view.menu);
         main.set_mini(view.mini);
+        main.set_home(has_home(view.page, view.mini, view.editor.is_some()));
+        main.set_search_field(view.search_field);
         let (keymap, primary_key) = (&view.keyboard.keymap, self.primary_key);
         self.palette.show(main, view.palette, keymap, primary_key);
         main.set_faded(view.faded);
@@ -608,7 +656,7 @@ impl Interface {
             ("music", "Music"),
             ("pictures", "Pictures"),
         ];
-        let card = |((name, kind), card): ((&str, &str), &Option<Card>)| {
+        let card = |(name, kind): (&str, &str), card: &Option<Card>, cover: &Option<Cover>| {
             let card = card.clone().unwrap_or_default();
             generated::Recent {
                 kind: i18n::tr(kind).into(),
@@ -620,10 +668,14 @@ impl Interface {
                 },
                 progress: card.progress.unwrap_or(-1.0) as f32,
                 is_missing: card.is_missing,
+                is_stack: card.is_stack,
                 icon: 0,
+                picture: cover.as_ref().map(card_picture).unwrap_or_default(),
             }
         };
-        let mut cards: Vec<_> = kinds.into_iter().zip(&recent.cards).map(card).collect();
+        let shown = kinds.into_iter().zip(&recent.cards).zip(&recent.covers);
+        let shown = shown.map(|((names, one), cover)| card(names, one, cover));
+        let mut cards: Vec<_> = shown.collect();
         for (number, shown) in cards.iter_mut().enumerate() {
             shown.icon = number as i32;
         }
@@ -634,7 +686,7 @@ impl Interface {
                 _ => 2,
             };
             let names = kinds[number];
-            let mut shown = card((names, &Some(more.clone())));
+            let mut shown = card(names, &Some(more.clone()), &recent.covers[3]);
             shown.icon = number as i32;
             shown.command = format!("Open={path}").into();
             cards.push(shown);

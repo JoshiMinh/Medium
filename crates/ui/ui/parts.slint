@@ -27,6 +27,8 @@ export global App {
     pure callback time-at(part: float) -> string;
     /// Something lies close above the buttons, so their names appear closer to them.
     in property <bool> low-hints;
+    /// The width of the window, so that a name can stay inside it.
+    in property <length> view-width: 100000px;
 }
 
 export enum Drag { start, move, end }
@@ -85,8 +87,36 @@ export global Icons {
     out property <Shape> trash: { lines: "M5 7h14M9 7V5h6v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12" };
     out property <Shape> private: { lines: "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 4l16 16" };
     out property <Shape> mini: { lines: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", solid: "M12 12h6v4h-6z" };
+    out property <Shape> back: { lines: "M19 12H5M11 6l-6 6 6 6" };
+    out property <Shape> info: { lines: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 11v5.5M12 7.8v.2" };
     out property <Shape> dots: { solid: "M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM12 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM19 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z" };
     out property <Shape> folder: { lines: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" };
+    out property <Shape> globe: { lines: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM3.5 12h17M12 3.5c-4.5 4.5-4.5 12.5 0 17M12 3.5c4.5 4.5 4.5 12.5 0 17" };
+    out property <Shape> grid: { lines: "M4 5h6v6H4zM14 5h6v6h-6zM4 14h6v5H4zM14 14h6v5h-6z" };
+    out property <Shape> search: { lines: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.3 15.3L20 20" };
+    out property <Shape> motion: { lines: "M4 8h9M3 12h7M4 16h9M16 7l5 5-5 5" };
+    out property <Shape> clock: { lines: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2" };
+    out property <Shape> skip: { lines: "M5 6l7 6-7 6zM12.5 6l7 6-7 6z" };
+    out property <Shape> moon: { lines: "M19.5 14.5A8 8 0 0 1 9.5 4.500a8 8 0 1 0 10 10z" };
+    out property <Shape> headphones: { lines: "M4 17v-5a8 8 0 0 1 16 0v5M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z" };
+    out property <Shape> text-size: { lines: "M3 7V5h11v2M8.500 5v14M6.500 19h4M13 13.500V12h8v1.500M17 12v7M15.800 19h2.400" };
+    out property <Shape> history: { lines: "M5 12a7.500 7.500 0 1 0 2.200-5.300L5 9M5 4.500V9h4.500M12.500 8v4.500l3 1.500" };
+
+    /// For the commands, whose pictures the app knows by these names.
+    public pure function named(name: string) -> Shape {
+        return name == "back" ? self.back
+            : name == "previous" ? self.previous : name == "next" ? self.next
+            : name == "video" ? self.video : name == "music" ? self.music
+            : name == "picture" ? self.picture : name == "play" ? self.play
+            : name == "sound" ? self.volume : name == "subtitles" ? self.subtitles
+            : name == "open" ? self.folder : name == "edit" ? self.edit
+            : name == "convert" ? self.convert : name == "settings" ? self.settings
+            : name == "screen" ? self.fill-screen : name == "trash" ? self.trash
+            : name == "turn" ? self.rotate : name == "private" ? self.private
+            : name == "undo" ? self.undo : name == "zoom" ? self.more
+            : name == "shuffle" ? self.shuffle : name == "repeat" ? self.repeat
+            : { lines: "M9.5 6l6 6-6 6", solid: "" };
+    }
 }
 
 export component Icon {
@@ -103,7 +133,7 @@ export component Icon {
         commands: commands;
         fill: i == 1 ? root.colour : transparent;
         stroke: i == 0 ? root.colour : transparent;
-        stroke-width: i == 0 ? 1.7px * (root.width / 24px) : 0px;
+        stroke-width: i == 0 ? 2px * (root.width / 24px) : 0px;
         stroke-line-cap: round;
         stroke-line-join: round;
     }
@@ -207,29 +237,46 @@ export component IconButton inherits Pressable {
     in property <bool> is-on;
     /// The button is at the right edge, so its name must not go further right.
     in property <bool> at-edge;
+    /// The button is at the top left, so its name appears under it, to the right.
+    in property <bool> hint-below;
     /// Its name and shortcut.
     in property <string> hint: App.hint(root.command);
     width: root.filled ? 48px : 44px;
     height: self.width;
-    border-radius: root.filled ? 12px : 8px;
+    border-radius: self.width / 2;
+    // The whole button takes clicks, but only a smaller circle lights up.
+    background: transparent;
 
+    Rectangle {
+        width: root.filled ? 44px : 36px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.usual-background;
+        animate background { duration: Look.fade; }
+    }
     // Colour alone is not enough to say what is on.
     if Look.contrast && root.is-on: Rectangle {
+        width: 36px;
+        height: 36px;
         border-width: 2px;
         border-color: Look.accent;
-        border-radius: root.border-radius;
+        border-radius: 18px;
     }
     Icon {
         shape: root.shape;
-        width: root.filled ? 26px : 22px;
+        width: root.filled ? 24px : 20px;
         colour: root.filled ? Look.back : root.is-on ? Look.accent : Look.ink;
         opacity: root.enabled ? 1 : 0.35;
     }
 
     note := Bubble {
         property <bool> wanted: root.has-hover || root.has-focus;
-        x: root.at-edge ? root.width - self.width : (root.width - self.width) / 2;
-        y: App.low-hints ? -32px : -44px;
+        /// Near the top of the window there is no room above.
+        property <bool> below: root.hint-below || root.absolute-position.y < 96px;
+        property <length> wanted-x: root.at-edge ? root.width - self.width : root.hint-below ? 0px : (root.width - self.width) / 2;
+        // Never outside the window.
+        x: max(8px - root.absolute-position.x, min(self.wanted-x, App.view-width - 8px - self.width - root.absolute-position.x));
+        y: self.below ? root.height + 4px : App.low-hints ? -32px : -44px;
         text: root.hint;
         opacity: 0;
         states [

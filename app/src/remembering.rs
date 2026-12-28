@@ -238,6 +238,7 @@ impl App {
             Some(card)
         };
         Recent {
+            covers: self.covers_of(self.recent_records()),
             cards: RECENT.map(card),
             more: self.another_recent(),
             private: self.private,
@@ -247,8 +248,19 @@ impl App {
         }
     }
 
-    /// The newest of what the three cards don't show.
-    fn another_recent(&self) -> Option<(Kind, String, Card)> {
+    /// What the cards of the start page stand for: the newest of each kind, and then the newest of
+    /// what none of those shows.
+    pub fn recent_records(&self) -> [Option<&Record>; 4] {
+        if !self.remembers() {
+            return [None; 4];
+        }
+        let known = self.history.known();
+        let [video, music, pictures] = RECENT.map(|kind| known.newest(kind));
+        [video, music, pictures, self.another_record()]
+    }
+
+    /// The newest of what the three cards of the kinds don't show.
+    fn another_record(&self) -> Option<&Record> {
         if !self.remembers() {
             return None;
         }
@@ -256,7 +268,11 @@ impl App {
         let shown = RECENT.map(|kind| known.newest(kind).map(|record| record.source()));
         let others = known.records().iter();
         let others = others.filter(|record| !shown.contains(&Some(record.source())));
-        let record = others.max_by_key(|record| record.opened)?;
+        others.max_by_key(|record| record.opened)
+    }
+
+    fn another_recent(&self) -> Option<(Kind, String, Card)> {
+        let record = self.another_record()?;
         let mut card = record.card();
         card.is_missing = self.missing.iter().any(|path| path == record.source());
         let path = record.source().to_str()?.to_string();

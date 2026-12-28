@@ -61,7 +61,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
 | Command palette | Ctrl+K, and on Windows a field in the title bar: commands that need nothing else, and up to five recent files | Not tried on Windows; its place on screen is fixed in three files (title-bar.slint, lib.rs, title_bar.rs) |
 | Music page | Cover from the file, or `cover`, `folder` or `front` (JPEG, PNG) beside it; artist, album, year and format; a waveform that is also the seek bar. The list shows only with two or more songs | With lyrics, or below 560 × 440, the ordinary seek bar takes over |
-| Mini window | Ctrl+M: a 420 × 280 window that stays over the others | Not tried on Windows |
+| Mini window | Ctrl+M: for videos, a 420 × 280 window that stays over the others | Not tried on Windows |
 | High contrast | A theme in the settings, taken on by itself while Windows uses one: black, white and yellow | Not tried on Windows |
 | First and error screens | A box to drop a file into and up to four recent ones; the error screen copies its details | The clipboard is not tried on Windows; elsewhere it needs `wl-copy` or `xclip` |
 | Track menus | Subtitles and sound tracks are picked from a list; S and B still go on to the next one | |
@@ -70,7 +70,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Compare | Two pictures side by side, zoomed and moved together | Pictures only |
 | Media keys, taskbar | Media keys also without focus, the Windows media overlay, taskbar buttons and progress | Windows only; not yet tried by hand |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
-| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program | Not signed, Slint notice missing; zip not tried yet |
+| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program | Not signed; zip not tried yet |
 
 ### In progress
 
@@ -184,7 +184,7 @@ Network, for 1.0: HTTP(S), HLS, DASH, RTSP. Mounted drives work already. Later: 
 
 ## 6. Upcoming work
 
-Planned work is only what the [roadmap](ROADMAP.md) lists, in five sessions.
+Planned work is only what the [roadmap](ROADMAP.md) lists, in four phases.
 
 ## 7. Performance targets and measurements
 
@@ -240,12 +240,12 @@ Not legal advice. **Blocker** means needed before public release.
 
 | Question | Proposed | Needed by |
 |---|---|---|
-| Redesign before macOS and Linux? | Yes, but keep every change building on all three | Session 1 |
+| Redesign before macOS and Linux? | Yes, but keep every change building on all three | settled: the interface is rebuilt |
 | Left and Right for video | Change files; A and D jump (built) | settled |
 | Video conversion in 1.0 | Trim without re-encoding in 1.0, conversion after | settled: the roadmap has conversion |
 | Source licence | Proprietary freeware, per StackBase policy | before the repository is public |
-| Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Session 4 |
-| Test hardware | A Mac, a Linux machine with AMD or Intel graphics | Session 4 |
+| Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Roadmap step 4.7 |
+| Test hardware | A Mac, a Linux machine with AMD or Intel graphics | Roadmap step 4.7 |
 | Product name | Working name for now | before release |
 
 Checked 2026-12-22: [FFmpeg legal checklist](https://ffmpeg.org/legal.html), [Slint licence](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), [HEVC Advance overview](https://accessadvance.com/wp-content/uploads/2025/07/HEVC-Advance-Program-Overview-July-2026.pdf), [MEDIUM trademark](https://trademark.justia.com/858/93/medium-85893084.html), [Microsoft's codec list](https://support.microsoft.com/en-au/windows/codecs-in-media-player-d5c2cdcd-83a2-4805-abb0-c6888138e456).

@@ -22,8 +22,9 @@ use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_subtitles::Lyrics;
 use medium_ui::{
-    Action, Art, CONTROLS_HEIGHT, Cursor, Editor, Interface, Keyboard, Menu, Page, Palette,
-    Pointer, Preview, Recent, STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
+    Action, Art, CONTROLS_HEIGHT, Cursor, Editor, Interface, Keyboard, MINI_CONTROLS_HEIGHT, Menu,
+    Page, Palette, Pointer, Preview, Recent, STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View,
+    Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::window::Window;
@@ -484,6 +485,8 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         let bar = self.size.height
             - if has_strip {
                 STRIP_HEIGHT
+            } else if self.state.mini {
+                MINI_CONTROLS_HEIGHT
             } else {
                 CONTROLS_HEIGHT
             };
@@ -520,7 +523,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             self.cursor_visible = awake;
             (self.report)(Report::ShowCursor(awake));
         }
-        self.style_subtitles(covered(self.size.height, awake));
+        self.style_subtitles(covered(self.size.height, awake, self.state.mini));
         let state = &self.state;
         let position = self.stage.position();
         let track = state.subtitles.as_ref();
@@ -551,6 +554,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             art: state.art.as_deref(),
             menu: state.menu.as_ref(),
             mini: state.mini,
+            search_field: state.settings.is_on(Id::SearchField),
             editor: editor.as_ref(),
             speed: state.speed,
             volume: state.level,

@@ -22,19 +22,6 @@ export component Palette inherits Rectangle {
     in-out property <string> search;
     in-out property <int> selected;
 
-    pure function shape(name: string) -> Shape {
-        return name == "previous" ? Icons.previous : name == "next" ? Icons.next
-            : name == "video" ? Icons.video : name == "music" ? Icons.music
-            : name == "picture" ? Icons.picture : name == "play" ? Icons.play
-            : name == "sound" ? Icons.volume : name == "subtitles" ? Icons.subtitles
-            : name == "open" ? Icons.folder : name == "edit" ? Icons.edit
-            : name == "convert" ? Icons.convert : name == "settings" ? Icons.settings
-            : name == "screen" ? Icons.fill-screen : name == "trash" ? Icons.trash
-            : name == "turn" ? Icons.rotate : name == "private" ? Icons.private
-            : name == "undo" ? Icons.undo : name == "zoom" ? Icons.more
-            : name == "shuffle" ? Icons.shuffle : name == "repeat" ? Icons.repeat
-            : { lines: "M9.5 6l6 6-6 6", solid: "" };
-    }
 
     function choose(by: int) {
         root.selected = clamp(root.selected + by, 0, max(0, root.found.length - 1));
@@ -165,7 +152,7 @@ export component Palette inherits Rectangle {
                                 alignment: center;
                                 Icon {
                                     width: 18px;
-                                    shape: root.shape(item.icon);
+                                    shape: Icons.named(item.icon);
                                     colour: entry.is-selected ? Look.accent : Look.quiet;
                                 }
                             }

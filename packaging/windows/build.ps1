@@ -50,6 +50,9 @@ $notice = "$env:FFMPEG_DIR\LICENSE.txt"
 if (Test-Path $notice) { Copy-Item $notice "$folder\licences\ffmpeg.txt" }
 else { Write-Warning "No LICENSE.txt in FFMPEG_DIR: the package has no FFmpeg licence." }
 
+# The font of the interface, which is built into the program.
+Copy-Item "$root\crates\ui\ui\fonts\LICENSE.txt" "$folder\licences\inter.txt"
+
 # What the libraries that FFmpeg links into itself ask to be shown.
 if (Test-Path "$env:FFMPEG_DIR\licences") {
     Copy-Item "$env:FFMPEG_DIR\licences\*.txt" "$folder\licences"

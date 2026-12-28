@@ -116,6 +116,8 @@ pub enum Command {
     Compare,
     /// Shows what the file of a picture says about it, or hides that.
     Details,
+    /// Closes what is open and shows the start page.
+    Home,
     /// Opens the list that finds commands and recent files by name, or closes it.
     Palette,
     /// Opens or closes the settings.
@@ -697,6 +699,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Maximise",
         shortcuts: &[],
         make: Make::Plain(|| Command::Maximise),
+    },
+    Entry {
+        name: "Start page",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::Home),
     },
     Entry {
         name: "Command palette",

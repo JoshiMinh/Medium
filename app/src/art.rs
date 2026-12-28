@@ -159,7 +159,7 @@ fn describe(path: &Path) -> (String, String) {
 }
 
 /// The picture inside the file, or else one beside it.
-fn cover(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
+pub fn cover(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
     let inside = Shots::cover(path, COVER).ok().flatten();
     let shot = inside.or_else(|| {
         let folder = path.parent()?;

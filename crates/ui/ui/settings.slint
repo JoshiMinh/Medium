@@ -1,7 +1,10 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+import { AboutSlint, Palette } from "std-widgets.slint";
+
 import { Look } from "look.slint";
-import { App, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
+import { App, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider } from "parts.slint";
+import { Logo } from "title-bar.slint";
 
 export enum Control {
     switch,
@@ -20,8 +23,11 @@ export struct Option {
 /// A setting as the page shows it.
 export struct Setting {
     key: string,
-    /// Only if it is the first of its section.
+    /// The heading above it, if it is the first of its group.
     section: string,
+    /// Where it stands among the rows that are joined into one panel.
+    first: bool,
+    last: bool,
     title: string,
     detail: string,
     control: Control,
@@ -93,7 +99,7 @@ component Opener inherits Pressable {
     width: content.preferred-width;
     height: 44px;
     border-radius: 8px;
-    background: root.has-hover ? Look.hover : Look.panel;
+    background: root.has-hover ? Look.hover : Look.back;
 
     content := HorizontalLayout {
         padding-left: 16px;
@@ -198,7 +204,7 @@ component Changer inherits HorizontalLayout {
     if root.setting.control == Control.choice: Centred {
         Rectangle {
             border-radius: 10px;
-            background: Look.panel;
+            background: Look.back;
             HorizontalLayout {
                 padding: 3px;
                 spacing: 2px;
@@ -227,6 +233,41 @@ component Changer inherits HorizontalLayout {
     }
 }
 
+/// A part of a panel. The rows of a group are joined, with a line between them.
+component Part inherits Rectangle {
+    in property <bool> first;
+    in property <bool> last;
+    background: Look.panel;
+    border-top-left-radius: root.first ? 14px : 0px;
+    border-top-right-radius: root.first ? 14px : 0px;
+    border-bottom-left-radius: root.last ? 14px : 0px;
+    border-bottom-right-radius: root.last ? 14px : 0px;
+
+    if !root.last: Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: parent.width - 32px;
+        height: 1px;
+        background: Look.line;
+    }
+}
+
+/// The picture at the start of a row.
+component Badge inherits Rectangle {
+    in property <Shape> shape;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: Look.hover;
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 19px;
+        shape: root.shape;
+    }
+}
+
 component Row {
     in property <Setting> setting;
     in property <bool> narrow;
@@ -234,68 +275,94 @@ component Row {
     callback reached;
     property <bool> is-open;
 
+    pure function picture(key: string) -> Shape {
+        return key == "theme" ? Icons.appearance
+            : key == "language" || key == "subtitle-language" ? Icons.globe
+            : key == "thumbnails" ? Icons.grid : key == "search-field" ? Icons.search
+            : key == "motion" ? Icons.motion : key == "hide-after" ? Icons.clock
+            : key == "full-screen" ? Icons.fill-screen : key == "next-video" ? Icons.next
+            : key == "skip-time" ? Icons.skip : key == "slide-time" ? Icons.picture
+            : key == "remember" ? Icons.repeat : key == "sound-language" ? Icons.sound-track
+            : key == "volume-step" ? Icons.volume : key == "night-mode" ? Icons.moon
+            : key == "exclusive-sound" ? Icons.headphones : key == "subtitles" ? Icons.subtitles
+            : key == "subtitle-size" ? Icons.text-size : key == "history" ? Icons.history
+            : Icons.settings;
+    }
+
     VerticalLayout {
+        padding-bottom: root.setting.last ? 8px : 0px;
         if root.setting.section != "": VerticalLayout {
-            padding-top: 28px;
-            padding-bottom: 6px;
+            padding-top: 12px;
+            padding-bottom: 8px;
+            padding-left: 4px;
             Text {
                 text: root.setting.section;
-                color: Look.ink;
-                font-size: Look.heading;
+                color: Look.quiet;
+                font-size: Look.body;
                 font-weight: 600;
             }
         }
-        HorizontalLayout {
-            padding-top: 12px;
-            padding-bottom: root.narrow ? 6px : 12px;
-            spacing: 24px;
-            Centred {
-                horizontal-stretch: 1;
-                spacing: 3px;
-                Text {
-                    text: root.setting.title;
-                    color: Look.ink;
-                    font-size: Look.body;
-                    wrap: word-wrap;
+        Part {
+            first: root.setting.first;
+            last: root.setting.last;
+            VerticalLayout {
+                padding-left: root.narrow ? 12px : 16px;
+                padding-right: root.narrow ? 16px : 24px;
+                HorizontalLayout {
+                    padding-top: 12px;
+                    padding-bottom: root.narrow ? 6px : 12px;
+                    spacing: 16px;
+                    Centred {
+                        Badge { shape: root.picture(root.setting.key); }
+                    }
+                    Centred {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Text {
+                            text: root.setting.title;
+                            color: Look.ink;
+                            font-size: Look.body;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.setting.detail;
+                            color: Look.quiet;
+                            font-size: Look.small;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if !root.narrow: Changer {
+                        horizontal-stretch: 0;
+                        setting: root.setting;
+                        is-open <=> root.is-open;
+                        reached => { root.reached(); }
+                    }
                 }
-                Text {
-                    text: root.setting.detail;
-                    color: Look.quiet;
-                    font-size: Look.small;
-                    wrap: word-wrap;
+                if root.narrow: HorizontalLayout {
+                    padding-bottom: 14px;
+                    Changer {
+                        setting: root.setting;
+                        is-open <=> root.is-open;
+                        reached => { root.reached(); }
+                    }
+                }
+                if root.is-open: Rectangle {
+                    property <int> columns: max(2, floor(self.width / 150px));
+                    property <length> cell: self.width / self.columns;
+                    height: ceil(root.setting.options.length / self.columns) * 40px + 12px;
+                    for option[i] in root.setting.options: Choice {
+                        x: mod(i, parent.columns) * parent.cell;
+                        y: floor(i / parent.columns) * 40px;
+                        width: parent.cell - 4px;
+                        fills: true;
+                        command: option.command;
+                        label: option.label;
+                        chosen: i == root.setting.chosen;
+                        changed has-focus => { if (self.has-focus) { root.reached(); } }
+                    }
                 }
             }
-            if !root.narrow: Changer {
-                horizontal-stretch: 0;
-                setting: root.setting;
-                is-open <=> root.is-open;
-                reached => { root.reached(); }
-            }
         }
-        if root.narrow: HorizontalLayout {
-            padding-bottom: 12px;
-            Changer {
-                setting: root.setting;
-                is-open <=> root.is-open;
-                reached => { root.reached(); }
-            }
-        }
-        if root.is-open: Rectangle {
-            property <int> columns: max(2, floor(self.width / 150px));
-            property <length> cell: self.width / self.columns;
-            height: ceil(root.setting.options.length / self.columns) * 40px + 12px;
-            for option[i] in root.setting.options: Choice {
-                x: mod(i, parent.columns) * parent.cell;
-                y: floor(i / parent.columns) * 40px;
-                width: parent.cell - 4px;
-                fills: true;
-                command: option.command;
-                label: option.label;
-                chosen: i == root.setting.chosen;
-                changed has-focus => { if (self.has-focus) { root.reached(); } }
-            }
-        }
-        Rectangle { height: 1px; background: Look.line; }
     }
 }
 
@@ -308,6 +375,8 @@ export struct Binding {
     /// Gives the usual keys back. Empty if it has them.
     reset: string,
     waiting: bool,
+    /// The name of its picture.
+    icon: string,
     /// Who has the keys that were pressed, and the command that takes them.
     warning: string,
     take: string,
@@ -319,12 +388,14 @@ component NavItem inherits Pressable {
     /// Without room for the name.
     in property <bool> small;
     height: 40px;
-    border-radius: 8px;
+    border-radius: self.height / 2;
+    // Colour alone is not enough to say which page is shown.
+    border-width: Look.contrast && root.current ? 2px : 0px;
+    border-color: Look.accent;
     accessible-item-selected: root.current;
-    background: root.current ? Look.press : root.usual-background;
 
     HorizontalLayout {
-        padding-left: 11px;
+        padding-left: root.small ? 9px : 14px;
         spacing: 12px;
         alignment: start;
         VerticalLayout {
@@ -339,6 +410,7 @@ component NavItem inherits Pressable {
             text: root.label;
             color: Look.ink;
             font-size: Look.body;
+            font-weight: root.current ? 600 : 400;
             vertical-alignment: center;
             accessible-role: none;
         }
@@ -348,12 +420,23 @@ component NavItem inherits Pressable {
 component KeyRow {
     in property <Binding> binding;
     in property <bool> narrow;
+    in property <bool> first;
+    in property <bool> last;
     callback reached;
 
-    VerticalLayout {
+    Part {
+        first: root.first;
+        last: root.last;
+        VerticalLayout {
+        padding-left: 16px;
+        padding-right: 8px;
         HorizontalLayout {
             height: 52px;
             spacing: 8px;
+            if !root.narrow: Centred {
+                padding-right: 8px;
+                Badge { shape: Icons.named(root.binding.icon); }
+            }
             Text {
                 horizontal-stretch: 1;
                 text: root.binding.name;
@@ -422,13 +505,124 @@ component KeyRow {
             PlainButton {
                 command: root.binding.take;
                 label: @tr("Use it here instead");
-                background: self.has-hover ? Look.hover : Look.panel;
+                background: self.has-hover ? Look.hover : Look.back;
             }
         }
-        Rectangle { height: 1px; background: Look.line; }
+        }
     }
 }
 
+/// A row of a panel with a button that does something once.
+component Action inherits Part {
+    in property <Shape> shape;
+    in property <string> title;
+    in property <string> detail;
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        Centred {
+            Badge { shape: root.shape; }
+        }
+        Centred {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text {
+                text: root.title;
+                color: Look.ink;
+                font-size: Look.body;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.detail;
+                color: Look.quiet;
+                font-size: Look.small;
+                wrap: word-wrap;
+            }
+        }
+        @children
+    }
+}
+
+/// What the program is, and what it is built with. Plain text on the page.
+component About {
+    in property <string> product;
+    in property <string> version;
+    property <bool> dark: Look.dark;
+
+    /// Slint draws its logo and words for the theme that its own widgets have.
+    function follow() {
+        Palette.color-scheme = Look.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    init => { root.follow(); }
+    changed dark => { root.follow(); }
+
+    VerticalLayout {
+        padding-top: 8px;
+        padding-left: 4px;
+        spacing: 32px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 20px;
+            Logo {
+                width: 72px;
+                height: 72px;
+            }
+            Centred {
+                spacing: 4px;
+                Text {
+                    text: root.product;
+                    color: Look.ink;
+                    font-size: 32px;
+                    font-weight: 600;
+                }
+                Text {
+                    text: @tr("Version {}", root.version);
+                    color: Look.quiet;
+                    font-size: Look.body;
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: @tr("Built with");
+                color: Look.ink;
+                font-size: Look.large;
+                font-weight: 600;
+            }
+            Text {
+                text: "FFmpeg (LGPL 2.1+) · dav1d (BSD) · libaom (BSD) · LAME (LGPL) · Opus (BSD) · libass (ISC) · FreeType · FriBidi (LGPL 2.1+) · HarfBuzz · libpng · zlib · bzip2 · Brotli · Signalsmith Stretch (MIT) · wgpu · Slint · Inter (OFL 1.1)";
+                color: Look.ink;
+                font-size: Look.body;
+                wrap: word-wrap;
+            }
+            Text {
+                text: @tr("Their licences are in the licences folder beside the program.");
+                color: Look.quiet;
+                font-size: Look.small;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "© 2026 StackBase Inc. " + @tr("All rights reserved.");
+                color: Look.quiet;
+                font-size: Look.small;
+                wrap: word-wrap;
+            }
+        }
+        // Slint's licence asks for this.
+        HorizontalLayout {
+            alignment: start;
+            height: 112px;
+            AboutSlint {
+                width: 132px;
+            }
+        }
+    }
+}
 export component Settings {
     in property <[Setting]> settings;
     in property <[Binding]> bindings;
@@ -440,16 +634,19 @@ export component Settings {
     in-out property <string> search <=> input.text;
     /// Shows those that few people need, too.
     in-out property <bool> all;
+    in property <string> product;
+    in property <string> version;
 
-    property <length> margin: root.width < 640px ? 12px : 24px;
+    // A sidebar with the names of the pages, and the page in the middle of the rest.
     property <bool> small-nav: root.width < 900px;
-    property <length> nav: root.small-nav ? 40px : 216px;
-    property <length> gap: root.width < 640px ? 16px : 48px;
-    property <length> inner: min(760px, root.width - 2 * root.margin - root.nav - root.gap);
-    property <length> left: root.margin + root.nav + root.gap;
+    property <length> side: root.small-nav ? 64px : 240px;
+    property <length> margin: root.width < 640px ? 12px : 32px;
+    property <length> inner: min(704px, root.width - root.side - 2 * root.margin);
+    property <length> left: root.side + (root.width - root.side - root.inner) / 2;
     property <bool> is-keyboard: root.section == "Keyboard";
+    property <bool> is-about: root.section == "About" && root.search == "";
     changed section => { rows.content-y = 0px; }
-    property <bool> narrow: root.inner < 620px;
+    property <bool> narrow: root.inner < 660px;
     property <length> top: 88px;
 
     /// Moves the list so that a part of it is visible.
@@ -475,59 +672,96 @@ export component Settings {
             return reject;
         }
 
-        HorizontalLayout {
+        // Before the search, which lies on it.
+        Rectangle {
+            x: 8px;
+            y: 8px;
+            width: root.side - 16px;
+            height: root.height - 16px;
+            border-radius: 20px;
+            border-width: Look.contrast ? 1px : 0px;
+            border-color: Look.line;
+            background: Look.panel;
+        }
+
+        // The name of the page. In a narrow window the search needs its place.
+        if !root.small-nav || !root.narrow: Text {
             x: root.left;
             y: 24px;
-            width: root.inner;
             height: 44px;
-            spacing: 16px;
-            if !root.narrow: Text {
-                text: root.search != "" && !root.is-keyboard ? @tr("Settings") : App.word(root.section);
+            text: root.search != "" && !root.is-keyboard ? @tr("Search results") : App.word(root.section);
+            color: Look.ink;
+            font-size: 28px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        // In the sidebar, or beside the name of the page where the sidebar has only pictures. It
+        // comes before the way back and the pages, so it is the first that Tab leaves.
+        Rectangle {
+            x: !root.small-nav ? 20px : root.narrow ? root.left : root.left + root.inner - self.width;
+            y: root.small-nav ? 24px : 76px;
+            width: !root.small-nav ? root.side - 40px : root.narrow ? root.inner : 280px;
+            height: root.small-nav ? 44px : 40px;
+            border-radius: self.height / 2;
+            border-width: input.has-focus ? 2px : 1px;
+            border-color: input.has-focus ? Look.accent : Look.line;
+            background: Look.back;
+
+            Icon {
+                x: 14px;
+                y: (parent.height - self.height) / 2;
+                width: 16px;
+                shape: Icons.search;
+                colour: Look.quiet;
+            }
+            input := TextInput {
+                x: 40px;
+                width: parent.width - 54px;
+                height: 100%;
                 color: Look.ink;
-                font-size: 28px;
-                font-weight: 600;
+                font-size: Look.body;
                 vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Look.accent;
+                selection-foreground-color: Look.back;
+                accessible-role: text-input;
+                accessible-label: root.is-keyboard ? @tr("Search commands or keys") : @tr("Search settings");
             }
-            if !root.narrow: Rectangle { horizontal-stretch: 1; }
-            Rectangle {
-                horizontal-stretch: root.narrow ? 1 : 0;
-                preferred-width: 280px;
-                border-radius: 8px;
-                border-width: input.has-focus ? 2px : 1px;
-                border-color: input.has-focus ? Look.accent : Look.line;
-                background: Look.panel;
-                input := TextInput {
-                    x: 14px;
-                    width: parent.width - 28px;
-                    height: 100%;
-                    color: Look.ink;
-                    font-size: Look.body;
-                    vertical-alignment: center;
-                    single-line: true;
-                    selection-background-color: Look.accent;
-                    selection-foreground-color: Look.back;
-                    accessible-role: text-input;
-                    accessible-label: root.is-keyboard ? @tr("Search commands or keys") : @tr("Search settings");
-                }
-                if input.text == "": Text {
-                    x: 14px;
-                    text: root.is-keyboard ? @tr("Search commands or keys") : @tr("Search settings");
-                    color: Look.quiet;
-                    font-size: Look.body;
-                    accessible-role: none;
-                }
+            if input.text == "": Text {
+                x: 40px;
+                width: parent.width - 54px;
+                text: @tr("Search");
+                color: Look.quiet;
+                font-size: Look.body;
+                overflow: elide;
+                accessible-role: none;
             }
-            PlainButton {
-                command: "Settings";
-                label: @tr("Done");
-                background: self.has-hover ? Look.hover : Look.panel;
-            }
+        }
+        IconButton {
+            x: root.small-nav ? 10px : 12px;
+            y: 20px;
+            command: "Settings";
+            label: @tr("Done");
+            shape: Icons.back;
+            hint-below: true;
+        }
+        if !root.small-nav: Text {
+            x: 64px;
+            y: 20px;
+            height: 44px;
+            text: @tr("Settings");
+            color: Look.ink;
+            font-size: Look.heading;
+            font-weight: 600;
+            vertical-alignment: center;
         }
 
         VerticalLayout {
-            x: root.margin;
-            y: root.top;
-            width: root.nav;
+            x: root.small-nav ? 14px : 16px;
+            // Below the search.
+            y: root.small-nav ? root.top : 128px;
+            width: root.side - 2 * self.x;
             height: self.preferred-height;
             spacing: 4px;
             for page in [
@@ -537,11 +771,13 @@ export component Settings {
                 { name: "Subtitles", shape: Icons.subtitles },
                 { name: "Keyboard", shape: Icons.keyboard },
                 { name: "Privacy", shape: Icons.shield },
+                { name: "About", shape: Icons.info },
             ]: NavItem {
                 label: App.word(page.name);
                 shape: page.shape;
                 small: root.small-nav;
                 current: root.section == page.name && (root.search == "" || root.is-keyboard);
+                background: self.current ? Look.accent.with-alpha(18%) : self.has-hover ? Look.hover : transparent;
                 pressed => {
                     // Nothing waits for keys on a page that is not shown.
                     if (root.is-keyboard) {
@@ -567,8 +803,10 @@ export component Settings {
                 padding-right: 12px;
                 padding-bottom: 24px;
                 width: rows.width;
-                for binding in root.bindings: key-row := KeyRow {
+                for binding[i] in root.bindings: key-row := KeyRow {
                     binding: binding;
+                    first: i == 0;
+                    last: i == root.bindings.length - 1;
                     narrow: root.narrow;
                     reached => { root.reveal(key-row.y, key-row.height); }
                 }
@@ -596,7 +834,7 @@ export component Settings {
                     narrow: root.narrow;
                     reached => { root.reveal(row.y, row.height); }
                 }
-                if !root.is-keyboard && root.settings.length == 0: VerticalLayout {
+                if !root.is-keyboard && !root.is-about && root.settings.length == 0: VerticalLayout {
                     padding-top: 32px;
                     Text {
                         text: @tr("No setting has these words.");
@@ -605,37 +843,55 @@ export component Settings {
                         wrap: word-wrap;
                     }
                 }
-                if !root.is-keyboard && root.search == "": HorizontalLayout {
+                if root.is-about: About {
+                    product: root.product;
+                    version: root.version;
+                }
+                if !root.is-keyboard && !root.is-about && root.search == "": more-row := HorizontalLayout {
                     alignment: start;
-                    padding-top: 20px;
-                    more := PlainButton {
+                    padding-top: 12px;
+                    PlainButton {
                         label: root.all ? @tr("Show fewer settings") : @tr("Show all settings");
                         background: self.has-hover ? Look.hover : Look.panel;
                         pressed => { root.all = !root.all; }
                         changed has-focus => {
-                            if (self.has-focus) { root.reveal(rows.content-height - 144px, 80px); }
+                            if (self.has-focus) { root.reveal(more-row.y, more-row.height); }
                         }
                     }
                 }
                 // What is not a setting, but belongs to the privacy of the user.
-                if root.section == "Privacy" && root.search == "": HorizontalLayout {
-                    alignment: start;
+                if root.section == "Privacy" && root.search == "": actions := VerticalLayout {
                     padding-top: 20px;
-                    spacing: 12px;
-                    PlainButton {
-                        command: "Private mode";
-                        label: root.private-mode ? @tr("End private mode") : @tr("Private mode");
-                        background: self.has-hover ? Look.hover : Look.panel;
-                        changed has-focus => {
-                            if (self.has-focus) { root.reveal(rows.content-height - 80px, 80px); }
+                    Action {
+                        first: true;
+                        shape: Icons.private;
+                        title: @tr("Private mode");
+                        detail: @tr("For a while, nothing you open is remembered.");
+                        Centred {
+                            PlainButton {
+                                command: "Private mode";
+                                label: root.private-mode ? @tr("End private mode") : @tr("Private mode");
+                                background: self.has-hover ? Look.hover : Look.back;
+                                changed has-focus => {
+                                    if (self.has-focus) { root.reveal(actions.y, actions.height); }
+                                }
+                            }
                         }
                     }
-                    PlainButton {
-                        command: "Clear history";
-                        label: root.confirms-clear ? @tr("Click again to clear") : @tr("Clear history");
-                        background: self.has-hover ? Look.hover : Look.panel;
-                        changed has-focus => {
-                            if (self.has-focus) { root.reveal(rows.content-height - 80px, 80px); }
+                    Action {
+                        last: true;
+                        shape: Icons.trash;
+                        title: @tr("History");
+                        detail: @tr("Forgets everything that was opened, and the bookmarks.");
+                        Centred {
+                            PlainButton {
+                                command: "Clear history";
+                                label: root.confirms-clear ? @tr("Click again to clear") : @tr("Clear history");
+                                background: self.has-hover ? Look.hover : Look.back;
+                                changed has-focus => {
+                                    if (self.has-focus) { root.reveal(actions.y, actions.height); }
+                                }
+                            }
                         }
                     }
                 }

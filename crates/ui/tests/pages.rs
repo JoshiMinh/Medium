@@ -44,11 +44,13 @@ fn click(drawing: &Drawing, x: f64, y: f64) -> Vec<Action> {
 }
 
 /// The middle of the row of buttons.
-const ROW: f64 = SIZE.1 as f64 - 56.0;
-/// The left edge of what the floating bar holds: 880 wide in the middle, with 12 inside.
-const LEFT: f64 = (SIZE.0 as f64 - 880.0) / 2.0 + 12.0;
+const ROW: f64 = SIZE.1 as f64 - 40.0;
+/// The left edge of the controls.
+const LEFT: f64 = 24.0;
+/// Where playing and pausing is.
+const MIDDLE: f64 = SIZE.0 as f64 / 2.0;
 /// The middle of the seek bar, and its left edge, after the time.
-const BAR: f64 = SIZE.1 as f64 - 102.0;
+const BAR: f64 = SIZE.1 as f64 - 86.0;
 const BAR_LEFT: f64 = LEFT + 64.0 + 12.0;
 const BAR_WIDTH: f64 = SIZE.0 as f64 - 2.0 * BAR_LEFT;
 
@@ -57,7 +59,7 @@ fn buttons_run_their_commands() {
     let drawing = open(&VIDEO);
     let right = SIZE.0 as f64 - LEFT - 22.0;
     for (x, command) in [
-        (LEFT + 24.0, Command::PlayOrPause),
+        (MIDDLE, Command::PlayOrPause),
         (right, Command::FullScreen),
         (right - 48.0, Command::MiniWindow),
         (right - 2.0 * 48.0, Command::Settings),
@@ -74,7 +76,7 @@ fn the_buttons_beside_play_go_through_the_folder() {
         queue: Some(queue),
         ..VIDEO
     };
-    let (previous, next) = (LEFT + 22.0, LEFT + 122.0);
+    let (previous, next) = (MIDDLE - 50.0, MIDDLE + 50.0);
     let drawing = open(&place(&second));
     let action = [Action::Run(Command::Previous)];
     assert_eq!(click(&drawing, previous, ROW), action);
@@ -102,6 +104,7 @@ fn the_title_bar_has_the_buttons_of_the_window() {
     let queue = album(40);
     let with_bar = |view| View {
         title_bar: true,
+        search_field: true,
         ..view
     };
     let start = View {
@@ -132,10 +135,12 @@ fn the_title_bar_has_the_buttons_of_the_window() {
         for x in (4..1140).step_by(16) {
             for y in [2.0, 20.0, 38.0] {
                 let found = click(&drawing, x.into(), y);
-                // But the search field in the middle.
+                // But the search field in the middle, and the back button at the left.
+                let is_back = matches!(view.page, Page::Video | Page::Sound) && x < 44 && y == 20.0;
                 match (480..800).contains(&x) && y == 20.0 {
                     true => assert_eq!(found, [Action::Run(Command::Palette)], "{x}"),
                     false if (480..800).contains(&x) => {}
+                    false if is_back => assert_eq!(found, [Action::Run(Command::Home)], "{x}"),
                     false => assert_eq!(found, [], "{:?} {x}", view.page),
                 }
             }
@@ -160,7 +165,7 @@ fn the_keyboard_reaches_the_window_buttons_last() {
         title_bar: true,
         ..VIDEO
     });
-    let commands = (0..11).flat_map(|_| {
+    let commands = (0..12).flat_map(|_| {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         drawing.interface.take_actions()
@@ -168,6 +173,7 @@ fn the_keyboard_reaches_the_window_buttons_last() {
     let commands: Vec<_> = commands.collect();
     let last = [
         Command::FullScreen,
+        Command::Home,
         Command::Minimise,
         Command::Maximise,
         Command::Quit,
@@ -216,8 +222,10 @@ fn the_seek_bar_follows_the_pointer() {
 #[test]
 fn the_volume_slider_sets_the_volume() {
     let drawing = open(&VIDEO);
-    // Its middle: 88 wide, with 16 and six buttons of 44 and gaps of 4 to its right.
-    let x = SIZE.0 as f64 - LEFT - 6.0 * 48.0 - 16.0 - 44.0;
+    // Its middle: 88 wide. To its right are 8, the percentage of 44, 8, and six buttons of 44 with
+    // gaps of 4.
+    // The middle of the slider, after the button that mutes.
+    let x = LEFT + 44.0 + 4.0 + 44.0;
     let actions = click(&drawing, x, ROW);
     let Some(Action::Run(Command::SetVolume(volume))) = actions.first() else {
         panic!("{actions:?}");
@@ -274,49 +282,38 @@ fn the_start_page_opens_what_was_opened_before() {
         let action = [Action::Run(Command::OpenRecent(kind))];
         assert_eq!(click(&drawing, x, 360.0), action);
     }
-    for (x, action) in [
-        (735.0, vec![Action::Run(Command::PrivateMode)]),
-        (875.0, vec![Action::Run(Command::ClearHistory)]),
-        (1025.0, set("history=off")),
+    for (x, command) in [
+        (870.0, Command::PrivateMode),
+        (1015.0, Command::ClearHistory),
     ] {
-        assert_eq!(click(&drawing, x, LINE), action);
+        assert_eq!(click(&drawing, x, LINE), [Action::Run(command)]);
     }
     // Empty panels are no buttons.
     drawing.interface.show(&start(&NOTHING), &LOOK);
     for (x, _) in cards {
         assert_eq!(click(&drawing, x, 360.0), []);
     }
-    // Where the history is off, the line offers to turn it on.
-    let off = Recent {
-        on: false,
-        ..NOTHING
-    };
-    drawing.interface.show(&start(&off), &LOOK);
-    assert_eq!(click(&drawing, 1025.0, LINE), set("history=on"));
 }
 
 #[test]
 fn the_keyboard_reaches_the_cards_and_the_line_below() {
     let drawing = open(&start(&RECENT));
     let mut found = Vec::new();
-    for _ in 0..8 {
+    for _ in 0..7 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
     }
-    let mut expected: Vec<Action> = [
+    let expected = [
         Command::ChooseFile,
         Command::OpenRecent(Kind::Video),
         Command::OpenRecent(Kind::Audio),
         Command::OpenRecent(Kind::Picture),
         Command::PrivateMode,
         Command::ClearHistory,
-    ]
-    .map(Action::Run)
-    .into();
-    expected.extend(set("history=off"));
-    expected.push(Action::Run(Command::Settings));
-    assert_eq!(found, expected);
+        Command::Settings,
+    ];
+    assert_eq!(found, expected.map(Action::Run));
 }
 
 #[test]
@@ -369,7 +366,8 @@ fn the_pointer_shows_what_it_can_do_where_it_is() {
 
     let settings = Settings::default();
     drawing.interface.show(&adjusting(&settings), &LOOK);
-    assert_eq!(at(788.0, 46.0), Cursor::Text);
+    // The search in the sidebar.
+    assert_eq!(at(120.0, 96.0), Cursor::Text);
     drawing.interface.point(Pointer::Left);
     assert_eq!(drawing.interface.cursor(), Cursor::Arrow);
 }
@@ -486,18 +484,18 @@ fn music_can_be_shuffled_and_repeated() {
     let mut queue = album(3);
     let drawing = open(&playing(&queue));
     let right = SIZE.0 as f64 - LEFT - 22.0;
-    for (number, command) in [(6.0, Command::Repeat), (7.0, Command::Shuffle)] {
+    for (number, command) in [(5.0, Command::Repeat), (6.0, Command::Shuffle)] {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
     }
     // The first song has one before it if the list repeats.
     queue.go_to(1);
     drawing.interface.show(&playing(&queue), &LOOK);
-    assert_eq!(click(&drawing, LEFT + 22.0, ROW), []);
+    assert_eq!(click(&drawing, MIDDLE - 50.0, ROW), []);
     queue.change_repeat();
     drawing.interface.show(&playing(&queue), &LOOK);
     let action = [Action::Run(Command::Previous)];
-    assert_eq!(click(&drawing, LEFT + 22.0, ROW), action);
+    assert_eq!(click(&drawing, MIDDLE - 50.0, ROW), action);
 }
 
 fn adjusting(settings: &Settings) -> View<'_> {
@@ -521,7 +519,7 @@ fn follow(drawing: &Drawing, settings: &mut Settings) -> Vec<Action> {
 }
 
 /// The height of each name of a page at the left of the settings.
-const APPEARANCE: f64 = 108.0;
+const APPEARANCE: f64 = 148.0;
 const PLAYBACK: f64 = APPEARANCE + 44.0;
 const KEYBOARD: f64 = APPEARANCE + 4.0 * 44.0;
 const PRIVACY: f64 = APPEARANCE + 5.0 * 44.0;
@@ -535,7 +533,7 @@ fn go_to(drawing: &mut Drawing, page: f64) {
 }
 
 fn past_the_pages(drawing: &Drawing) {
-    for _ in 0..6 {
+    for _ in 0..7 {
         drawing.interface.move_focus(false);
     }
 }
@@ -555,7 +553,7 @@ fn settings_change_with_the_pointer() {
     for page in [APPEARANCE, PLAYBACK] {
         go_to(&mut drawing, page);
         for y in (100..700).step_by(20) {
-            for x in (640..1050).step_by(20) {
+            for x in (640..1100).step_by(20) {
                 let point = |pointer: fn(f64, f64) -> Pointer| {
                     drawing.interface.point(pointer(x.into(), y.into()));
                 };
@@ -579,9 +577,9 @@ fn settings_change_with_the_pointer() {
     ] {
         assert!(found.contains(&set(text)[0]), "{text}: {found:?}");
     }
-    // Above the list, only the button that closes the page.
+    // Above the list, only the button that closes the page, at the top left.
     let done = [Action::Run(Command::Settings)];
-    assert_eq!(click(&drawing, 990.0, 46.0), done);
+    assert_eq!(click(&drawing, 34.0, 42.0), done);
     assert_eq!(click(&drawing, 300.0, 46.0), []);
 }
 
@@ -689,7 +687,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
     let drawing = open(&enlarged);
     let mut found = Vec::new();
     // Past the buttons of the folder.
-    for _ in 0..11 {
+    for _ in 0..10 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
@@ -704,7 +702,6 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
         Command::Edit,
         Command::ChooseFile,
         Command::Settings,
-        Command::MiniWindow,
         Command::FullScreen,
     ];
     assert_eq!(found, expected.map(Action::Run));
@@ -868,6 +865,8 @@ fn rows(drawing: &mut Drawing, color: [u8; 3]) -> Option<(usize, usize)> {
     let mut found = pixels
         .chunks(SIZE.0 as usize * 4)
         .enumerate()
+        // Below the button at the top left, which is white too.
+        .skip(SIZE.1 as usize / 8)
         .filter(|(_, row)| row.chunks(4).any(is_it))
         .map(|(row, _)| row);
     let first = found.next()?;

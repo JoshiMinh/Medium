@@ -4,7 +4,7 @@ import { Look } from "look.slint";
 import { App, Icon, Icons, Pressable, Shape } from "parts.slint";
 
 /// The three panels, each fainter than the one before.
-component Logo {
+export component Logo {
     in property <color> colour: Look.ink;
     width: 18px;
     height: 18px;
@@ -52,16 +52,35 @@ export component TitleBar {
     in property <bool> maximised;
     /// The window has the keyboard.
     in property <bool> active: true;
+    /// A button at the left goes back to the start page. Windows must know its place, which
+    /// title_bar.rs has too.
+    in property <bool> has-back;
+    /// The user wants the search field.
+    in property <bool> search-shown;
     /// A field in the middle opens the command palette, where there is room for it. Windows must
     /// know its place, which title_bar.rs has too.
-    property <bool> has-search: root.width >= 720px;
+    property <bool> has-search: root.search-shown && root.width >= 720px;
 
     TouchArea { }
+
+    if root.has-back: Pressable {
+        x: 4px;
+        y: 4px;
+        width: 40px;
+        height: 32px;
+        frame: 1px;
+        command: "Start page";
+        border-radius: 8px;
+        Icon {
+            width: 18px;
+            shape: Icons.back;
+        }
+    }
 
     HorizontalLayout {
         opacity: root.active ? 1 : 0.6;
         animate opacity { duration: Look.fade; }
-        padding-left: 16px;
+        padding-left: root.has-back ? 52px : 16px;
         spacing: 12px;
 
         VerticalLayout {
@@ -71,7 +90,7 @@ export component TitleBar {
         Text {
             horizontal-stretch: 1;
             // Up to the search field.
-            max-width: root.has-search ? (root.width - 320px) / 2 - 58px : root.width;
+            max-width: root.has-search ? (root.width - 320px) / 2 - (root.has-back ? 94px : 58px) : root.width;
             text: root.title;
             color: Look.ink;
             font-size: Look.small;

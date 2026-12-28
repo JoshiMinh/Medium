@@ -245,12 +245,6 @@ msgstr "Tệp gần đây chỉ được ghi nhớ trên máy tính này."
 msgid "Nothing you open is remembered."
 msgstr "Những gì bạn mở không được ghi nhớ."
 
-msgid "Turn history off"
-msgstr "Tắt lịch sử"
-
-msgid "Turn history on"
-msgstr "Bật lịch sử"
-
 msgid "Open another file"
 msgstr "Mở tệp khác"
 
@@ -1000,3 +994,60 @@ msgstr "Windows giữ tên này cho riêng nó"
 
 msgid "A name can't end with a dot"
 msgstr "Tên không được kết thúc bằng dấu chấm"
+
+msgid "Start page"
+msgstr "Trang chủ"
+
+msgid "Command palette button at the top"
+msgstr "Nút bảng lệnh ở trên cùng"
+
+msgid "A search field in the title bar. Ctrl+K opens the palette either way."
+msgstr "Một ô tìm kiếm trên thanh tiêu đề. Ctrl+K vẫn mở bảng lệnh dù tắt hay bật."
+
+msgid "About"
+msgstr "Giới thiệu"
+
+msgid "Search results"
+msgstr "Kết quả tìm kiếm"
+
+msgid "Version {}"
+msgstr "Phiên bản {}"
+
+msgid "All rights reserved."
+msgstr "Bảo lưu mọi quyền."
+
+msgid "Built with"
+msgstr "Được xây dựng với"
+
+msgid "Their licences are in the licences folder beside the program."
+msgstr "Giấy phép của chúng nằm trong thư mục licences bên cạnh chương trình."
+
+msgid "The mini window is for videos"
+msgstr "Cửa sổ nhỏ chỉ dành cho video"
+
+msgid "General"
+msgstr "Chung"
+
+msgid "On screen"
+msgstr "Trên màn hình"
+
+msgid "Controls"
+msgstr "Điều khiển"
+
+msgid "Playing"
+msgstr "Khi phát"
+
+msgid "Between starts"
+msgstr "Giữa các lần mở"
+
+msgid "History"
+msgstr "Lịch sử"
+
+msgid "For a while, nothing you open is remembered."
+msgstr "Trong một lúc, những gì bạn mở không được ghi nhớ."
+
+msgid "Forgets everything that was opened, and the bookmarks."
+msgstr "Quên mọi thứ đã mở và các dấu trang."
+
+msgid "Search"
+msgstr "Tìm kiếm"

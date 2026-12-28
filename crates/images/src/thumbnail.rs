@@ -49,12 +49,17 @@ pub fn smaller(path: &Path) -> Option<Image> {
 /// Cuts the middle out of a picture in the shape of a thumbnail and makes it small. A small
 /// picture stays as small as it is.
 pub fn fill(image: &Image) -> Image {
-    let (width, height) = cut((image.width, image.height), (WIDTH, HEIGHT));
+    fill_to(image, (WIDTH, HEIGHT))
+}
+
+/// Like [`fill`], in another shape and size.
+pub fn fill_to(image: &Image, (wide, high): (u32, u32)) -> Image {
+    let (width, height) = cut((image.width, image.height), (wide, high));
     let whole = ImageBuffer::<Rgba<u8>, &[u8]>::from_raw(image.width, image.height, &image.pixels);
     let whole = whole.expect("an image holds all its pixels");
     let (left, top) = ((image.width - width) / 2, (image.height - height) / 2);
     let middle = imageops::crop_imm(&whole, left, top, width, height);
-    let small = imageops::thumbnail(&*middle, width.min(WIDTH), height.min(HEIGHT));
+    let small = imageops::thumbnail(&*middle, width.min(wide), height.min(high));
     Image {
         width: small.width(),
         height: small.height(),

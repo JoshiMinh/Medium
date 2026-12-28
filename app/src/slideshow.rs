@@ -125,8 +125,9 @@ impl App {
                 self.stop_slideshow();
                 return true;
             }
-            // These edit or change files.
-            Command::Edit
+            // These edit, change or leave files.
+            Command::Home
+            | Command::Edit
             | Command::Convert
             | Command::ConvertMany
             | Command::Delete

@@ -18,6 +18,7 @@ pub const SIZE: (u32, u32) = (1280, 720);
 
 /// Nothing was opened before.
 pub const NOTHING: Recent = Recent {
+    covers: [None, None, None, None],
     more: None,
     cards: [None, None, None],
     private: false,
@@ -33,6 +34,7 @@ pub static RECENT: LazyLock<Recent> = LazyLock::new(|| {
         detail: detail.into(),
         progress,
         is_missing: false,
+        is_stack: false,
     };
     Recent {
         cards: [
@@ -40,6 +42,7 @@ pub static RECENT: LazyLock<Recent> = LazyLock::new(|| {
             Some(card("Low Tide", "7 songs", None)),
             Some(Card {
                 is_missing: true,
+                is_stack: true,
                 ..card("Lake trip", "48 pictures", None)
             }),
         ],
@@ -99,6 +102,7 @@ pub const VIDEO: View = View {
     art: None,
     menu: None,
     mini: false,
+    search_field: false,
     recent: &NOTHING,
 };
 

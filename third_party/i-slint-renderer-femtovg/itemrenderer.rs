@@ -1092,7 +1092,22 @@ impl<'a, R: femtovg::Renderer + TextureImporter> GlyphRenderer for GLItemRendere
         match &mut brush {
             GlyphBrush::Fill(paint) => {
                 paint.set_font_size(font_size.get());
-                canvas.fill_glyph_run(font_id, normalized_coords, glyphs_it, paint).unwrap();
+                // Medium: the edges of letters are blended without any correction, so thin ones
+                // look faint and soft. A second, fainter pass gives them more contrast: a pixel
+                // that is covered by half gets 60% of the colour, and a full one stays as it is.
+                let glyphs: Vec<_> = glyphs_it.collect();
+                let copy = || {
+                    glyphs.iter().map(|glyph| femtovg::PositionedGlyph {
+                        x: glyph.x,
+                        y: glyph.y,
+                        glyph_id: glyph.glyph_id,
+                    })
+                };
+                canvas.fill_glyph_run(font_id, normalized_coords, copy(), paint).unwrap();
+                let alpha = self.state.last().unwrap().global_alpha;
+                canvas.set_global_alpha(alpha * 0.4);
+                canvas.fill_glyph_run(font_id, normalized_coords, copy(), paint).unwrap();
+                canvas.set_global_alpha(alpha);
             }
             GlyphBrush::Stroke(paint) => {
                 paint.set_font_size(font_size.get());

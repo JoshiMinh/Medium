@@ -96,9 +96,10 @@ fn rows(palette: &Palette, search: &str, keymap: &Keymap, primary_key: &str) -> 
 }
 
 /// The picture beside a command. The interface knows these names.
-fn icon(name: &str) -> &'static str {
+pub fn icon(name: &str) -> &'static str {
     let has = |word: &str| name.to_lowercase().contains(word);
     match () {
+        () if name == "Start page" => "back",
         () if name.starts_with("Previous") || name == "Back" => "previous",
         () if name.starts_with("Next") || name == "Forward" => "next",
         () if has("subtitle") || has("lyrics") => "subtitles",

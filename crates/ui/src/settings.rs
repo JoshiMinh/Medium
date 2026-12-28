@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use medium_core::commands::{self, Keymap};
 use medium_core::i18n::{tr, trf};
-use medium_core::settings::{Entry, Kind, Level, SETTINGS, Settings, Unit, Value};
+use medium_core::settings::{Entry, Id, Kind, Level, SETTINGS, Settings, Unit, Value};
 use slint::{Model, ModelRc, VecModel};
 
 use crate::Keyboard;
@@ -79,6 +79,8 @@ impl Page {
             let is_same = old.is_some_and(|old| {
                 (old.on, old.chosen, &old.value, old.changed)
                     == (new.on, new.chosen, &new.value, new.changed)
+                    // A search can leave a row at another place in its panel.
+                    && (old.first, old.last) == (new.first, new.last)
             });
             if !is_same {
                 self.rows.set_row_data(i, new);
@@ -108,6 +110,7 @@ fn bindings(wanted: &Wanted, primary_key: &str) -> Vec<Binding> {
         let mut row = Binding {
             name: name.into(),
             keys: keys.into(),
+            icon: crate::palette::icon(name).into(),
             change: format!("Change keys={name}").into(),
             waiting,
             ..Binding::default()
@@ -150,17 +153,40 @@ fn rows(wanted: &Wanted) -> Vec<Setting> {
             words.iter().all(|word| text.contains(word.as_str()))
         }
     };
-    let mut section = "";
-    let entries = SETTINGS.iter().filter(is_visible);
-    let row = |entry: &Entry| {
+    let entries: Vec<&Entry> = SETTINGS.iter().filter(is_visible).collect();
+    // The page of a section has its name at the top already, so its rows have headings of their
+    // own, and the results of a search have those of their sections.
+    let headings: Vec<&str> = entries
+        .iter()
+        .map(|entry| match words.is_empty() {
+            true => group(entry.id),
+            false => entry.section,
+        })
+        .collect();
+    let row = |(at, entry): (usize, &&Entry)| {
         let mut row = row(entry, wanted.settings.get(entry.id));
-        // The page of a section has its name at the top already.
-        if std::mem::replace(&mut section, entry.section) != entry.section && !words.is_empty() {
-            row.section = tr(entry.section).into();
+        row.first = at == 0 || headings[at - 1] != headings[at];
+        row.last = headings.get(at + 1) != Some(&headings[at]);
+        if row.first && !headings[at].is_empty() {
+            row.section = tr(headings[at]).into();
         }
         row
     };
-    entries.map(row).collect()
+    entries.iter().enumerate().map(row).collect()
+}
+
+/// The heading over a setting on its page. Settings with the same one stand together in the
+/// registry. Nothing on a page that needs no headings.
+fn group(id: Id) -> &'static str {
+    match id {
+        Id::Theme | Id::Language => "General",
+        Id::Thumbnails | Id::SearchField => "On screen",
+        Id::Motion | Id::HideAfter => "Controls",
+        Id::FullScreen | Id::NextVideo | Id::SkipTime => "Playing",
+        Id::SlideTime => "Pictures",
+        Id::Remember => "Between starts",
+        _ => "",
+    }
 }
 
 fn row(entry: &Entry, value: Value) -> Setting {

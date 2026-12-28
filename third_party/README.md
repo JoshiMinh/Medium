@@ -6,14 +6,16 @@
 |---|---|
 | Source | [i-slint-renderer-femtovg 1.19.1](https://crates.io/crates/i-slint-renderer-femtovg/1.19.1) from crates.io |
 | Licence | the [Slint royalty-free licence](i-slint-renderer-femtovg/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), which allows changes (section 2) |
-| Changed files | `Cargo.toml`: one line |
+| Changed files | `Cargo.toml`: one line, and `itemrenderer.rs`: one place in `draw_glyph_run` |
 | Left out | `Cargo.lock` and Cargo's `.cargo-ok` marker |
 
 **Why:** the renderer asks for every graphics backend that wgpu has, so Vulkan and OpenGL are built into the Windows program, which only uses DirectX 12.
 
 **Change:** its dependency on wgpu has `default-features = false`. `crates/render/Cargo.toml` asks for the backend of each system instead.
 
-**When to remove it:** when Slint stops asking for wgpu's default features. A Slint update means copying the new version here and changing that line again.
+**Second change:** text is drawn twice, the second time faintly. The renderer blends the edges of letters without any correction, so at 100% display scaling small text looks soft. Look for `Medium` in `itemrenderer.rs`. Remove it if femtovg learns to correct the contrast of text.
+
+**When to remove the first:** when Slint stops asking for wgpu's default features. A Slint update means copying the new version here and making both changes again.
 
 ## wgpu-hal
 

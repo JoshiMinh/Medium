@@ -121,8 +121,11 @@ pub struct TitleBar {
     pub height: f64,
     pub button_width: f64,
     /// The width of a search field in the middle, 4 from the top and bottom, and the least width
-    /// of a window that has it.
+    /// of a window that has it. A field 0 wide is none.
     pub search: (f64, f64),
+    /// The width of the button at the left that goes back to the start page, 4 from the left, top
+    /// and bottom. 0 without one.
+    pub back: f64,
 }
 
 pub trait Platform {
@@ -148,7 +151,8 @@ pub trait Platform {
     }
 
     /// Makes the title bar of the interface work like that of the system. Must be called on the
-    /// window's thread, right after the window was created.
+    /// window's thread, right after the window was created. Calling it again tells it where the
+    /// things in the bar are now.
     fn add_title_bar(_: &Window, _: TitleBar) {}
 
     /// How the user wants programs to look. Must be called on the window's thread.
