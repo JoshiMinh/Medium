@@ -13,6 +13,8 @@ use test_media::subtitles::{SRT, STYLED, WITH_SUBTITLES, styled_file, with_subti
 
 #[path = "window/playing.rs"]
 mod playing;
+#[path = "window/slideshow.rs"]
+mod slideshow;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_medium");
 

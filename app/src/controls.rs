@@ -95,6 +95,8 @@ pub struct State {
     pub strip: Arc<[Tile]>,
     /// The lines of the panel about a picture. Empty while it is closed.
     pub details: Arc<[Row]>,
+    /// The picture is faded to black, between two of a slideshow.
+    pub faded: bool,
     pub settings: Settings,
     /// What a command just did, and until when to show it.
     pub note: Option<(String, Instant)>,
@@ -556,6 +558,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             zoom: state.zoom,
             strip: &state.strip,
             details: &state.details,
+            faded: state.faded,
             settings: Some(&state.settings),
             note: note.map_or("", |(text, _)| text),
             recent: &state.recent,

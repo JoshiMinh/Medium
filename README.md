@@ -43,8 +43,9 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Y | Show or hide the lyrics of music, from an `.lrc` file beside it or from its tags |
 | G, H | Subtitles 0.1 seconds earlier or later |
 | Ctrl+Up, Ctrl+Down | Larger or smaller subtitles |
+| F5 | Start or stop a slideshow of the pictures in the folder or playlist. Each stays five seconds, or as long as the settings say |
 | F, F11, double click | Full screen. On the title bar, a double click maximises the window |
-| Escape | Leave full screen |
+| Escape | Stop the slideshow, otherwise leave full screen |
 | Ctrl+comma | Settings |
 | Ctrl+P | Private mode: nothing is remembered |
 | Tab, Enter | Move between buttons and press one |

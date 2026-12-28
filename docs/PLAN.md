@@ -42,6 +42,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, night mode, zoom and turn, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; no HDR tone mapping |
 | Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed, comma and period step one picture, P marks a part to repeat | Keys can't be changed |
 | Pictures | All core formats and the extended ones but HEIC (which add 0.44 MB to the installer), zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or HEIC; above about 50 MP nothing is prepared. EXR and HDR are clipped at white; of a DDS file only the first picture, and a few old kinds of pixel are refused |
+| Slideshow | F5 goes round the pictures of the folder or playlist, 1 to 60 s each (usually 5), with a short fade through black unless animations are off; Escape, editing, changing files or opening a video or music stops it | No crossfade; does not keep the display awake; not tried on Windows |
 | Picture details | I shows a panel with camera, lens, exposure, date, place as GPS numbers, size and file size, from Exif in JPEG, TIFF, PNG and WebP | None from AVIF and JPEG XL; not tried on Windows |
 | Chapters, sound | Marks on the seek bar and keys for chapters, sound delay up to 2 s, volume up to 200% | Not tried on Windows; chapters have no list |
 | Editing from the command line | Crop, resize, turn, flip and convert pictures; cut, extract sound and remove sound without encoding | Only the colour profile is kept of a picture's details; muxers added to the trimmed FFmpeg, installer size not measured again; not tried on Windows |
@@ -233,7 +234,7 @@ Done when: each has tests and playback targets still hold.
 - Tiles for very large pictures (M).
 - Later tier: psd, kra, ora, cbz, Ultra HDR, motion photos.
 - **New:** picture details panel: camera, lens, exposure, date, place (S). Built; Exif of AVIF and JPEG XL is left.
-- **New:** slideshow with a set time and simple transitions (S).
+- **New:** slideshow with a set time and simple transitions (S). Built (F5): a set time per picture and a short fade through black; not tried on Windows.
 
 Done when: reference images match and damaged files never crash.
 
