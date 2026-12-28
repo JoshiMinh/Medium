@@ -1,6 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 import { Filmstrip, Tile } from "filmstrip.slint";
+import { Detail, Details } from "details.slint";
 import { Look } from "look.slint";
 import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
 import { App, Bubble, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
@@ -543,6 +544,8 @@ export component Main inherits Window {
     in property <[Tile]> strip;
     in property <int> strip-current;
     in property <bool> strip-has-current;
+    /// The lines of the panel about the open picture. Empty while it is closed.
+    in property <[Detail]> details;
     in property <[Setting]> settings;
     in-out property <string> settings-search;
     in-out property <bool> all-settings;
@@ -767,6 +770,16 @@ export component Main inherits Window {
         current: root.current-song;
         row-height: root.song-height;
         top <=> root.queue-offset;
+    }
+
+    if root.page == Page.picture && !root.editing && root.details.length > 0: Details {
+        property <length> margin: 16px;
+        x: root.width - self.width - self.margin;
+        y: root.fills-screen || root.bar > 0px ? 56px : 24px;
+        width: min(320px, root.width - 2 * self.margin);
+        // Above the strip and the controls.
+        height: min(self.preferred-height, root.height - self.y - 188px);
+        lines: root.details;
     }
 
     if root.editing: EditorView {

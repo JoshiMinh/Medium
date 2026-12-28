@@ -80,6 +80,7 @@ pub const VIDEO: View = View {
     shape: 16.0 / 9.0,
     zoom: None,
     strip: &[],
+    details: &[],
     settings: None,
     note: "",
     recent: &NOTHING,

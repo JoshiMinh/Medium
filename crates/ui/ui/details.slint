@@ -1,0 +1,62 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+
+/// What something is called and what it says.
+export struct Detail {
+    label: string,
+    value: string,
+}
+
+/// What the file of the open picture says about it.
+export component Details inherits Rectangle {
+    in property <[Detail]> lines;
+
+    preferred-height: column.preferred-height;
+    background: Look.back.with-alpha(88%);
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Look.line;
+    clip: true;
+    accessible-role: list;
+    accessible-label: "Details";
+
+    // Clicks and the wheel stay here, and don't move the picture or fill the screen.
+    TouchArea {
+        scroll-event(event) => { accept }
+    }
+
+    // A low window shows what fits, and the wheel moves to the rest.
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: column.preferred-height;
+
+        column := VerticalLayout {
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            padding: 16px;
+            spacing: 8px;
+            for line in root.lines: HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    width: 96px;
+                    text: line.label;
+                    color: Look.quiet;
+                    font-size: Look.small;
+                    accessible-role: none;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: line.value;
+                    color: Look.ink;
+                    font-size: Look.small;
+                    wrap: word-wrap;
+                    accessible-role: list-item;
+                    accessible-label: line.label + ": " + line.value;
+                }
+            }
+        }
+    }
+}

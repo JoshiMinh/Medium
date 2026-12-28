@@ -2,6 +2,7 @@
 
 //! Decodes pictures, moving ones too.
 
+pub mod details;
 mod extended;
 mod svg;
 pub mod thumbnail;

@@ -149,15 +149,15 @@ fn reduced(mut file: impl Read + Seek) -> Option<Image> {
 }
 
 /// What the start of a JPEG file says.
-struct Start {
+pub(crate) struct Start {
     /// What the camera noted, without its heading.
-    exif: Option<Vec<u8>>,
+    pub(crate) exif: Option<Vec<u8>>,
     /// Width and height as stored, before turning.
     size: (u32, u32),
 }
 
 /// Walks through the parts of a JPEG file up to the one that says how large it is.
-fn read_start(file: &mut (impl Read + Seek)) -> Option<Start> {
+pub(crate) fn read_start(file: &mut (impl Read + Seek)) -> Option<Start> {
     let mut start = [0; 2];
     file.read_exact(&mut start).ok()?;
     if start != [0xFF, 0xD8] {

@@ -91,6 +91,8 @@ pub enum Command {
     Minimise,
     /// Makes the window as large as the display allows, or as large as before.
     Maximise,
+    /// Shows what the file of a picture says about it, or hides that.
+    Details,
     /// Opens or closes the settings.
     Settings,
     /// Changes a setting.
@@ -518,6 +520,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Thumbnails",
         shortcuts: &[plain(Key::Letter('t'))],
         make: Make::Plain(|| Command::Thumbnails),
+    },
+    Entry {
+        name: "Details",
+        shortcuts: &[plain(Key::Letter('i'))],
+        make: Make::Plain(|| Command::Details),
     },
     Entry {
         name: "Full screen",

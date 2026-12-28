@@ -6,6 +6,7 @@
 mod adjusting;
 mod browsing;
 mod controls;
+mod details;
 mod files;
 mod filmstrip;
 mod history;
@@ -50,6 +51,7 @@ use medium_core::history::{Card, Change};
 use medium_core::playlist::{self, Entry, Playlist};
 use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
+use medium_images::details::Row;
 use medium_media::Size;
 use medium_platform::{Os, Place, Platform, TitleBar, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
@@ -129,6 +131,8 @@ enum Event {
     Preview(u64, Arc<medium_ui::Preview>),
     /// For the panel with this number.
     Panel(u64, panels::Message),
+    /// What the picture with this number says about itself.
+    Details(u32, Arc<[Row]>),
     /// The folder dialog for this file has closed, with a folder or without.
     Folder(PathBuf, Option<PathBuf>),
     /// A delete, rename or move has ended.
@@ -236,6 +240,8 @@ struct App {
     panels: panels::Panels,
     /// The pictures above the seek bar.
     previews: previews::Previews,
+    /// The panel about the open picture.
+    details: details::Panel,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
@@ -304,6 +310,7 @@ impl App {
         match command {
             Command::Edit => self.toggle_panel(false),
             Command::Convert => self.toggle_panel(true),
+            Command::Details => self.toggle_details(),
             Command::Open(path) if formats::is_subtitles(&path) && self.has_video() => {
                 self.add_subtitles(path);
             }
@@ -1067,6 +1074,7 @@ impl App {
             video_size: shown.video_size,
             zoom: self.zoom(),
             strip: self.filmstrip.tiles(),
+            details: self.details_rows(),
             settings: self.settings,
             note: self.note.clone(),
             // Only these pages show it, and it takes a moment to gather.
@@ -1562,6 +1570,7 @@ impl ApplicationHandler<Event> for App {
             Event::Thumbnail(made) => self.filmstrip.take(made),
             Event::Preview(file, picture) => self.previews.take(file, picture),
             Event::Panel(session, message) => self.panel_message(session, message),
+            Event::Details(number, rows) => self.take_details(number, rows),
             Event::Folder(path, folder) => {
                 self.choosing = false;
                 if let Some(folder) = folder {
@@ -1707,6 +1716,7 @@ impl ApplicationHandler<Event> for App {
             self.follow_songs(now),
         ];
         self.follow_strip();
+        self.follow_details();
         self.controls.show(self.interface_state());
         match next.into_iter().flatten().min() {
             Some(_) if close_at.is_some_and(|time| time <= now) => events.exit(),
@@ -1792,6 +1802,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         filmstrip: Filmstrip::default(),
         previews: Default::default(),
         panels: Default::default(),
+        details: Default::default(),
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,

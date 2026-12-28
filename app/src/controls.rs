@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use medium_core::queue::Queue;
 use medium_core::settings::{Id, Settings};
 use medium_core::{Look, PRODUCT_NAME};
+use medium_images::details::Row;
 use medium_media::Size;
 use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
@@ -89,6 +90,8 @@ pub struct State {
     pub zoom: Option<Zoom>,
     /// The files beside the open picture, if a strip shows them.
     pub strip: Arc<[Tile]>,
+    /// The lines of the panel about a picture. Empty while it is closed.
+    pub details: Arc<[Row]>,
     pub settings: Settings,
     /// What a command just did, and until when to show it.
     pub note: Option<(String, Instant)>,
@@ -547,6 +550,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
                 .map_or(16.0 / 9.0, |size| size.shown.0 / size.shown.1),
             zoom: state.zoom,
             strip: &state.strip,
+            details: &state.details,
             settings: Some(&state.settings),
             note: note.map_or("", |(text, _)| text),
             recent: &state.recent,

@@ -6,6 +6,7 @@
 //! The app describes what to show in a `View`. The interface draws it into a texture, which the
 //! render thread lays over the picture. What the user asked for waits in `take_actions`.
 
+mod details;
 mod editor;
 mod filmstrip;
 mod settings;
@@ -24,6 +25,7 @@ use medium_core::history::Card;
 use medium_core::queue::{Entries, Queue, Repeat};
 use medium_core::settings::Settings;
 use medium_core::{Look, PRODUCT_NAME};
+use medium_images::details::Row;
 use medium_render::{Gpu, Layer};
 use medium_subtitles::Content;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -123,6 +125,8 @@ pub struct View<'a> {
     /// The files beside the open picture, as many places before the middle as after it. Empty
     /// without a strip.
     pub strip: &'a [Tile],
+    /// The lines of the panel about a picture. Empty while it is closed.
+    pub details: &'a [Row],
     /// For the page that changes them.
     pub settings: Option<&'a Settings>,
     /// What a command just did. Empty if there is nothing to say.
@@ -249,6 +253,7 @@ pub struct Interface {
     /// The marks on the seek bar, as parts of the duration.
     chapters: RefCell<Vec<f32>>,
     editor: editor::Shown,
+    details: details::Shown,
     /// The number of the preview that the seek bar has, or zero.
     preview: Cell<u64>,
     /// The visible subtitles.
@@ -341,6 +346,7 @@ impl Interface {
             chapters: RefCell::default(),
             preview: Cell::default(),
             editor: editor::Shown::default(),
+            details: details::Shown::default(),
             subtitles: RefCell::default(),
             songs: RefCell::default(),
             strip,
@@ -452,6 +458,7 @@ impl Interface {
         main.set_note(view.note.into());
         self.show_subtitles(view.subtitles);
         self.editor.show(main, view.editor);
+        self.details.show(main, view.details);
         let number = view.preview.map_or(0, |preview| preview.number);
         if self.preview.replace(number) != number {
             let picture = view.preview.map(|preview| {
@@ -639,7 +646,9 @@ impl Interface {
         let nothing = hides || main.get_page() == Page::Opening && main.get_bar() == 0.0;
         // An animation starts only when it is drawn for the first time.
         let is_settled = !self.canvas.has_changed() && !main.window().has_active_animations();
-        let has_more = !self.subtitles.borrow().is_empty() || !main.get_note().is_empty();
+        let has_more = !self.subtitles.borrow().is_empty()
+            || !main.get_note().is_empty()
+            || self.details.is_open();
         let is_asking = main.get_dropping() || main.get_renaming();
         nothing && !has_more && !is_asking && is_settled
     }

@@ -970,3 +970,31 @@ fn a_new_name_is_typed_into_the_box() {
     interface.press_focused();
     assert_eq!(interface.take_actions(), named("Old name"));
 }
+
+#[test]
+fn the_panel_with_details_stays_while_the_controls_hide() {
+    let lines = [
+        ("Camera", "Canon EOS R6".to_string()),
+        ("Size", "6000 × 4000 pixels".to_string()),
+    ];
+    let asleep = View {
+        awake: false,
+        ..PICTURE.clone()
+    };
+    let mut drawing = open(&asleep);
+    drawing.draw();
+    assert!(drawing.interface.is_invisible());
+    let with_details = View {
+        details: &lines,
+        ..asleep.clone()
+    };
+    drawing.interface.show(&with_details, &LOOK);
+    drawing.draw();
+    assert!(!drawing.interface.is_invisible());
+    // A double click on it does not fill the screen.
+    assert_eq!(click(&drawing, 1000.0, 50.0), []);
+    assert_eq!(click(&drawing, 1000.0, 50.0), []);
+    drawing.interface.show(&asleep, &LOOK);
+    drawing.draw();
+    assert!(drawing.interface.is_invisible());
+}
