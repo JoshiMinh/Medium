@@ -3,6 +3,7 @@
 //! The settings page, and what happens when a setting changes. Most of them are only read when
 //! they are needed.
 
+use medium_core::commands::{Keymap, Shortcut};
 use medium_core::queue::Repeat;
 use medium_core::settings::{Id, Value};
 use medium_ui::Page;
@@ -18,6 +19,7 @@ impl App {
     /// Opens the page, or closes it. A video waits meanwhile, because nobody sees it.
     pub fn toggle_settings(&mut self) {
         self.organising.renaming = None;
+        self.wait_for_keys(None);
         match self.settings_page.take() {
             Some(paused_video) => {
                 if paused_video {
@@ -33,6 +35,39 @@ impl App {
                 self.settings_page = Some(pauses);
             }
         }
+    }
+
+    /// Waits for new keys for a command, or stops waiting. Asking twice stops it too.
+    pub fn wait_for_keys(&mut self, name: Option<&'static str>) {
+        let name = name.filter(|_| self.are_settings_open());
+        self.keyboard.waiting = name.filter(|name| self.keyboard.waiting != Some(*name));
+        self.keyboard.clash = None;
+    }
+
+    /// These keys were pressed for the command that waits. If another has them, the user is
+    /// asked first.
+    pub fn press_new_keys(&mut self, name: &'static str, pressed: Shortcut) {
+        let pressed = Keymap::suit(name, pressed);
+        if self.keyboard.keymap.owner(pressed, name).is_some() {
+            self.keyboard.clash = Some(pressed);
+        } else {
+            self.assign_keys(name, pressed);
+        }
+    }
+
+    pub fn assign_keys(&mut self, name: &'static str, keys: Shortcut) {
+        let changed = self.keyboard.keymap.assign(name, keys);
+        self.memory.note_keys(&changed);
+        (self.keyboard.waiting, self.keyboard.clash) = (None, None);
+    }
+
+    pub fn reset_keys(&mut self, name: Option<&'static str>) {
+        let changed = match name {
+            Some(name) => self.keyboard.keymap.reset(name),
+            None => self.keyboard.keymap.reset_all(),
+        };
+        self.memory.note_keys(&changed);
+        (self.keyboard.waiting, self.keyboard.clash) = (None, None);
     }
 
     pub fn toggle_thumbnails(&mut self) {

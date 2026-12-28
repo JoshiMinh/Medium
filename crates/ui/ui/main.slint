@@ -9,7 +9,7 @@ import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
 import { App, Bubble, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
 import { Queue, Song } from "queue.slint";
 import { Rename } from "rename.slint";
-import { Setting, Settings } from "settings.slint";
+import { Setting, Settings, Binding } from "settings.slint";
 import { Drawing, Subtitles, Words } from "subtitles.slint";
 import { TitleBar } from "title-bar.slint";
 
@@ -588,6 +588,8 @@ export component Main inherits Window {
     in property <[Found]> found;
     in-out property <string> palette-search;
     in-out property <int> palette-selected;
+    in property <[Binding]> bindings;
+    in-out property <string> settings-section: "Appearance";
     in-out property <string> settings-search;
     in-out property <bool> all-settings;
     /// What a command just did.
@@ -654,6 +656,8 @@ export component Main inherits Window {
         width: 100%;
         height: root.height - root.bar;
         settings: root.settings;
+        bindings: root.bindings;
+        section <=> root.settings-section;
         private-mode: root.private-mode;
         confirms-clear: root.confirms-clear;
         search <=> root.settings-search;

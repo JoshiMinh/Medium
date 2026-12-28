@@ -1,7 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 import { Look } from "look.slint";
-import { App, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Slider, TextButton } from "parts.slint";
+import { App, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
 
 export enum Control {
     switch,
@@ -299,8 +299,141 @@ component Row {
     }
 }
 
+/// A command and its keys.
+export struct Binding {
+    name: string,
+    keys: string,
+    /// Waits for new keys, or stops waiting.
+    change: string,
+    /// Gives the usual keys back. Empty if it has them.
+    reset: string,
+    waiting: bool,
+    /// Who has the keys that were pressed, and the command that takes them.
+    warning: string,
+    take: string,
+}
+
+component NavItem inherits Pressable {
+    in property <Shape> shape;
+    in property <bool> current;
+    /// Without room for the name.
+    in property <bool> small;
+    height: 40px;
+    border-radius: 8px;
+    accessible-item-selected: root.current;
+    background: root.current ? Look.press : root.usual-background;
+
+    HorizontalLayout {
+        padding-left: 11px;
+        spacing: 12px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 18px;
+                shape: root.shape;
+                colour: root.current ? Look.accent : Look.ink;
+            }
+        }
+        if !root.small: Text {
+            text: root.label;
+            color: Look.ink;
+            font-size: Look.body;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component KeyRow {
+    in property <Binding> binding;
+    in property <bool> narrow;
+    callback reached;
+
+    VerticalLayout {
+        HorizontalLayout {
+            height: 52px;
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.binding.name;
+                color: Look.ink;
+                font-size: Look.body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 30px;
+                    border-radius: 7px;
+                    border-width: root.binding.waiting ? 2px : 1px;
+                    border-color: root.binding.waiting ? Look.accent : Look.line;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: root.binding.waiting
+                                ? (root.narrow ? "Press keys…" : "Press the new keys… Esc cancels")
+                                : root.binding.keys == "" ? "None" : root.binding.keys;
+                            color: root.binding.keys == "" && !root.binding.waiting ? Look.quiet : Look.ink;
+                            font-size: Look.small;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                width: 44px;
+                if root.binding.reset != "": IconButton {
+                    command: root.binding.reset;
+                    label: "Reset the keys for " + root.binding.name;
+                    hint: "As usual";
+                    at-edge: true;
+                    shape: Icons.undo;
+                    changed has-focus => { if (self.has-focus) { root.reached(); } }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    command: root.binding.change;
+                    label: "Change the keys for " + root.binding.name;
+                    hint: "Change";
+                    at-edge: true;
+                    shape: Icons.edit;
+                    is-on: root.binding.waiting;
+                    changed has-focus => { if (self.has-focus) { root.reached(); } }
+                }
+            }
+        }
+        if root.binding.warning != "": HorizontalLayout {
+            padding-bottom: 8px;
+            spacing: 12px;
+            alignment: end;
+            Text {
+                text: root.binding.warning;
+                color: Look.bookmark;
+                font-size: Look.small;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            PlainButton {
+                command: root.binding.take;
+                label: "Use it here instead";
+                background: self.has-hover ? Look.hover : Look.panel;
+            }
+        }
+        Rectangle { height: 1px; background: Look.line; }
+    }
+}
+
 export component Settings {
     in property <[Setting]> settings;
+    in property <[Binding]> bindings;
+    /// The page that is shown.
+    in-out property <string> section: "Appearance";
     in property <bool> private-mode;
     /// The next "Clear history" does it.
     in property <bool> confirms-clear;
@@ -308,9 +441,14 @@ export component Settings {
     /// Shows those that few people need, too.
     in-out property <bool> all;
 
-    property <length> margin: root.width < 640px ? 20px : 48px;
-    property <length> inner: min(800px, root.width - 2 * root.margin);
-    property <length> left: (root.width - root.inner) / 2;
+    property <length> margin: root.width < 640px ? 12px : 24px;
+    property <bool> small-nav: root.width < 900px;
+    property <length> nav: root.small-nav ? 40px : 216px;
+    property <length> gap: root.width < 640px ? 16px : 48px;
+    property <length> inner: min(760px, root.width - 2 * root.margin - root.nav - root.gap);
+    property <length> left: root.margin + root.nav + root.gap;
+    property <bool> is-keyboard: root.section == "Keyboard";
+    changed section => { rows.content-y = 0px; }
     property <bool> narrow: root.inner < 620px;
     property <length> top: 88px;
 
@@ -344,7 +482,7 @@ export component Settings {
             height: 44px;
             spacing: 16px;
             if !root.narrow: Text {
-                text: "Settings";
+                text: root.search != "" && !root.is-keyboard ? "Settings" : root.section;
                 color: Look.ink;
                 font-size: 28px;
                 font-weight: 600;
@@ -369,11 +507,11 @@ export component Settings {
                     selection-background-color: Look.accent;
                     selection-foreground-color: Look.back;
                     accessible-role: text-input;
-                    accessible-label: "Search settings";
+                    accessible-label: root.is-keyboard ? "Search commands or keys" : "Search settings";
                 }
                 if input.text == "": Text {
                     x: 14px;
-                    text: "Search settings";
+                    text: root.is-keyboard ? "Search commands or keys" : "Search settings";
                     color: Look.quiet;
                     font-size: Look.body;
                     accessible-role: none;
@@ -383,6 +521,35 @@ export component Settings {
                 command: "Settings";
                 label: "Done";
                 background: self.has-hover ? Look.hover : Look.panel;
+            }
+        }
+
+        VerticalLayout {
+            x: root.margin;
+            y: root.top;
+            width: root.nav;
+            height: self.preferred-height;
+            spacing: 4px;
+            for page in [
+                { name: "Appearance", shape: Icons.appearance },
+                { name: "Playback", shape: Icons.play },
+                { name: "Sound", shape: Icons.volume },
+                { name: "Subtitles", shape: Icons.subtitles },
+                { name: "Keyboard", shape: Icons.keyboard },
+                { name: "Privacy", shape: Icons.shield },
+            ]: NavItem {
+                label: page.name;
+                shape: page.shape;
+                small: root.small-nav;
+                current: root.section == page.name && (root.search == "" || root.is-keyboard);
+                pressed => {
+                    // Nothing waits for keys on a page that is not shown.
+                    if (root.is-keyboard) {
+                        App.run("Change keys=");
+                    }
+                    root.section = page.name;
+                    input.text = "";
+                }
             }
         }
 
@@ -400,12 +567,36 @@ export component Settings {
                 padding-right: 12px;
                 padding-bottom: 24px;
                 width: rows.width;
+                for binding in root.bindings: key-row := KeyRow {
+                    binding: binding;
+                    narrow: root.narrow;
+                    reached => { root.reveal(key-row.y, key-row.height); }
+                }
+                if root.is-keyboard && root.bindings.length == 0: VerticalLayout {
+                    padding-top: 32px;
+                    Text {
+                        text: "No command has these words or keys.";
+                        color: Look.quiet;
+                        font-size: Look.large;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.is-keyboard && root.search == "": HorizontalLayout {
+                    alignment: start;
+                    padding-top: 20px;
+                    PlainButton {
+                        command: "Reset keys=";
+                        label: "Reset all keys";
+                        shape: Icons.undo;
+                        background: self.has-hover ? Look.hover : Look.panel;
+                    }
+                }
                 for setting in root.settings: row := Row {
                     setting: setting;
                     narrow: root.narrow;
                     reached => { root.reveal(row.y, row.height); }
                 }
-                if root.settings.length == 0: VerticalLayout {
+                if !root.is-keyboard && root.settings.length == 0: VerticalLayout {
                     padding-top: 32px;
                     Text {
                         text: "No setting has these words.";
@@ -414,7 +605,7 @@ export component Settings {
                         wrap: word-wrap;
                     }
                 }
-                if root.search == "": HorizontalLayout {
+                if !root.is-keyboard && root.search == "": HorizontalLayout {
                     alignment: start;
                     padding-top: 20px;
                     more := PlainButton {
@@ -427,7 +618,7 @@ export component Settings {
                     }
                 }
                 // What is not a setting, but belongs to the privacy of the user.
-                HorizontalLayout {
+                if root.section == "Privacy" && root.search == "": HorizontalLayout {
                     alignment: start;
                     padding-top: 20px;
                     spacing: 12px;

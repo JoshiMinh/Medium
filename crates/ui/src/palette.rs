@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use medium_core::commands;
+use medium_core::commands::{self, Keymap};
 use medium_core::formats::Kind;
 use slint::{ModelRc, VecModel};
 
@@ -27,7 +27,7 @@ pub struct Palette {
 pub struct Shown(RefCell<Option<(Palette, String)>>);
 
 impl Shown {
-    pub fn show(&self, main: &Main, palette: Option<&Palette>, primary_key: &str) {
+    pub fn show(&self, main: &Main, palette: Option<&Palette>, keymap: &Keymap, primary_key: &str) {
         let mut shown = self.0.borrow_mut();
         let Some(palette) = palette else {
             *shown = None;
@@ -41,7 +41,7 @@ impl Shown {
         }
         let wanted = (palette.clone(), String::from(main.get_palette_search()));
         if shown.as_ref() != Some(&wanted) {
-            let rows = rows(palette, &wanted.1, primary_key);
+            let rows = rows(palette, &wanted.1, keymap, primary_key);
             main.set_found(ModelRc::from(Rc::new(VecModel::from(rows))));
             *shown = Some(wanted);
         }
@@ -49,12 +49,12 @@ impl Shown {
     }
 }
 
-fn rows(palette: &Palette, search: &str, primary_key: &str) -> Vec<Found> {
+fn rows(palette: &Palette, search: &str, keymap: &Keymap, primary_key: &str) -> Vec<Found> {
     let mut rows: Vec<Found> = commands::search(search)
         .into_iter()
         .map(|name| Found {
             title: name.into(),
-            keys: commands::shortcut(name, primary_key).into(),
+            keys: keymap.shortcut(name, primary_key).into(),
             command: name.into(),
             section: "".into(),
             icon: icon(name).into(),

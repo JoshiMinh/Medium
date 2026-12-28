@@ -7,9 +7,17 @@ export global App {
     /// Runs a command from the registry by its name.
     callback run(name: string);
     /// The name of a command with its shortcut.
-    pure callback hint(name: string) -> string;
+    /// Goes up when the user changes keys, so that what shows them asks again.
+    in property <int> keys-revision;
+    pure callback hint-at(name: string, revision: int) -> string;
+    pure callback keys-at(name: string, revision: int) -> string;
+    public pure function hint(name: string) -> string {
+        return self.hint-at(name, self.keys-revision);
+    }
     /// The shortcut of a command alone.
-    pure callback keys(name: string) -> string;
+    public pure function keys(name: string) -> string {
+        return self.keys-at(name, self.keys-revision);
+    }
     /// Writes a part of the duration, from 0 to 1, as a time.
     pure callback time-at(part: float) -> string;
     /// Something lies close above the buttons, so their names appear closer to them.
@@ -66,6 +74,9 @@ export global Icons {
     out property <Shape> mirror: { lines: "M12 4v16M8 7l-5 5 5 5zM16 7l5 5-5 5z" };
     out property <Shape> flip: { lines: "M4 12h16M7 8l5-5 5 5zM7 16l5 5 5-5z" };
     out property <Shape> stop: { solid: "M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z" };
+    out property <Shape> keyboard: { lines: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h1M10 10h1M13.500 10h1M17 10h1M8 14h8" };
+    out property <Shape> appearance: { lines: "M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z", solid: "M12 4a8 8 0 0 1 0 16z" };
+    out property <Shape> shield: { lines: "M12 3.5l7 2.5v5.5c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z" };
     out property <Shape> trash: { lines: "M5 7h14M9 7V5h6v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12" };
     out property <Shape> private: { lines: "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 4l16 16" };
     out property <Shape> folder: { lines: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" };

@@ -22,7 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use medium_core::clock;
-use medium_core::commands::{self, Command};
+use medium_core::commands::{self, Command, Keymap, Shortcut};
 use medium_core::history::Card;
 use medium_core::queue::{Entries, Queue, Repeat};
 use medium_core::settings::Settings;
@@ -43,6 +43,17 @@ pub use filmstrip::{STRIP_HEIGHT, Tile, strip_reach};
 pub use generated::Page;
 use generated::{App, Drag, Main};
 pub use palette::Palette;
+
+/// The keys of the commands, and what the settings page does with them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Keyboard {
+    pub keymap: Keymap,
+    /// The command that new keys are pressed for.
+    pub waiting: Option<&'static str>,
+    /// Keys that were pressed, but that another command has.
+    pub clash: Option<Shortcut>,
+}
+
 use songs::Songs;
 
 use window::Canvas;
@@ -150,6 +161,7 @@ pub struct View<'a> {
     pub recent: &'a Recent,
     /// The command palette, while it is open.
     pub palette: Option<&'a Palette>,
+    pub keyboard: &'a Keyboard,
 }
 
 /// A small picture of one place in a video: red, green, blue and opacity in rows from the top,
@@ -285,6 +297,8 @@ pub struct Interface {
     settings: settings::Page,
     palette: palette::Shown,
     primary_key: &'static str,
+    /// The keys that hints show.
+    keymap: Rc<RefCell<Keymap>>,
 }
 
 impl Interface {
@@ -312,8 +326,15 @@ impl Interface {
             let duration = duration.clone();
             move |part| clock::written(duration.get() * f64::from(part)).into()
         });
-        app.on_hint(move |name| commands::hint(&name, primary_key).into());
-        app.on_keys(move |name| commands::shortcut(&name, primary_key).into());
+        let keymap = Rc::<RefCell<Keymap>>::default();
+        app.on_hint_at({
+            let keymap = keymap.clone();
+            move |name, _| keymap.borrow().hint(&name, primary_key).into()
+        });
+        app.on_keys_at({
+            let keymap = keymap.clone();
+            move |name, _| keymap.borrow().shortcut(&name, primary_key).into()
+        });
         main.on_set_volume({
             let actions = actions.clone();
             move |volume| {
@@ -378,6 +399,7 @@ impl Interface {
             settings: settings::Page::default(),
             palette: palette::Shown::default(),
             primary_key,
+            keymap,
         };
         interface.resize(size, scale);
         interface.send(WindowEvent::WindowActiveChanged(true));
@@ -418,8 +440,15 @@ impl Interface {
         colors.set_accent(slint::Color::from_rgb_u8(red, green, blue));
         colors.set_motion(look.motion);
 
+        if *self.keymap.borrow() != view.keyboard.keymap {
+            self.keymap.borrow_mut().clone_from(&view.keyboard.keymap);
+            let app = main.global::<App>();
+            app.set_keys_revision(app.get_keys_revision().wrapping_add(1));
+        }
         match view.settings.filter(|_| view.page == Page::Settings) {
-            Some(settings) => self.settings.show(main, settings),
+            Some(settings) => self
+                .settings
+                .show(main, settings, view.keyboard, self.primary_key),
             None => self.settings.close(),
         }
         main.set_page(view.page);
@@ -486,7 +515,8 @@ impl Interface {
         self.lyrics.show(main, view.lyrics, view.lyrics_time);
         self.editor.show(main, view.editor);
         self.details.show(main, view.details);
-        self.palette.show(main, view.palette, self.primary_key);
+        let (keymap, primary_key) = (&view.keyboard.keymap, self.primary_key);
+        self.palette.show(main, view.palette, keymap, primary_key);
         main.set_faded(view.faded);
         let number = view.preview.map_or(0, |preview| preview.number);
         if self.preview.replace(number) != number {

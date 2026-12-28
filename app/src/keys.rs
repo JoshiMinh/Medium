@@ -49,10 +49,18 @@ pub fn translate(key: &Pressed) -> Option<Key> {
         Pressed::Named(NamedKey::PageDown) => Some(Key::PageDown),
         Pressed::Named(NamedKey::Escape) => Some(Key::Escape),
         Pressed::Named(NamedKey::Delete) => Some(Key::Delete),
+        Pressed::Named(NamedKey::F1) => Some(Key::Function(1)),
         Pressed::Named(NamedKey::F2) => Some(Key::Function(2)),
+        Pressed::Named(NamedKey::F3) => Some(Key::Function(3)),
+        Pressed::Named(NamedKey::F4) => Some(Key::Function(4)),
         Pressed::Named(NamedKey::F5) => Some(Key::Function(5)),
         Pressed::Named(NamedKey::F6) => Some(Key::Function(6)),
+        Pressed::Named(NamedKey::F7) => Some(Key::Function(7)),
+        Pressed::Named(NamedKey::F8) => Some(Key::Function(8)),
+        Pressed::Named(NamedKey::F9) => Some(Key::Function(9)),
+        Pressed::Named(NamedKey::F10) => Some(Key::Function(10)),
         Pressed::Named(NamedKey::F11) => Some(Key::Function(11)),
+        Pressed::Named(NamedKey::F12) => Some(Key::Function(12)),
         Pressed::Character(text) => {
             let mut letters = text.chars().flat_map(char::to_lowercase);
             match (letters.next(), letters.next()) {

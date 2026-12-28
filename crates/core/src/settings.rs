@@ -100,7 +100,7 @@ pub const SETTINGS: &[Entry] = &[
         id: Id::Thumbnails,
         key: "thumbnails",
         title: "Thumbnails under pictures",
-        detail: "Of the other files in the folder, above the controls. T shows or hides them.",
+        detail: "Of the other files in the folder, above the controls.",
         section: LOOKS,
         level: Level::Short,
         kind: Kind::Switch { usual: true },
@@ -622,7 +622,7 @@ fn strip_mark(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
-fn parse(text: &str) -> Result<DocumentMut, String> {
+pub(crate) fn parse(text: &str) -> Result<DocumentMut, String> {
     let document = strip_mark(text).parse::<DocumentMut>();
     // The whole message shows the line and points at the place. The user finds it with the number.
     document.map_err(|error| {

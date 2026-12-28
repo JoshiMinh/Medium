@@ -12,12 +12,14 @@ use common::{
     views,
 };
 use medium_core::Look;
-use medium_core::commands::{self, Command, ZOOM_STEP};
+use medium_core::commands::{self, Command, Key, Shortcut, ZOOM_STEP};
 use medium_core::formats::Kind;
 use medium_core::queue::Queue;
 use medium_core::settings::{self, Settings};
 use medium_render::compiled_shaders;
-use medium_ui::{Action, Cursor, Page, Palette, Pointer, Recent, Step, Typed, View, Zoom};
+use medium_ui::{
+    Action, Cursor, Keyboard, Page, Palette, Pointer, Recent, Step, Typed, View, Zoom,
+};
 
 const LOOK: Look = Look {
     dark: true,
@@ -316,7 +318,8 @@ fn the_keyboard_reaches_the_cards_and_the_line_below() {
 #[test]
 fn the_settings_page_clears_the_history_and_starts_private_mode() {
     let settings = Settings::default();
-    let drawing = open(&adjusting(&settings));
+    let mut drawing = open(&adjusting(&settings));
+    go_to(&mut drawing, PRIVACY);
     // The last two, backwards from the search.
     for command in [Command::ClearHistory, Command::PrivateMode] {
         drawing.interface.move_focus(true);
@@ -516,6 +519,26 @@ fn follow(drawing: &Drawing, settings: &mut Settings) -> Vec<Action> {
     actions
 }
 
+/// The height of each name of a page at the left of the settings.
+const APPEARANCE: f64 = 108.0;
+const PLAYBACK: f64 = APPEARANCE + 44.0;
+const KEYBOARD: f64 = APPEARANCE + 4.0 * 44.0;
+const PRIVACY: f64 = APPEARANCE + 5.0 * 44.0;
+
+fn go_to(drawing: &mut Drawing, page: f64) {
+    assert_eq!(click(drawing, 80.0, page), []);
+    drawing
+        .interface
+        .show(&adjusting(&Settings::default()), &LOOK);
+    drawing.draw();
+}
+
+fn past_the_pages(drawing: &Drawing) {
+    for _ in 0..6 {
+        drawing.interface.move_focus(false);
+    }
+}
+
 fn set(text: &str) -> Vec<Action> {
     let (id, value) = settings::from_text(text).unwrap();
     vec![Action::Run(Command::Set(id, value))]
@@ -526,17 +549,20 @@ fn settings_change_with_the_pointer() {
     let mut settings = *SETTINGS;
     let mut drawing = open(&adjusting(&settings));
     drawing.draw();
-    // Everything that a click anywhere at the right of the rows does.
+    // Everything that a click anywhere at the right of the rows does, on every page of settings.
     let mut found = Vec::new();
-    for y in (100..700).step_by(20) {
-        for x in (640..1040).step_by(20) {
-            let point = |pointer: fn(f64, f64) -> Pointer| {
-                drawing.interface.point(pointer(x.into(), y.into()));
-            };
-            point(Pointer::Moved);
-            point(Pointer::Pressed);
-            point(Pointer::Released);
-            found.extend(follow(&drawing, &mut settings));
+    for page in [APPEARANCE, PLAYBACK] {
+        go_to(&mut drawing, page);
+        for y in (100..700).step_by(20) {
+            for x in (640..1050).step_by(20) {
+                let point = |pointer: fn(f64, f64) -> Pointer| {
+                    drawing.interface.point(pointer(x.into(), y.into()));
+                };
+                point(Pointer::Moved);
+                point(Pointer::Pressed);
+                point(Pointer::Released);
+                found.extend(follow(&drawing, &mut settings));
+            }
         }
     }
     for text in [
@@ -547,7 +573,7 @@ fn settings_change_with_the_pointer() {
         "full-screen=on",
         "next-video=on",
         "remember=off",
-        "skip-time=54",
+        "skip-time=57",
         "skip-time=5",
     ] {
         assert!(found.contains(&set(text)[0]), "{text}: {found:?}");
@@ -575,6 +601,7 @@ fn settings_change_with_the_keyboard() {
     write(" ");
     let done = [Action::Run(Command::Settings)];
     assert_eq!(follow(&drawing, &mut settings), done);
+    past_the_pages(&drawing);
     interface.move_focus(false);
     interface.move_focus(false);
     // The row stays the same while its value changes, so it keeps the keyboard.
@@ -597,8 +624,9 @@ fn a_language_can_be_chosen() {
     let interface = &drawing.interface;
     interface.write(Typed::Text("subtitles language".into()));
     follow(&drawing, &mut settings);
-    // Done, and the button that opens the list.
+    // Done, the pages, and the button that opens the list.
     interface.move_focus(false);
+    past_the_pages(&drawing);
     interface.move_focus(false);
     interface.press_focused();
     assert_eq!(follow(&drawing, &mut settings), []);
@@ -616,6 +644,7 @@ fn a_language_can_be_chosen() {
     }
     let interface = &drawing.interface;
     interface.move_focus(false);
+    past_the_pages(&drawing);
     interface.move_focus(false);
     interface.press_focused();
     assert_eq!(follow(&drawing, &mut settings), set("theme=system"));
@@ -625,7 +654,8 @@ fn a_language_can_be_chosen() {
 fn the_settings_scroll_to_what_has_the_keyboard() {
     let settings = Settings::default();
     let mut drawing = open(&adjusting(&settings));
-    drawing.draw();
+    go_to(&mut drawing, KEYBOARD);
+    // The button that was clicked has no frame, and the search gets the keyboard again.
     let top = drawing.pixels();
     // Backwards from the search is the last button, far below the window.
     drawing.interface.move_focus(true);
@@ -1092,4 +1122,38 @@ fn the_palette_finds_commands_and_files_and_runs_them() {
     assert_eq!(found(&mut drawing, &[text("zzz")]), []);
     // A click beside the box closes it.
     assert_eq!(click(&drawing, 20.0, 700.0), run(Command::Palette));
+}
+
+#[test]
+fn keys_are_changed_on_their_page_and_shown_everywhere() {
+    let settings = Settings::default();
+    let mut keyboard = Keyboard::default();
+    let mut drawing = open(&adjusting(&settings));
+    go_to(&mut drawing, KEYBOARD);
+    // Only the commands with these words are left.
+    drawing.interface.write(Typed::Text("mute".into()));
+    drawing.interface.show(&adjusting(&settings), &LOOK);
+    drawing.draw();
+    // Done, the pages, and the button that changes the keys.
+    drawing.interface.move_focus(false);
+    past_the_pages(&drawing);
+    drawing.interface.move_focus(false);
+    drawing.interface.press_focused();
+    let change = [Action::Run(Command::ChangeKeys(Some("Mute")))];
+    assert_eq!(drawing.interface.take_actions(), change);
+
+    // Another command has the keys that were pressed, so there is a button that takes them.
+    let pressed = Shortcut::pressed(false, false, Key::Letter('d'));
+    keyboard.waiting = Some("Mute");
+    keyboard.clash = Some(pressed);
+    let view = View {
+        keyboard: &keyboard,
+        ..adjusting(&settings)
+    };
+    drawing.interface.show(&view, &LOOK);
+    drawing.draw();
+    drawing.interface.move_focus(false);
+    drawing.interface.press_focused();
+    let take = [Action::Run(Command::AssignKeys("Mute", pressed))];
+    assert_eq!(drawing.interface.take_actions(), take);
 }

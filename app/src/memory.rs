@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use medium_core::commands::Keymap;
 use medium_core::settings::{Id, Settings};
 
 use crate::files;
@@ -22,6 +23,8 @@ pub struct Memory {
     file: Option<PathBuf>,
     /// What must be written.
     changed: Vec<Id>,
+    /// The commands whose keys must be written.
+    keys: Vec<&'static str>,
     due: Option<Instant>,
     /// The user knows that nothing can be written.
     has_complained: bool,
@@ -29,9 +32,11 @@ pub struct Memory {
 
 impl Memory {
     /// Also returns the settings, and what is wrong with the file.
-    pub fn open(file: Option<PathBuf>) -> (Self, Settings, Option<String>) {
+    pub fn open(file: Option<PathBuf>) -> (Self, Settings, Keymap, Option<String>) {
         let result = match &file {
-            Some(file) => read(file).and_then(|text| Settings::read(&text)),
+            Some(file) => {
+                read(file).and_then(|text| Ok((Settings::read(&text)?, Keymap::read(&text)?)))
+            }
             None => Ok(Default::default()),
         };
         let memory = Self {
@@ -39,14 +44,21 @@ impl Memory {
             ..Self::default()
         };
         match result {
-            Ok((settings, wrong)) => {
+            Ok(((settings, mut wrong), (keymap, wrong_keys))) => {
+                let wrong_keys = wrong_keys.iter().map(String::as_str);
+                wrong.extend(wrong_keys.clone().map(|_| "shortcuts").take(1));
                 let problem = (!wrong.is_empty())
                     .then(|| format!("the settings have wrong values: {}", wrong.join(", ")));
-                (memory, settings, problem)
+                (memory, settings, keymap, problem)
             }
             Err(problem) => {
                 let problem = format!("the settings can't be read: {problem}");
-                (memory, Settings::default(), Some(problem))
+                (
+                    memory,
+                    Settings::default(),
+                    Keymap::default(),
+                    Some(problem),
+                )
             }
         }
     }
@@ -61,18 +73,32 @@ impl Memory {
         }
     }
 
+    /// The keys of these commands changed.
+    pub fn note_keys(&mut self, names: &[&'static str]) {
+        if self.file.is_some() {
+            for name in names {
+                if !self.keys.contains(name) {
+                    self.keys.push(name);
+                }
+            }
+            self.due = Some(Instant::now() + PATIENCE);
+        }
+    }
+
     /// When to call `save`.
     pub fn due(&self) -> Option<Instant> {
         self.due
     }
 
     /// Writes what changed. Returns why that is impossible, but only the first time.
-    pub fn save(&mut self, settings: &Settings) -> Option<String> {
+    pub fn save(&mut self, settings: &Settings, keymap: &Keymap) -> Option<String> {
         self.due = None;
-        let file = self.file.as_ref().filter(|_| !self.changed.is_empty())?;
-        match write(file, &self.changed, settings) {
+        let has_news = !self.changed.is_empty() || !self.keys.is_empty();
+        let file = self.file.as_ref().filter(|_| has_news)?;
+        match write(file, &self.changed, settings, &self.keys, keymap) {
             Ok(()) => {
                 self.changed.clear();
+                self.keys.clear();
                 None
             }
             Err(problem) => {
@@ -90,9 +116,18 @@ fn read(file: &Path) -> Result<String, String> {
 }
 
 /// Reads the file again, because another window or the user may have changed it meanwhile.
-fn write(file: &Path, changed: &[Id], settings: &Settings) -> Result<(), String> {
+fn write(
+    file: &Path,
+    changed: &[Id],
+    settings: &Settings,
+    keys: &[&str],
+    keymap: &Keymap,
+) -> Result<(), String> {
     let old = read(file)?;
-    let new = settings.write(changed, &old)?;
+    let mut new = settings.write(changed, &old)?;
+    if !keys.is_empty() {
+        new = keymap.write(keys, &new)?;
+    }
     if new == old {
         return Ok(());
     }
@@ -116,23 +151,23 @@ mod tests {
         let folder = folder("memory");
         let file = folder.join("new folder").join("settings.toml");
         let open = || Memory::open(Some(file.clone()));
-        let (mut memory, mut settings, problem) = open();
+        let (mut memory, mut settings, _, problem) = open();
         assert_eq!((settings, problem), (Settings::default(), None));
-        assert!(memory.due().is_none() && memory.save(&settings).is_none());
+        assert!(memory.due().is_none() && memory.save(&settings, &Keymap::default()).is_none());
         assert!(!file.exists(), "nothing changed");
 
         settings.set(Id::SkipTime, Value::Number(10.0));
         memory.note(Id::SkipTime);
         assert!(memory.due().is_some());
         // Another window saves something else in between.
-        let (mut other, mut others, _) = open();
+        let (mut other, mut others, _, _) = open();
         others.set(Id::FullScreen, Value::Switch(true));
         other.note(Id::FullScreen);
-        assert_eq!(other.save(&others), None);
-        assert_eq!(memory.save(&settings), None);
+        assert_eq!(other.save(&others, &Keymap::default()), None);
+        assert_eq!(memory.save(&settings, &Keymap::default()), None);
         assert!(memory.due().is_none());
 
-        let (_, found, _) = open();
+        let (_, found, _, _) = open();
         assert!(found.is_on(Id::FullScreen) && found.number(Id::SkipTime) == 10.0);
         let files = fs::read_dir(file.parent().unwrap()).unwrap();
         assert_eq!(files.count(), 1, "nothing else stays behind");
@@ -145,18 +180,22 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         let file = folder.join("settings.toml");
         fs::write(&file, "theme = dark").unwrap();
-        let (mut memory, mut settings, problem) = Memory::open(Some(file.clone()));
+        let (mut memory, mut settings, _, problem) = Memory::open(Some(file.clone()));
         assert!(problem.unwrap().contains("line 1 is not valid"));
         settings.set(Id::SkipTime, Value::Number(10.0));
         memory.note(Id::SkipTime);
-        assert!(memory.save(&settings).is_some());
+        assert!(memory.save(&settings, &Keymap::default()).is_some());
         memory.note(Id::SkipTime);
-        assert_eq!(memory.save(&settings), None, "the user knows");
+        assert_eq!(
+            memory.save(&settings, &Keymap::default()),
+            None,
+            "the user knows"
+        );
         assert_eq!(fs::read_to_string(&file).unwrap(), "theme = dark");
         // The user repairs it while the program runs.
         fs::write(&file, "theme = \"dark\"").unwrap();
         memory.note(Id::SkipTime);
-        assert_eq!(memory.save(&settings), None);
+        assert_eq!(memory.save(&settings, &Keymap::default()), None);
         let text = fs::read_to_string(&file).unwrap();
         assert!(text.contains("theme = \"dark\"") && text.contains("skip-time = 10"));
         fs::remove_dir_all(folder).unwrap();

@@ -5,10 +5,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use medium_core::commands::{self, Keymap};
 use medium_core::settings::{Entry, Kind, Level, SETTINGS, Settings, Unit, Value};
 use slint::{Model, ModelRc, VecModel};
 
-use crate::generated::{Control, Main, Option as Choice, Setting};
+use crate::Keyboard;
+use crate::generated::{Binding, Control, Main, Option as Choice, Setting};
 
 /// More choices than this don't fit side by side.
 const MOST_IN_A_ROW: usize = 4;
@@ -19,33 +21,51 @@ struct Wanted {
     settings: Settings,
     search: String,
     all: bool,
+    section: String,
+    keyboard: Keyboard,
 }
 
 /// Rows are changed in place, so that the one with the keyboard keeps it.
 #[derive(Default)]
 pub struct Page {
     rows: Rc<VecModel<Setting>>,
+    bindings: Rc<VecModel<Binding>>,
     shown: RefCell<Option<Wanted>>,
 }
 
 impl Page {
-    pub fn show(&self, main: &Main, settings: &Settings) {
+    pub fn show(&self, main: &Main, settings: &Settings, keyboard: &Keyboard, primary_key: &str) {
         let mut shown = self.shown.borrow_mut();
         if shown.is_none() {
             // It has just opened.
             main.set_settings_search("".into());
+            main.set_settings_section("Appearance".into());
             main.set_settings(ModelRc::from(self.rows.clone()));
+            main.set_bindings(ModelRc::from(self.bindings.clone()));
         }
         let wanted = Wanted {
             settings: *settings,
             search: main.get_settings_search().into(),
             all: main.get_all_settings(),
+            section: main.get_settings_section().into(),
+            keyboard: keyboard.clone(),
         };
         if shown.as_ref() == Some(&wanted) {
             return;
         }
+        let new_bindings = bindings(&wanted, primary_key);
         let new = rows(&wanted);
         let old = shown.replace(wanted);
+        // In place, so that the button with the keyboard keeps it.
+        if old.is_some() && new_bindings.len() == self.bindings.row_count() {
+            for (i, new) in new_bindings.into_iter().enumerate() {
+                if self.bindings.row_data(i).as_ref() != Some(&new) {
+                    self.bindings.set_row_data(i, new);
+                }
+            }
+        } else {
+            self.bindings.set_vec(new_bindings);
+        }
         let keys = |rows: &mut dyn Iterator<Item = Setting>| {
             rows.map(|row| (row.key, row.section)).collect::<Vec<_>>()
         };
@@ -71,15 +91,54 @@ impl Page {
     }
 }
 
+/// The rows of the page about the keyboard. There are none on other pages.
+fn bindings(wanted: &Wanted, primary_key: &str) -> Vec<Binding> {
+    if wanted.section != "Keyboard" {
+        return Vec::new();
+    }
+    let keymap: &Keymap = &wanted.keyboard.keymap;
+    let row = |name: &'static str| {
+        let keys = keymap.text(name, primary_key).join(" or ");
+        let text = format!("{name} {keys}");
+        if !commands::has_words(&text, &wanted.search) {
+            return None;
+        }
+        let waiting = wanted.keyboard.waiting == Some(name);
+        let mut row = Binding {
+            name: name.into(),
+            keys: keys.into(),
+            change: format!("Change keys={name}").into(),
+            waiting,
+            ..Binding::default()
+        };
+        if keymap.is_changed(name) {
+            row.reset = format!("Reset keys={name}").into();
+        }
+        if let Some(pressed) = wanted.keyboard.clash.filter(|_| waiting)
+            && let Some(owner) = keymap.owner(pressed, name)
+        {
+            let shown = pressed.text(primary_key);
+            row.warning = format!("{shown} already runs \u{201c}{owner}\u{201d}.").into();
+            row.take = format!("Assign keys={name}={}", pressed.text("Ctrl")).into();
+        }
+        Some(row)
+    };
+    commands::changeable().filter_map(row).collect()
+}
+
 fn rows(wanted: &Wanted) -> Vec<Setting> {
     let words: Vec<String> = wanted
         .search
         .split_whitespace()
         .map(str::to_lowercase)
         .collect();
+    if wanted.section == "Keyboard" {
+        return Vec::new();
+    }
+    let is_here = |entry: &Entry| !words.is_empty() || entry.section == wanted.section;
     let is_visible = |entry: &&Entry| match (entry.level, words.is_empty()) {
         (Level::Hidden, _) => false,
-        (level, true) => wanted.all || level == Level::Short,
+        (level, true) => is_here(entry) && (wanted.all || level == Level::Short),
         // The search looks everywhere, because nobody knows what is on which page.
         (_, false) => {
             let text = [entry.section, entry.title, entry.detail, entry.key];
@@ -91,7 +150,8 @@ fn rows(wanted: &Wanted) -> Vec<Setting> {
     let entries = SETTINGS.iter().filter(is_visible);
     let row = |entry: &Entry| {
         let mut row = row(entry, wanted.settings.get(entry.id));
-        if std::mem::replace(&mut section, entry.section) != entry.section {
+        // The page of a section has its name at the top already.
+        if std::mem::replace(&mut section, entry.section) != entry.section && !words.is_empty() {
             row.section = entry.section.into();
         }
         row
@@ -154,13 +214,25 @@ fn row(entry: &Entry, value: Value) -> Setting {
 mod tests {
     use super::*;
 
-    fn found(search: &str, all: bool) -> Vec<String> {
-        let wanted = Wanted {
+    fn wanted(section: &str, search: &str, all: bool) -> Wanted {
+        Wanted {
             settings: Settings::default(),
             search: search.into(),
             all,
+            section: section.into(),
+            keyboard: Keyboard::default(),
+        }
+    }
+
+    fn found(search: &str, all: bool) -> Vec<String> {
+        // Without a search, each page shows its own section.
+        let sections: &[&str] = match search.is_empty() {
+            true => &["Appearance", "Playback", "Sound", "Subtitles", "Privacy"],
+            false => &["Appearance"],
         };
-        let rows = rows(&wanted).into_iter();
+        let rows = sections
+            .iter()
+            .flat_map(|section| rows(&wanted(section, search, all)));
         rows.map(|row| row.key.into()).collect()
     }
 
@@ -185,15 +257,25 @@ mod tests {
     }
 
     #[test]
-    fn every_section_has_one_title() {
-        let wanted = Wanted {
-            settings: Settings::default(),
-            search: String::new(),
-            all: true,
-        };
-        let titles: Vec<_> = rows(&wanted).into_iter().map(|row| row.section).collect();
-        let titles: Vec<_> = titles.iter().filter(|title| !title.is_empty()).collect();
+    fn every_setting_is_on_the_page_of_its_section() {
         let sections = ["Appearance", "Playback", "Sound", "Subtitles", "Privacy"];
-        assert_eq!(titles, sections);
+        let shown: usize = sections
+            .iter()
+            .map(|section| rows(&wanted(section, "", true)).len())
+            .sum();
+        let settings = SETTINGS.iter().filter(|entry| entry.level != Level::Hidden);
+        assert_eq!(shown, settings.count());
+        assert!(rows(&wanted("Keyboard", "", true)).is_empty());
+    }
+
+    #[test]
+    fn the_keyboard_page_finds_commands_by_name_and_keys() {
+        let names = |search| {
+            let rows = bindings(&wanted("Keyboard", search, false), "Ctrl").into_iter();
+            rows.map(|row| row.name.to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(names("ctrl+o"), ["Open file"]);
+        assert_eq!(names("frame next"), ["Next frame"]);
+        assert!(names("").len() > 40);
     }
 }

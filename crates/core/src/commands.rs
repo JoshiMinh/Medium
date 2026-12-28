@@ -117,6 +117,12 @@ pub enum Command {
     /// Moves the open file into the folder that the last one went to.
     MoveAgain,
     MoveTo(PathBuf),
+    /// Waits for new keys for a command on the settings page, or stops waiting.
+    ChangeKeys(Option<&'static str>),
+    /// Gives a command new keys, and takes them from whatever has them.
+    AssignKeys(&'static str, Shortcut),
+    /// Gives a command its usual keys again, or all commands theirs.
+    ResetKeys(Option<&'static str>),
     /// Takes the last delete, rename or move back.
     Undo,
     /// Records nothing and shows nothing of the past, or ends that again.
@@ -189,14 +195,49 @@ pub struct Shortcut {
 }
 
 impl Shortcut {
+    /// Reads what `text` writes with "Ctrl" as the name of the primary key.
+    fn parse(text: &str, zoomed: bool) -> Option<Self> {
+        let (primary, text) = match text.strip_prefix("Ctrl+") {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let (shift, text) = match text.strip_prefix("Shift+") {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let mut letters = text.chars();
+        let key = match (letters.next(), letters.as_str()) {
+            (Some(letter), "") => Key::Letter(letter.to_lowercase().next()?),
+            (Some('F'), number) if number.parse::<u8>().is_ok() => {
+                Key::Function(number.parse().ok()?)
+            }
+            _ => NAMED.iter().find(|key| key.name() == text).copied()?,
+        };
+        Some(Self {
+            primary,
+            zoomed,
+            shift,
+            key,
+        })
+    }
+
+    /// The same keys as the user presses them: Shift belongs to a sign such as "+" already.
+    pub fn pressed(primary: bool, shift: bool, key: Key) -> Self {
+        let is_sign = matches!(key, Key::Letter(sign) if !sign.is_alphabetic());
+        Self {
+            primary,
+            zoomed: false,
+            shift: shift && !is_sign,
+            key,
+        }
+    }
+
     /// How to write it for the user.
-    fn text(&self, primary_key: &str) -> String {
+    pub fn text(&self, primary_key: &str) -> String {
         let key = match self.key {
             Key::Letter(letter) => letter.to_uppercase().to_string(),
             Key::Function(number) => format!("F{number}"),
-            Key::PageUp => "Page Up".into(),
-            Key::PageDown => "Page Down".into(),
-            key => format!("{key:?}"),
+            key => key.name(),
         };
         let key = match self.shift {
             true => format!("Shift+{key}"),
@@ -205,6 +246,30 @@ impl Shortcut {
         match self.primary {
             true => format!("{primary_key}+{key}"),
             false => key,
+        }
+    }
+}
+
+/// The keys that are written as words.
+const NAMED: [Key; 10] = [
+    Key::Space,
+    Key::Left,
+    Key::Right,
+    Key::Up,
+    Key::Down,
+    Key::Home,
+    Key::PageUp,
+    Key::PageDown,
+    Key::Escape,
+    Key::Delete,
+];
+
+impl Key {
+    fn name(&self) -> String {
+        match self {
+            Self::PageUp => "Page Up".into(),
+            Self::PageDown => "Page Down".into(),
+            key => format!("{key:?}"),
         }
     }
 }
@@ -573,7 +638,7 @@ pub const COMMANDS: &[Entry] = &[
         make: Make::Plain(|| Command::Maximise),
     },
     Entry {
-        name: PALETTE,
+        name: "Command palette",
         shortcuts: &[primary(Key::Letter('k'))],
         make: Make::Plain(|| Command::Palette),
     },
@@ -581,6 +646,32 @@ pub const COMMANDS: &[Entry] = &[
         name: "Settings",
         shortcuts: &[primary(Key::Letter(','))],
         make: Make::Plain(|| Command::Settings),
+    },
+    Entry {
+        name: "Change keys",
+        shortcuts: &[],
+        make: Make::WithText(|name| match name {
+            "" => Some(Command::ChangeKeys(None)),
+            name => changeable_name(name).map(|name| Command::ChangeKeys(Some(name))),
+        }),
+    },
+    Entry {
+        name: "Assign keys",
+        shortcuts: &[],
+        make: Make::WithText(|text| {
+            let (name, keys) = text.split_once('=')?;
+            let name = changeable_name(name)?;
+            let zoomed = Keymap::suit(name, plain(Key::Space)).zoomed;
+            Some(Command::AssignKeys(name, Shortcut::parse(keys, zoomed)?))
+        }),
+    },
+    Entry {
+        name: "Reset keys",
+        shortcuts: &[],
+        make: Make::WithText(|name| match name {
+            "" => Some(Command::ResetKeys(None)),
+            name => changeable_name(name).map(|name| Command::ResetKeys(Some(name))),
+        }),
     },
     Entry {
         name: "Set",
@@ -665,25 +756,206 @@ pub const COMMANDS: &[Entry] = &[
 ];
 
 pub fn from_shortcut(pressed: Shortcut) -> Option<Command> {
-    let find = |pressed| {
-        COMMANDS.iter().find_map(|entry| match &entry.make {
-            Make::Plain(make) if entry.shortcuts.contains(&pressed) => Some(make()),
-            _ => None,
-        })
-    };
-    let always = Shortcut {
-        zoomed: false,
-        ..pressed
-    };
-    let unshifted = |pressed| Shortcut {
-        shift: false,
-        ..pressed
-    };
-    find(pressed)
-        .or_else(|| find(always))
-        .or_else(|| find(unshifted(pressed)))
-        .or_else(|| find(unshifted(always)))
+    Keymap::default().command(pressed)
 }
+
+/// Commands whose keys can't be changed. Escape also stops the waiting for new keys, so nobody
+/// could give it back.
+const FIXED: &[&str] = &["Leave full screen"];
+
+/// The commands whose keys the user can change.
+pub fn changeable() -> impl Iterator<Item = &'static str> {
+    COMMANDS
+        .iter()
+        .filter(|entry| matches!(entry.make, Make::Plain(_)) && !FIXED.contains(&entry.name))
+        .map(|entry| entry.name)
+}
+
+fn changeable_name(name: &str) -> Option<&'static str> {
+    changeable().find(|known| *known == name)
+}
+
+/// The keys of every command: the usual ones, except where the user chose others.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Keymap(Vec<(&'static str, Vec<Shortcut>)>);
+
+impl Keymap {
+    /// Every command has its usual keys.
+    pub const USUAL: Self = Self(Vec::new());
+
+    /// The keys of a command. The first is shown to the user.
+    pub fn of<'a>(&'a self, entry: &'a Entry) -> &'a [Shortcut] {
+        let changed = self.0.iter().find(|(name, _)| *name == entry.name);
+        changed.map_or(entry.shortcuts, |(_, keys)| keys)
+    }
+
+    fn named(&self, name: &str) -> &[Shortcut] {
+        let entry = COMMANDS.iter().find(|entry| entry.name == name);
+        entry.map_or(&[], |entry| self.of(entry))
+    }
+
+    pub fn is_changed(&self, name: &str) -> bool {
+        self.0.iter().any(|(changed, _)| *changed == name)
+    }
+
+    pub fn command(&self, pressed: Shortcut) -> Option<Command> {
+        let find = |pressed| {
+            COMMANDS.iter().find_map(|entry| match &entry.make {
+                Make::Plain(make) if self.of(entry).contains(&pressed) => Some(make()),
+                _ => None,
+            })
+        };
+        let always = Shortcut {
+            zoomed: false,
+            ..pressed
+        };
+        let unshifted = |pressed| Shortcut {
+            shift: false,
+            ..pressed
+        };
+        find(pressed)
+            .or_else(|| find(always))
+            .or_else(|| find(unshifted(pressed)))
+            .or_else(|| find(unshifted(always)))
+    }
+
+    /// Whether these keys, pressed for a command, count only while a picture is zoomed.
+    pub fn suit(name: &str, pressed: Shortcut) -> Shortcut {
+        let entry = COMMANDS.iter().find(|entry| entry.name == name);
+        let zoomed = entry.is_some_and(|entry| entry.shortcuts.iter().any(|key| key.zoomed));
+        Shortcut { zoomed, ..pressed }
+    }
+
+    /// The other command that these keys run.
+    pub fn owner(&self, keys: Shortcut, but: &str) -> Option<&'static str> {
+        let has = |entry: &&Entry| entry.name != but && self.of(entry).contains(&keys);
+        COMMANDS.iter().find(has).map(|entry| entry.name)
+    }
+
+    /// Returns the commands whose keys changed.
+    pub fn assign(&mut self, name: &'static str, keys: Shortcut) -> Vec<&'static str> {
+        let mut changed = vec![name];
+        while let Some(owner) = self.owner(keys, name) {
+            let left = self.named(owner).iter().filter(|other| **other != keys);
+            let left = left.copied().collect();
+            self.put(owner, left);
+            changed.push(owner);
+        }
+        self.put(name, vec![keys]);
+        changed
+    }
+
+    /// Gives a command its usual keys, and takes them from whatever has them meanwhile.
+    pub fn reset(&mut self, name: &'static str) -> Vec<&'static str> {
+        let mut changed = vec![name];
+        self.0.retain(|(known, _)| *known != name);
+        let usual: Vec<Shortcut> = self.named(name).to_vec();
+        for keys in usual {
+            while let Some(owner) = self.owner(keys, name) {
+                let left = self.named(owner).iter().filter(|other| **other != keys);
+                let left = left.copied().collect();
+                self.put(owner, left);
+                changed.push(owner);
+            }
+        }
+        changed
+    }
+
+    /// Returns the commands whose keys changed.
+    pub fn reset_all(&mut self) -> Vec<&'static str> {
+        std::mem::take(&mut self.0)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    fn put(&mut self, name: &'static str, keys: Vec<Shortcut>) {
+        self.0.retain(|(known, _)| *known != name);
+        let entry = COMMANDS.iter().find(|entry| entry.name == name);
+        if entry.is_some_and(|entry| entry.shortcuts != keys) {
+            self.0.push((name, keys));
+        }
+    }
+
+    /// All keys of a command as the user reads them.
+    pub fn text(&self, name: &str, primary_key: &str) -> Vec<String> {
+        let keys = self.named(name).iter();
+        // Some commands also work with Ctrl, out of habit from browsers. The shorter way is
+        // enough here.
+        let has_plain = self.named(name).iter().any(|key| !key.primary);
+        keys.filter(|key| !(has_plain && key.primary))
+            .map(|key| key.text(primary_key))
+            .collect()
+    }
+
+    /// The first keys of a command, such as "Ctrl+O". Empty if it has none.
+    pub fn shortcut(&self, name: &str, primary_key: &str) -> String {
+        let first = self.named(name).first();
+        first.map_or_else(String::new, |keys| keys.text(primary_key))
+    }
+
+    /// The name of a command with its shortcut, such as "Open file (Ctrl+O)".
+    pub fn hint(&self, name: &str, primary_key: &str) -> String {
+        let name = name.split_once('=').map_or(name, |(name, _)| name);
+        match self.shortcut(name, primary_key) {
+            keys if keys.is_empty() => name.into(),
+            keys => format!("{name} ({keys})"),
+        }
+    }
+
+    /// Reads the keys in the settings file. Also returns what there makes no sense.
+    pub fn read(text: &str) -> Result<(Self, Vec<String>), String> {
+        let document = settings::parse(text)?;
+        let (mut keymap, mut wrong) = (Self::default(), Vec::new());
+        let Some(table) = document.get(TABLE).and_then(|item| item.as_table_like()) else {
+            return Ok((keymap, wrong));
+        };
+        for (name, item) in table.iter() {
+            // Another version may know more commands.
+            let Some(name) = changeable_name(name) else {
+                continue;
+            };
+            let zoomed = Self::suit(name, plain(Key::Space)).zoomed;
+            let keys = item.as_array().and_then(|array| {
+                let keys = array.iter();
+                keys.map(|value| Shortcut::parse(value.as_str()?, zoomed))
+                    .collect::<Option<Vec<_>>>()
+            });
+            match keys {
+                Some(keys) => keymap.put(name, keys),
+                None => wrong.push(format!("keys of {name}")),
+            }
+        }
+        Ok((keymap, wrong))
+    }
+
+    /// Puts the keys of these commands into the text of the settings file.
+    pub fn write(&self, names: &[&str], text: &str) -> Result<String, String> {
+        let mut document = settings::parse(text)?;
+        for name in names {
+            match self.0.iter().find(|(known, _)| known == name) {
+                Some((_, keys)) => {
+                    let keys: toml_edit::Array = keys.iter().map(|key| key.text("Ctrl")).collect();
+                    let table = document.entry(TABLE).or_insert_with(toml_edit::table);
+                    let table = table
+                        .as_table_like_mut()
+                        .ok_or("shortcuts is not a table")?;
+                    table.insert(name, toml_edit::value(keys));
+                }
+                None => {
+                    let table = document.get_mut(TABLE);
+                    if let Some(table) = table.and_then(|item| item.as_table_like_mut()) {
+                        table.remove(name);
+                    }
+                }
+            }
+        }
+        Ok(document.to_string())
+    }
+}
+
+/// The table of the settings file that holds the keys.
+const TABLE: &str = "shortcuts";
 
 /// An argument that is not an option is a file for the command that takes one.
 pub fn from_argument(argument: OsString) -> Option<Command> {
@@ -691,13 +963,6 @@ pub fn from_argument(argument: OsString) -> Option<Command> {
         Make::WithPath(make) => Some(make(PathBuf::from(&argument))),
         Make::Plain(_) | Make::WithNumber(_) | Make::WithText(_) => None,
     })
-}
-
-/// The shortcut of a command as the user reads it, such as "Ctrl+O". Empty if it has none.
-pub fn shortcut(name: &str, primary_key: &str) -> String {
-    let entry = COMMANDS.iter().find(|entry| entry.name == name);
-    let first = entry.and_then(|entry| entry.shortcuts.first());
-    first.map_or_else(String::new, |shortcut| shortcut.text(primary_key))
 }
 
 /// Whether a text has every word of a search, in any case.
@@ -724,15 +989,6 @@ pub fn search(search: &str) -> Vec<&'static str> {
     found
 }
 
-/// The name of a command with its shortcut, such as "Open file (Ctrl+O)".
-pub fn hint(name: &str, primary_key: &str) -> String {
-    let entry = COMMANDS.iter().find(|entry| entry.name == name);
-    match entry.and_then(|entry| entry.shortcuts.first()) {
-        Some(shortcut) => format!("{name} ({})", shortcut.text(primary_key)),
-        None => name.into(),
-    }
-}
-
 /// Reads a command from its name, or from `name=value` if it needs something.
 pub fn from_text(text: &str) -> Option<Command> {
     let (name, value) = match text.split_once('=') {
@@ -757,6 +1013,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keys_can_be_changed_taken_and_reset() {
+        let pressed = |letter| Shortcut::pressed(false, false, Key::Letter(letter));
+        let mut keys = Keymap::default();
+        assert_eq!(keys.owner(pressed('d'), "Faster"), Some("Forward"));
+        assert_eq!(keys.assign("Faster", pressed('d')), ["Faster", "Forward"]);
+        assert_eq!(keys.command(pressed('d')), Some(Command::ChangeSpeed(1.0)));
+        assert_eq!(keys.shortcut("Forward", "Ctrl"), "");
+        assert_eq!(keys.hint("Faster", "Ctrl"), "Faster (D)");
+        // Resetting takes the usual keys back.
+        assert_eq!(keys.reset("Forward"), ["Forward", "Faster"]);
+        assert_eq!(keys.command(pressed('d')), Some(Command::Skip(1.0)));
+        assert_eq!(keys.shortcut("Faster", "Ctrl"), "");
+        assert_eq!(keys.reset_all(), ["Faster"]);
+        assert_eq!(keys, Keymap::default());
+        assert!(!changeable().any(|name| name == "Leave full screen"));
+    }
+
+    #[test]
+    fn changed_keys_are_written_and_read() {
+        let mut keys = Keymap::default();
+        let changed = keys.assign("Bookmark", Shortcut::pressed(true, true, Key::PageUp));
+        let plus = Shortcut::pressed(true, true, Key::Letter('+'));
+        assert_eq!(plus.text("Ctrl"), "Ctrl++");
+        let mut names = changed;
+        names.extend(keys.assign("Mute", plus));
+        let text = keys.write(&names, "theme = \"dark\"\n").unwrap();
+        assert!(text.contains("theme = \"dark\"") && text.contains("Ctrl+Shift+Page Up"));
+        let (read, wrong) = Keymap::read(&text).unwrap();
+        assert!(wrong.is_empty(), "{wrong:?}");
+        for name in changeable() {
+            assert_eq!(read.text(name, "Ctrl"), keys.text(name, "Ctrl"), "{name}");
+        }
+        // Back to the usual, nothing stays in the table.
+        let names = keys.reset_all();
+        let text = keys.write(&names, &text).unwrap();
+        assert!(!text.contains("Ctrl"), "{text}");
+        let (_, wrong) = Keymap::read("[shortcuts]\nMute = 3\n").unwrap();
+        assert_eq!(wrong, ["keys of Mute"]);
+    }
+
+    #[test]
     fn a_search_finds_commands_that_need_nothing_else() {
         let found = search("SUB");
         assert_eq!(
@@ -769,7 +1066,7 @@ mod tests {
         assert!(!found.contains(&"Subtitle size"));
         assert!(search("").len() > 40);
         assert!(!search("").contains(&PALETTE));
-        assert_eq!(shortcut("Open file", "Ctrl"), "Ctrl+O");
+        assert_eq!(Keymap::default().shortcut("Open file", "Ctrl"), "Ctrl+O");
     }
 
     #[test]
@@ -859,11 +1156,17 @@ mod tests {
 
     #[test]
     fn hints_show_the_first_shortcut() {
-        assert_eq!(hint("Open file", "Ctrl"), "Open file (Ctrl+O)");
-        assert_eq!(hint("Full screen", "Ctrl"), "Full screen (F)");
-        assert_eq!(hint("Louder", "Ctrl"), "Louder (Up)");
-        assert_eq!(hint("Next", "Ctrl"), "Next (Right)");
-        assert_eq!(hint("Volume", "Ctrl"), "Volume");
+        assert_eq!(
+            Keymap::default().hint("Open file", "Ctrl"),
+            "Open file (Ctrl+O)"
+        );
+        assert_eq!(
+            Keymap::default().hint("Full screen", "Ctrl"),
+            "Full screen (F)"
+        );
+        assert_eq!(Keymap::default().hint("Louder", "Ctrl"), "Louder (Up)");
+        assert_eq!(Keymap::default().hint("Next", "Ctrl"), "Next (Right)");
+        assert_eq!(Keymap::default().hint("Volume", "Ctrl"), "Volume");
     }
 
     #[test]

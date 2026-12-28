@@ -64,7 +64,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 use controls::{Controls, State};
@@ -299,6 +299,8 @@ struct App {
     note: Option<(String, Instant)>,
     /// The command palette, while it is open.
     palette: Option<medium_ui::Palette>,
+    /// The keys of the commands, and what the settings page does with them.
+    keyboard: medium_ui::Keyboard,
     turns: Arc<Turns>,
     stage: Arc<Stage>,
     // Dropped in this order: the decoder closes after the render thread returned its frames.
@@ -465,6 +467,9 @@ impl App {
             Command::Settings => self.toggle_settings(),
             // Done above.
             Command::Palette => {}
+            Command::ChangeKeys(name) => self.wait_for_keys(name),
+            Command::AssignKeys(name, keys) => self.assign_keys(name, keys),
+            Command::ResetKeys(name) => self.reset_keys(name),
             Command::Set(id, value) => self.set(id, value),
             Command::Quit => events.exit(),
         }
@@ -1103,6 +1108,7 @@ impl App {
             settings: self.settings,
             note: self.note.clone(),
             palette: self.palette.clone(),
+            keyboard: self.keyboard.clone(),
             // Only these pages show it, and it takes a moment to gather.
             recent: match (self.are_settings_open(), shown.page) {
                 (false, Some(Page::Start)) | (true, _) => self.recent(),
@@ -1323,14 +1329,35 @@ impl App {
 
     fn press_key(&mut self, events: &ActiveEventLoop, event: &KeyEvent) {
         let primary = Os::primary_key(self.keys);
+        // While a command waits for new keys, the next ones are its own.
+        if let Some(name) = self.keyboard.waiting {
+            match &event.logical_key {
+                Key::Named(NamedKey::Escape) => self.wait_for_keys(None),
+                Key::Named(NamedKey::Tab) => self.controls.move_focus(self.keys.shift_key()),
+                // For the button that takes keys from another command.
+                Key::Named(NamedKey::Enter) if !event.repeat => self.controls.press_focused(),
+                _ if event.repeat || (self.keys.alt_key() && !primary) => {}
+                _ => {
+                    let by_place = keys::by_place(event.physical_key).filter(|_| !primary);
+                    if let Some(key) = by_place.or_else(|| keys::translate(&event.logical_key)) {
+                        let shift = self.keys.shift_key();
+                        self.press_new_keys(name, Shortcut::pressed(primary, shift, key));
+                    }
+                }
+            }
+            return;
+        }
         // While the palette is open, keys search in it.
         if self.palette.is_some() {
             match &event.logical_key {
                 Key::Named(NamedKey::Escape) => self.palette = None,
                 Key::Named(NamedKey::Enter) if !event.repeat => self.controls.press_focused(),
                 _ if primary && !self.keys.alt_key() => {
+                    let shift = self.keys.shift_key();
                     let key = keys::translate(&event.logical_key);
-                    if key == Some(commands::Key::Letter('k')) && !event.repeat {
+                    let keys = key.map(|key| Shortcut::pressed(primary, shift, key));
+                    let command = keys.and_then(|keys| self.keyboard.keymap.command(keys));
+                    if command == Some(Command::Palette) && !event.repeat {
                         self.palette = None;
                     }
                 }
@@ -1396,14 +1423,15 @@ impl App {
             shift: self.keys.shift_key(),
             key,
         });
-        let command = shortcut.and_then(commands::from_shortcut);
+        let command = shortcut.and_then(|keys| self.keyboard.keymap.command(keys));
         if let PhysicalKey::Code(code) = event.physical_key {
             // A key that is held does not repeat.
             if event.repeat && self.held.is_some_and(|held| held.key == code) {
                 return;
             }
-            if code == KeyCode::KeyD
-                && let Some(Command::Skip(steps)) = command
+            // Holding the key for jumping forward plays faster.
+            if let Some(Command::Skip(steps)) = command
+                && steps > 0.0
                 && self.can_hold()
             {
                 if !event.repeat {
@@ -1746,7 +1774,7 @@ impl ApplicationHandler<Event> for App {
             self.run(events, command);
         }
         if self.memory.due().is_some_and(|due| due <= now)
-            && let Some(problem) = self.memory.save(&self.settings)
+            && let Some(problem) = self.memory.save(&self.settings, &self.keyboard.keymap)
         {
             self.note(sentence(&problem));
         }
@@ -1822,7 +1850,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         Place::Desktop => options.settings_file.take().or_else(usual_file),
         Place::Background => options.settings_file.take(),
     };
-    let (memory, mut settings, problem) = Memory::open(file);
+    let (memory, mut settings, keymap, problem) = Memory::open(file);
     for (id, value) in options.settings.drain(..) {
         settings.set(id, value);
     }
@@ -1897,6 +1925,10 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         lyrics: lyrics::Shown::default(),
         note: None,
         palette: None,
+        keyboard: medium_ui::Keyboard {
+            keymap,
+            ..Default::default()
+        },
         turns: Arc::default(),
         stage,
         rendering: None,
@@ -1925,7 +1957,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     app.keep_position();
     app.history.close();
     app.bookmarks.close();
-    app.memory.save(&app.settings);
+    app.memory.save(&app.settings, &app.keyboard.keymap);
     if app.options.stats {
         app.print_stats();
     }

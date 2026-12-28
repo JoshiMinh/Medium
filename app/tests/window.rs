@@ -1115,6 +1115,24 @@ fn volume_shuffle_and_repeat_are_remembered() {
 }
 
 #[test]
+fn changed_keys_are_kept_in_the_settings_file() {
+    let song = test_media::FLAC.file().unwrap();
+    let file = settings_file("keys");
+    std::fs::write(&file, "# Mine\ntheme = \"dark\"\n").unwrap();
+    adjust(&file, &song, &["Assign keys=Mute=Ctrl+J"]);
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("# Mine") && text.contains("Mute = [\"Ctrl+J\"]"),
+        "{text}"
+    );
+    // The next start reads them, and resetting forgets them.
+    let (_, errors) = adjust(&file, &song, &["Reset keys="]);
+    assert!(!errors.contains("settings"), "{errors}");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("Ctrl+J"), "{text}");
+}
+
+#[test]
 fn a_broken_settings_file_stays_as_it_is() {
     let song = test_media::FLAC.file().unwrap();
     let file = settings_file("broken");

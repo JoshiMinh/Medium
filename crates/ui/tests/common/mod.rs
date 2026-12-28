@@ -48,6 +48,12 @@ pub static RECENT: LazyLock<Recent> = LazyLock::new(|| {
 });
 
 /// A video that is playing.
+static NO_KEYS: medium_ui::Keyboard = medium_ui::Keyboard {
+    keymap: medium_core::commands::Keymap::USUAL,
+    waiting: None,
+    clash: None,
+};
+
 pub const VIDEO: View = View {
     page: Page::Video,
     awake: true,
@@ -88,6 +94,7 @@ pub const VIDEO: View = View {
     settings: None,
     note: "",
     palette: None,
+    keyboard: &NO_KEYS,
     recent: &NOTHING,
 };
 
