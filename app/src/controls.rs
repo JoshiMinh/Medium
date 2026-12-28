@@ -21,7 +21,7 @@ use medium_platform::{Os, Platform};
 use medium_render::{Gpu, Lens, Room, Shape};
 use medium_subtitles::Lyrics;
 use medium_ui::{
-    Action, CONTROLS_HEIGHT, Cursor, Editor, Interface, Page, Pointer, Preview, Recent,
+    Action, CONTROLS_HEIGHT, Cursor, Editor, Interface, Page, Palette, Pointer, Preview, Recent,
     STRIP_HEIGHT, TITLE_BAR_HEIGHT, Tile, Typed, View, Zoom, covered,
 };
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
@@ -104,6 +104,8 @@ pub struct State {
     pub note: Option<(String, Instant)>,
     /// What was opened before.
     pub recent: Recent,
+    /// The command palette, while it is open.
+    pub palette: Option<Palette>,
 }
 
 /// What the interface tells the app.
@@ -491,6 +493,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         let is_busy = is_used
             || self.state.dropping
             || self.state.renaming.is_some()
+            || self.state.palette.is_some()
             || self.state.editor.is_some();
         (hides && !is_busy).then(|| self.used + rest)
     }
@@ -565,6 +568,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             settings: Some(&state.settings),
             note: note.map_or("", |(text, _)| text),
             recent: &state.recent,
+            palette: state.palette.as_ref(),
         };
         let look = state.settings.look(self.look);
         self.interface.show(&view, &look);

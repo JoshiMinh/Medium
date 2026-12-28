@@ -297,6 +297,8 @@ struct App {
     lyrics: lyrics::Shown,
     /// What a command just did, and until when to show it.
     note: Option<(String, Instant)>,
+    /// The command palette, while it is open.
+    palette: Option<medium_ui::Palette>,
     turns: Arc<Turns>,
     stage: Arc<Stage>,
     // Dropped in this order: the decoder closes after the render thread returned its frames.
@@ -310,6 +312,12 @@ struct App {
 impl App {
     fn run(&mut self, events: &ActiveEventLoop, command: Command) {
         self.controls.wake();
+        if command == Command::Palette {
+            self.toggle_palette();
+            return;
+        }
+        // What the palette was for is chosen, or something else happened.
+        self.palette = None;
         if matches!(command, Command::Open(_)) && self.are_settings_open() {
             self.toggle_settings();
         }
@@ -455,6 +463,8 @@ impl App {
             Command::Minimise => self.minimise(),
             Command::Maximise => self.maximise(),
             Command::Settings => self.toggle_settings(),
+            // Done above.
+            Command::Palette => {}
             Command::Set(id, value) => self.set(id, value),
             Command::Quit => events.exit(),
         }
@@ -549,7 +559,19 @@ impl App {
         self.begin(current);
     }
 
+    /// Opens the command palette, or closes it. Panels and the box for a name keep the keyboard.
+    fn toggle_palette(&mut self) {
+        if self.palette.take().is_some() || self.panels.is_open() {
+            return;
+        }
+        self.organising.renaming = None;
+        self.palette = Some(medium_ui::Palette {
+            files: self.recent_files().into(),
+        });
+    }
+
     fn begin(&mut self, current: Current) {
+        self.palette = None;
         self.organising.renaming = None;
         self.current = Some(current);
         self.previews.close();
@@ -1080,6 +1102,7 @@ impl App {
             faded: self.slideshow.is_dark(),
             settings: self.settings,
             note: self.note.clone(),
+            palette: self.palette.clone(),
             // Only these pages show it, and it takes a moment to gather.
             recent: match (self.are_settings_open(), shown.page) {
                 (false, Some(Page::Start)) | (true, _) => self.recent(),
@@ -1300,6 +1323,25 @@ impl App {
 
     fn press_key(&mut self, events: &ActiveEventLoop, event: &KeyEvent) {
         let primary = Os::primary_key(self.keys);
+        // While the palette is open, keys search in it.
+        if self.palette.is_some() {
+            match &event.logical_key {
+                Key::Named(NamedKey::Escape) => self.palette = None,
+                Key::Named(NamedKey::Enter) if !event.repeat => self.controls.press_focused(),
+                _ if primary && !self.keys.alt_key() => {
+                    let key = keys::translate(&event.logical_key);
+                    if key == Some(commands::Key::Letter('k')) && !event.repeat {
+                        self.palette = None;
+                    }
+                }
+                _ => {
+                    if let Some(typed) = keys::typed(event) {
+                        self.controls.write(typed);
+                    }
+                }
+            }
+            return;
+        }
         // While a name is typed, keys write it and do nothing else.
         if self.organising.renaming.is_some() {
             match &event.logical_key {
@@ -1400,6 +1442,7 @@ impl ApplicationHandler<Event> for App {
                 let bar = TitleBar {
                     height: medium_ui::TITLE_BAR_HEIGHT,
                     button_width: medium_ui::WINDOW_BUTTON_WIDTH,
+                    search: (medium_ui::SEARCH_WIDTH, medium_ui::SEARCH_LEAST_WIDTH),
                 };
                 Os::add_title_bar(&window, bar);
                 self.maximised = window.is_maximized();
@@ -1853,6 +1896,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         subtitles,
         lyrics: lyrics::Shown::default(),
         note: None,
+        palette: None,
         turns: Arc::default(),
         stage,
         rendering: None,

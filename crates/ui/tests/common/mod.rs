@@ -87,6 +87,7 @@ pub const VIDEO: View = View {
     faded: false,
     settings: None,
     note: "",
+    palette: None,
     recent: &NOTHING,
 };
 

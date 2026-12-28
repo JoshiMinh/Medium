@@ -45,6 +45,9 @@ pub enum Place {
 pub struct TitleBar {
     pub height: f64,
     pub button_width: f64,
+    /// The width of a search field in the middle, 4 from the top and bottom, and the least width
+    /// of a window that has it.
+    pub search: (f64, f64),
 }
 
 pub trait Platform {

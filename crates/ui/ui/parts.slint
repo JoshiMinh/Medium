@@ -8,6 +8,8 @@ export global App {
     callback run(name: string);
     /// The name of a command with its shortcut.
     pure callback hint(name: string) -> string;
+    /// The shortcut of a command alone.
+    pure callback keys(name: string) -> string;
     /// Writes a part of the duration, from 0 to 1, as a time.
     pure callback time-at(part: float) -> string;
     /// Something lies close above the buttons, so their names appear closer to them.

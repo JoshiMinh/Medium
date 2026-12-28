@@ -1,0 +1,201 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+// The list that finds commands and recent files by name. The app says what is in it.
+
+import { Look } from "look.slint";
+import { App, Icon, Icons, Pressable, Shape } from "parts.slint";
+
+export struct Found {
+    title: string,
+    /// The shortcut, if it has one.
+    keys: string,
+    /// The command that the row runs.
+    command: string,
+    /// Stands above the first row of its kind.
+    section: string,
+    /// The name of the icon.
+    icon: string,
+}
+
+export component Palette inherits Rectangle {
+    in property <[Found]> found;
+    in-out property <string> search;
+    in-out property <int> selected;
+
+    pure function shape(name: string) -> Shape {
+        return name == "previous" ? Icons.previous : name == "next" ? Icons.next
+            : name == "video" ? Icons.video : name == "music" ? Icons.music
+            : name == "picture" ? Icons.picture : name == "play" ? Icons.play
+            : name == "sound" ? Icons.volume : name == "subtitles" ? Icons.subtitles
+            : name == "open" ? Icons.folder : name == "edit" ? Icons.edit
+            : name == "convert" ? Icons.convert : name == "settings" ? Icons.settings
+            : name == "screen" ? Icons.fill-screen : name == "trash" ? Icons.trash
+            : name == "turn" ? Icons.rotate : name == "private" ? Icons.private
+            : name == "undo" ? Icons.undo : name == "zoom" ? Icons.more
+            : name == "shuffle" ? Icons.shuffle : name == "repeat" ? Icons.repeat
+            : { lines: "M9.5 6l6 6-6 6", solid: "" };
+    }
+
+    function choose(by: int) {
+        root.selected = clamp(root.selected + by, 0, max(0, root.found.length - 1));
+    }
+    function reveal(top: length, height: length) {
+        if (top + rows.content-y < 0px) {
+            rows.content-y = -top;
+        } else if (top + height + rows.content-y > rows.height) {
+            rows.content-y = rows.height - top - height;
+        }
+    }
+    changed search => { rows.content-y = 0px; }
+
+    background: #09090b8c;
+    // A click beside the box closes it, and nothing behind gets the wheel.
+    TouchArea {
+        clicked => { App.run("Command palette"); }
+        scroll-event => { accept }
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: min(112px, parent.height * 10%);
+        width: min(640px, parent.width - 24px);
+        height: 57px + rows.height;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Look.line;
+        background: Look.back;
+        clip: true;
+        TouchArea { }
+
+        FocusScope {
+            y: 0;
+            height: 56px;
+            capture-key-pressed(event) => {
+                if (event.text == Key.UpArrow) { root.choose(-1); return accept; }
+                if (event.text == Key.DownArrow) { root.choose(1); return accept; }
+                if (event.text == Key.PageUp) { root.choose(-8); return accept; }
+                if (event.text == Key.PageDown) { root.choose(8); return accept; }
+                return reject;
+            }
+            Icon {
+                x: 18px;
+                y: (parent.height - self.height) / 2;
+                width: 18px;
+                shape: { lines: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.3 15.3L20 20", solid: "" };
+                colour: Look.quiet;
+            }
+            input := TextInput {
+                x: 48px;
+                width: parent.width - 64px;
+                height: 100%;
+                color: Look.ink;
+                font-size: Look.large;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Look.accent;
+                selection-foreground-color: Look.back;
+                accessible-role: text-input;
+                accessible-label: "Search commands and files";
+                edited => {
+                    root.search = self.text;
+                    root.selected = 0;
+                }
+                accepted => {
+                    if (root.selected < root.found.length) {
+                        App.run(root.found[root.selected].command);
+                    }
+                }
+                init => { self.focus(); }
+            }
+            if input.text == "": Text {
+                x: 48px;
+                text: "Search commands and files";
+                color: Look.quiet;
+                font-size: Look.large;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+        Rectangle {
+            y: 56px;
+            height: 1px;
+            background: Look.line;
+        }
+
+        rows := Flickable {
+            y: 57px;
+            width: parent.width;
+            height: min(list.preferred-height, min(408px, root.height * 90% - 176px));
+            content-width: self.width;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                width: rows.width;
+                padding: 8px;
+                spacing: 2px;
+                for item[i] in root.found: entry := VerticalLayout {
+                    property <bool> is-selected: i == root.selected;
+                    changed is-selected => {
+                        if (self.is-selected) {
+                            root.reveal(self.y, self.height + 8px);
+                        }
+                    }
+                    if item.section != "": HorizontalLayout {
+                        height: 28px;
+                        padding-left: 12px;
+                        Text {
+                            text: item.section;
+                            color: Look.quiet;
+                            font-size: Look.small;
+                            font-weight: 600;
+                            vertical-alignment: bottom;
+                        }
+                    }
+                    Pressable {
+                        height: 44px;
+                        border-radius: 8px;
+                        label: item.title;
+                        accessible-item-selected: entry.is-selected;
+                        background: entry.is-selected ? Look.press : self.usual-background;
+                        pressed => { App.run(item.command); }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                Icon {
+                                    width: 18px;
+                                    shape: root.shape(item.icon);
+                                    colour: entry.is-selected ? Look.accent : Look.quiet;
+                                }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: item.title;
+                                color: Look.ink;
+                                font-size: Look.body;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+                            if item.keys != "": Text {
+                                text: item.keys;
+                                color: Look.quiet;
+                                font-size: Look.small;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+                if root.found.length == 0: Text {
+                    height: 44px;
+                    text: "Nothing has these words.";
+                    color: Look.quiet;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

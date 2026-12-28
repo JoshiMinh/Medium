@@ -211,6 +211,23 @@ impl App {
         Some(record.source().into())
     }
 
+    /// What was opened before, the latest first, each file once.
+    pub fn recent_files(&self) -> Vec<(PathBuf, Kind)> {
+        if !self.remembers() {
+            return Vec::new();
+        }
+        let mut records: Vec<_> = self.history.known().records().iter().collect();
+        records.sort_by_key(|record| std::cmp::Reverse(record.opened));
+        let mut files: Vec<(PathBuf, Kind)> = Vec::new();
+        for record in records {
+            let path = PathBuf::from(record.source());
+            if !files.iter().any(|(known, _)| *known == path) {
+                files.push((path, record.kind));
+            }
+        }
+        files
+    }
+
     pub fn recent(&self) -> Recent {
         let card = |kind| {
             let record = self.history.known().newest(kind);

@@ -99,6 +99,8 @@ pub enum Command {
     Slideshow,
     /// Shows what the file of a picture says about it, or hides that.
     Details,
+    /// Opens the list that finds commands and recent files by name, or closes it.
+    Palette,
     /// Opens or closes the settings.
     Settings,
     /// Changes a setting.
@@ -253,6 +255,9 @@ pub struct Entry {
     pub shortcuts: &'static [Shortcut],
     pub make: Make,
 }
+
+/// The name of the command that opens the palette.
+pub const PALETTE: &str = "Command palette";
 
 pub const COMMANDS: &[Entry] = &[
     Entry {
@@ -568,6 +573,11 @@ pub const COMMANDS: &[Entry] = &[
         make: Make::Plain(|| Command::Maximise),
     },
     Entry {
+        name: PALETTE,
+        shortcuts: &[primary(Key::Letter('k'))],
+        make: Make::Plain(|| Command::Palette),
+    },
+    Entry {
         name: "Settings",
         shortcuts: &[primary(Key::Letter(','))],
         make: Make::Plain(|| Command::Settings),
@@ -683,6 +693,37 @@ pub fn from_argument(argument: OsString) -> Option<Command> {
     })
 }
 
+/// The shortcut of a command as the user reads it, such as "Ctrl+O". Empty if it has none.
+pub fn shortcut(name: &str, primary_key: &str) -> String {
+    let entry = COMMANDS.iter().find(|entry| entry.name == name);
+    let first = entry.and_then(|entry| entry.shortcuts.first());
+    first.map_or_else(String::new, |shortcut| shortcut.text(primary_key))
+}
+
+/// Whether a text has every word of a search, in any case.
+pub fn has_words(text: &str, search: &str) -> bool {
+    let text = text.to_lowercase();
+    search
+        .split_whitespace()
+        .all(|word| text.contains(&word.to_lowercase()))
+}
+
+/// The commands that need nothing else and whose names have every word of a search. Those that
+/// start with the first word come first, and otherwise they keep the order of the registry.
+pub fn search(search: &str) -> Vec<&'static str> {
+    let mut found: Vec<&'static str> = COMMANDS
+        .iter()
+        .filter(|entry| matches!(entry.make, Make::Plain(_)) && entry.name != PALETTE)
+        .map(|entry| entry.name)
+        .filter(|name| has_words(name, search))
+        .collect();
+    if let Some(first) = search.split_whitespace().next() {
+        let first = first.to_lowercase();
+        found.sort_by_key(|name| !name.to_lowercase().starts_with(&first));
+    }
+    found
+}
+
 /// The name of a command with its shortcut, such as "Open file (Ctrl+O)".
 pub fn hint(name: &str, primary_key: &str) -> String {
     let entry = COMMANDS.iter().find(|entry| entry.name == name);
@@ -714,6 +755,22 @@ pub fn from_text(text: &str) -> Option<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_finds_commands_that_need_nothing_else() {
+        let found = search("SUB");
+        assert_eq!(
+            found[..3],
+            ["Subtitles", "Subtitles earlier", "Subtitles later"]
+        );
+        assert!(found.contains(&"Larger subtitles"));
+        // All words, in any order. "Subtitle size" needs a number.
+        assert_eq!(search("subtitle larger"), ["Larger subtitles"]);
+        assert!(!found.contains(&"Subtitle size"));
+        assert!(search("").len() > 40);
+        assert!(!search("").contains(&PALETTE));
+        assert_eq!(shortcut("Open file", "Ctrl"), "Ctrl+O");
+    }
 
     #[test]
     fn names_and_shortcuts_are_unique() {

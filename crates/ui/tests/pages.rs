@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use common::{
@@ -16,7 +17,7 @@ use medium_core::formats::Kind;
 use medium_core::queue::Queue;
 use medium_core::settings::{self, Settings};
 use medium_render::compiled_shaders;
-use medium_ui::{Action, Cursor, Page, Pointer, Recent, Step, Typed, View, Zoom};
+use medium_ui::{Action, Cursor, Page, Palette, Pointer, Recent, Step, Typed, View, Zoom};
 
 const LOOK: Look = Look {
     dark: true,
@@ -125,7 +126,13 @@ fn the_title_bar_has_the_buttons_of_the_window() {
         // Nothing lies below the rest of it, not even the picture.
         for x in (4..1140).step_by(16) {
             for y in [2.0, 20.0, 38.0] {
-                assert_eq!(click(&drawing, x.into(), y), [], "{:?} {x}", view.page);
+                let found = click(&drawing, x.into(), y);
+                // But the search field in the middle.
+                match (480..800).contains(&x) && y == 20.0 {
+                    true => assert_eq!(found, [Action::Run(Command::Palette)], "{x}"),
+                    false if (480..800).contains(&x) => {}
+                    false => assert_eq!(found, [], "{:?} {x}", view.page),
+                }
             }
         }
     }
@@ -1047,4 +1054,42 @@ fn the_panel_with_details_also_opens_over_video_and_music() {
         assert!(!drawing.interface.is_invisible());
         assert!(drawing.pixels() != without, "{page:?}");
     }
+}
+
+#[test]
+fn the_palette_finds_commands_and_files_and_runs_them() {
+    let palette = Palette {
+        files: [(PathBuf::from("/films/Subway ride.mp4"), Kind::Video)].into(),
+    };
+    let view = View {
+        palette: Some(&palette),
+        ..VIDEO
+    };
+    let mut drawing = open(&view);
+    drawing.draw();
+    let found = |drawing: &mut Drawing, typed: &[Typed]| {
+        for typed in typed {
+            drawing.interface.write(typed.clone());
+        }
+        // What was typed changes the list, and the list is drawn.
+        drawing.interface.show(&view, &LOOK);
+        drawing.draw();
+        drawing.interface.press_focused();
+        drawing.interface.take_actions()
+    };
+    let text = |text: &str| Typed::Text(text.into());
+    let run = |command| [Action::Run(command)];
+    let typed = [text("s"), text("u"), text("b")];
+    assert_eq!(found(&mut drawing, &typed), run(Command::NextSubtitles));
+    assert_eq!(
+        found(&mut drawing, &[Typed::Down]),
+        run(Command::ShiftSubtitles(-0.1))
+    );
+    // The recent file comes after the commands.
+    let open_file = run(Command::Open("/films/Subway ride.mp4".into()));
+    let downs = vec![Typed::Down; 20];
+    assert_eq!(found(&mut drawing, &downs), open_file);
+    assert_eq!(found(&mut drawing, &[text("zzz")]), []);
+    // A click beside the box closes it.
+    assert_eq!(click(&drawing, 20.0, 700.0), run(Command::Palette));
 }

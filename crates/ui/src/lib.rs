@@ -10,6 +10,7 @@ mod details;
 mod editor;
 mod filmstrip;
 mod lyrics;
+mod palette;
 mod settings;
 mod songs;
 mod subtitles;
@@ -41,6 +42,7 @@ pub use editor::{Edit, Editor, Panel};
 pub use filmstrip::{STRIP_HEIGHT, Tile, strip_reach};
 pub use generated::Page;
 use generated::{App, Drag, Main};
+pub use palette::Palette;
 use songs::Songs;
 
 use window::Canvas;
@@ -60,6 +62,10 @@ pub const CONTROLS_HEIGHT: f64 = 136.0;
 /// The title bar, where we draw one.
 pub const TITLE_BAR_HEIGHT: f64 = 40.0;
 pub const WINDOW_BUTTON_WIDTH: f64 = 46.0;
+/// The search field in the middle of the title bar, and the least width of a window that has it.
+/// As in title-bar.slint.
+pub const SEARCH_WIDTH: f64 = 320.0;
+pub const SEARCH_LEAST_WIDTH: f64 = 720.0;
 
 /// How much of a window of this height subtitles leave free for the controls at the bottom. In a
 /// very low window, all of them would leave no room for subtitles.
@@ -142,6 +148,8 @@ pub struct View<'a> {
     pub note: &'a str,
     /// What was opened before.
     pub recent: &'a Recent,
+    /// The command palette, while it is open.
+    pub palette: Option<&'a Palette>,
 }
 
 /// A small picture of one place in a video: red, green, blue and opacity in rows from the top,
@@ -275,6 +283,8 @@ pub struct Interface {
     /// What the pages show of the past.
     recent: RefCell<Option<Recent>>,
     settings: settings::Page,
+    palette: palette::Shown,
+    primary_key: &'static str,
 }
 
 impl Interface {
@@ -303,6 +313,7 @@ impl Interface {
             move |part| clock::written(duration.get() * f64::from(part)).into()
         });
         app.on_hint(move |name| commands::hint(&name, primary_key).into());
+        app.on_keys(move |name| commands::shortcut(&name, primary_key).into());
         main.on_set_volume({
             let actions = actions.clone();
             move |volume| {
@@ -365,6 +376,8 @@ impl Interface {
             strip,
             recent: RefCell::default(),
             settings: settings::Page::default(),
+            palette: palette::Shown::default(),
+            primary_key,
         };
         interface.resize(size, scale);
         interface.send(WindowEvent::WindowActiveChanged(true));
@@ -473,6 +486,7 @@ impl Interface {
         self.lyrics.show(main, view.lyrics, view.lyrics_time);
         self.editor.show(main, view.editor);
         self.details.show(main, view.details);
+        self.palette.show(main, view.palette, self.primary_key);
         main.set_faded(view.faded);
         let number = view.preview.map_or(0, |preview| preview.number);
         if self.preview.replace(number) != number {

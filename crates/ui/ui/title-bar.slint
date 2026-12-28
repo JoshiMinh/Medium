@@ -1,7 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 import { Look } from "look.slint";
-import { Icon, Icons, Pressable, Shape } from "parts.slint";
+import { App, Icon, Icons, Pressable, Shape } from "parts.slint";
 
 /// The three panels, each fainter than the one before.
 component Logo {
@@ -52,6 +52,9 @@ export component TitleBar {
     in property <bool> maximised;
     /// The window has the keyboard.
     in property <bool> active: true;
+    /// A field in the middle opens the command palette, where there is room for it. Windows must
+    /// know its place, which title_bar.rs has too.
+    property <bool> has-search: root.width >= 720px;
 
     TouchArea { }
 
@@ -67,11 +70,16 @@ export component TitleBar {
         }
         Text {
             horizontal-stretch: 1;
+            // Up to the search field.
+            max-width: root.has-search ? (root.width - 320px) / 2 - 58px : root.width;
             text: root.title;
             color: Look.ink;
             font-size: Look.small;
             vertical-alignment: center;
             overflow: elide;
+        }
+        if root.has-search: Rectangle {
+            horizontal-stretch: 1;
         }
         HorizontalLayout {
             WindowButton { width: root.button-width; command: "Minimise"; shape: Icons.minimise; }
@@ -82,6 +90,40 @@ export component TitleBar {
                 shape: root.maximised ? Icons.restore : Icons.maximise;
             }
             WindowButton { width: root.button-width; command: "Quit"; label: "Close"; shape: Icons.close; closes: true; }
+        }
+    }
+
+    if root.has-search: Pressable {
+        x: (parent.width - self.width) / 2;
+        y: 4px;
+        width: 320px;
+        height: 32px;
+        frame: 1px;
+        command: "Command palette";
+        label: "Search commands and files";
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Look.line;
+        background: self.has-hover ? Look.hover : Look.dock;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: "Search commands and files";
+                color: Look.quiet;
+                font-size: Look.small;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Text {
+                text: App.keys("Command palette");
+                color: Look.quiet;
+                font-size: Look.small;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
         }
     }
 }

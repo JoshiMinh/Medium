@@ -3,6 +3,7 @@
 import { Filmstrip, Tile } from "filmstrip.slint";
 import { Detail, Details } from "details.slint";
 import { Look } from "look.slint";
+import { Found, Palette } from "palette.slint";
 import { LyricsView, LyricsLines } from "lyrics.slint";
 import { Editing, Editor, EditorKind, EditorView } from "editor.slint";
 import { App, Bubble, Drag, Icon, IconButton, Icons, PlainButton, Pressable, Shape, Slider, TextButton } from "parts.slint";
@@ -582,6 +583,11 @@ export component Main inherits Window {
     /// The picture fades to black, between two of a slideshow.
     in property <bool> faded;
     in property <[Setting]> settings;
+    /// The command palette is open, with what it found.
+    in property <bool> searching;
+    in property <[Found]> found;
+    in-out property <string> palette-search;
+    in-out property <int> palette-selected;
     in-out property <string> settings-search;
     in-out property <bool> all-settings;
     /// What a command just did.
@@ -863,6 +869,15 @@ export component Main inherits Window {
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         name: root.new-name;
+    }
+
+    // Over everything, also the title bar.
+    if root.searching: Palette {
+        width: 100%;
+        height: 100%;
+        found: root.found;
+        search <=> root.palette-search;
+        selected <=> root.palette-selected;
     }
 
     if root.note != "": Bubble {

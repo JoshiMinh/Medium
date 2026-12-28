@@ -1,13 +1,12 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. Session 1 is under way: the mock-ups are approved, and the floating control bar and icons on the panel buttons are built. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Session 1 is under way: the mock-ups are approved, and the floating control bar, icons on the panel buttons and the command palette are built. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 
 ## Session 1: Interface
 
 - Redesign, starting with mock-ups. Mock-ups are approved before code.
-- Command palette (Ctrl+K).
 - Always-on-top mini window.
 - Cover art and waveform for music.
 - Changeable keyboard shortcuts.

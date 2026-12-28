@@ -53,6 +53,13 @@ struct Shared {
     is_over_bar: Cell<bool>,
 }
 
+/// Whether the search field is there. It takes clicks like the content.
+fn is_search(bar: TitleBar, (x, y): (f64, f64), width: f64) -> bool {
+    let (field, least) = bar.search;
+    let left = (width - field) / 2.0;
+    width >= least && (left..left + field).contains(&x) && (4.0..bar.height - 4.0).contains(&y)
+}
+
 /// What is at a place, as Windows calls it. All in units without the scale of the display.
 fn area(bar: TitleBar, (x, y): (f64, f64), (width, height): (f64, f64), has_edges: bool) -> u32 {
     let is_in_bar = y < bar.height;
@@ -90,7 +97,7 @@ fn area(bar: TitleBar, (x, y): (f64, f64), (width, height): (f64, f64), has_edge
         Some(0) => HTCLOSE,
         Some(1) => HTMAXBUTTON,
         Some(_) => HTMINBUTTON,
-        None if is_in_bar => HTCAPTION,
+        None if is_in_bar && !is_search(bar, (x, y), width) => HTCAPTION,
         None => HTCLIENT,
     }
 }
@@ -251,13 +258,18 @@ mod tests {
     const BAR: TitleBar = TitleBar {
         height: 40.0,
         button_width: 46.0,
+        search: (320.0, 720.0),
     };
     const SIZE: (f64, f64) = (1280.0, 720.0);
 
     #[test]
     fn windows_knows_every_part_of_the_window() {
         for (x, y, expected) in [
-            (640.0, 20.0, HTCAPTION),
+            // The search field, and the bar around it.
+            (640.0, 20.0, HTCLIENT),
+            (481.0, 20.0, HTCLIENT),
+            (479.0, 20.0, HTCAPTION),
+            (801.0, 20.0, HTCAPTION),
             (640.0, 39.5, HTCAPTION),
             (640.0, 40.5, HTCLIENT),
             (640.0, 360.0, HTCLIENT),
