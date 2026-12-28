@@ -49,7 +49,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Seek bar pictures | A picture of the keyframe under the pointer, decoded on its own thread on the CPU | Not stored; may come late for 4K video; not tried on Windows |
 | Panels | Crop, turn, resize, adjust colours and save a picture; trim without encoding; convert with progress and Stop | Not tried on Windows; fields take no clipboard; cue songs not tried |
 | Folders | Arrow keys through a folder; delete to the Recycle Bin, rename and move, with undo | Order does not follow File Explorer |
-| Captions | Files and embedded tracks, ASS with libass, delay and size | No closed captions; `sub` without `idx`; libass is not in a package |
+| Captions | Files and embedded tracks, ASS with libass, delay and size, closed captions inside the pictures | Closed captions: CEA-608 first field only (no CEA-708 alone), listed once the first one plays, can be shifted later but not earlier, not tried on Windows or with hardware decoding; `sub` without `idx`; libass is not in a package |
 | Lyrics | From an `lrc` file beside the song or from its tags; timed lines follow the song, others are plain text; Y shows and hides | Synchronised ID3 frames (SYLT) are not read; no times for single words; not tried on Windows |
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |
 | Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can be changed and saved as m3u8, but cue parts can't; no internet entries; no gap between songs has not been checked by ear |
@@ -218,7 +218,6 @@ Done when: every target in section 7 is met or changed by decision.
 
 - Keep the seek bar pictures once made, and show keyframes first while dragging (S).
 - Sound output over native WASAPI, exclusive mode later; test more than two channels (M).
-- Closed captions inside the picture stream (M).
 - **New:** loudness matching between files (S).
 - **New:** a "why won't this play?" panel naming the codec and reason, with dropped frame counts (S).
 

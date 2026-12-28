@@ -94,6 +94,11 @@ $config = Get-Content -Raw "$source\config.h"
 foreach ($flag in 'CONFIG_GPL', 'CONFIG_NONFREE', 'CONFIG_VERSION3') {
     if ($config -notmatch "#define $flag 0") { throw "$flag is not off: this is not an LGPL build." }
 }
+# Closed captions inside the pictures need this decoder. It is on with all the others, and must stay.
+$components = Get-Content -Raw "$source\config_components.h"
+if ($components -notmatch '#define CONFIG_CCAPTION_DECODER 1') {
+    throw 'The decoder of closed captions (cc_dec) is not enabled.'
+}
 
 foreach ($name in 'avcodec', 'avformat', 'avutil', 'swresample', 'swscale') {
     if (-not (Test-Path "$work\install\include\lib$name\version.h")) {

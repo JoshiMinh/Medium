@@ -12,6 +12,7 @@ use medium_images::Image;
 use medium_media::Pixels;
 use medium_render::{Compositor, Content, Lens, Overlay, Room, Screen, Shape, compiled_shaders};
 use test_media::Recipe;
+use test_media::captions::{Codec, video};
 
 /// Compares frames on every GPU, and checks which decoder was used.
 fn expect(recipe: &Recipe, frames: usize, decoder: &str) {
@@ -46,6 +47,25 @@ fn formats_without_hardware_support_match_software() {
         &test_media::YUV444_10_BIT,
     ] {
         expect(recipe, 10, "software");
+    }
+}
+
+#[test]
+fn hardware_keeps_closed_captions() {
+    let file = video(Codec::H264, "mp4").unwrap();
+    let read = |decoding| {
+        let mut player = Player::open_file(&file, decoding);
+        let frames = std::iter::from_fn(|| player.next());
+        let captions: Vec<_> = frames
+            .map(|frame| frame.captions().map(<[u8]>::to_vec))
+            .collect();
+        (captions, player.decoder.name())
+    };
+    let (expected, _) = read(Decoding::Software);
+    assert!(expected.len() == 100 && expected.iter().all(Option::is_some));
+    for gpu in gpus() {
+        let (found, decoder) = read(Decoding::Hardware(gpu.decoder_device()));
+        assert_eq!((decoder, &found), ("DX12", &expected), "{}", gpu.name());
     }
 }
 

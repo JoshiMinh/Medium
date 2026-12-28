@@ -7,12 +7,13 @@ use std::thread::JoinHandle;
 
 use medium_audio::Volume;
 use medium_core::formats;
-use medium_media::{Error, Input, Reader, Size, Stream, StreamDetails, VideoDecoder};
+use medium_media::{Error, Input, Reader, Seek, Size, Stream, StreamDetails, VideoDecoder};
 use medium_render::Gpu;
 
 use crate::names;
 use crate::sound::{self, Sounding};
 use crate::stage::Stage;
+use crate::subtitles::Captions;
 use crate::watching::Watching;
 
 pub struct Settings {
@@ -25,6 +26,8 @@ pub struct Settings {
     pub sound_track: Option<String>,
     /// Otherwise, a sound track in this language is best.
     pub language: Option<&'static str>,
+    /// Takes the closed captions of the pictures.
+    pub captions: Arc<Captions>,
 }
 
 /// One of the sound tracks of a file.
@@ -54,6 +57,7 @@ pub struct Player {
     /// Which of them is used.
     sound: usize,
     threads: Vec<JoinHandle<()>>,
+    captions: Arc<Captions>,
     /// The video decoder in use, and what happened to those before it.
     decoder: Arc<Mutex<String>>,
     /// Closing a decoder after its GPU would crash.
@@ -97,6 +101,8 @@ impl Player {
         let chapters = input.chapters();
         let lyrics = input.tags(formats::is_lyrics_tag, medium_subtitles::MOST_LYRICS_BYTES);
         let seek = stage.open(time, video.is_some(), sound.is_some());
+        let captions = settings.captions;
+        captions.start(seek.generation);
         let mut player = Self {
             reader: Arc::new(Reader::start(input, watched, heard, &others)),
             stage,
@@ -111,6 +117,7 @@ impl Player {
             sounds,
             sound: chosen,
             threads: Vec::new(),
+            captions,
             decoder: Arc::default(),
             _gpu: gpu.clone(),
         };
@@ -123,7 +130,8 @@ impl Player {
             let decoder = VideoDecoder::new(stream, device).map_err(|e| e.to_string())?;
             let (reader, stage) = (player.reader.clone(), player.stage.clone());
             let description = player.decoder.clone();
-            let task = Watching::new(decoder, index, seek, reader, stage, description);
+            let captions = player.captions.clone();
+            let task = Watching::new(decoder, index, seek, reader, stage, description, captions);
             player.start("video", move || task.run())?;
         }
         if let Some(stream) = sound {
@@ -145,14 +153,20 @@ impl Player {
     /// Continues from another time, or from the nearest one that the file has.
     pub fn seek(&self, time: f64) {
         let last = self.duration.unwrap_or(f64::INFINITY);
-        self.reader.seek(self.stage.seek(time.min(last).max(0.0)));
+        self.jump(self.stage.seek(time.min(last).max(0.0)));
     }
 
     /// Goes to the picture before the one on the screen, if that is after `earliest`.
     pub fn step_back(&self, earliest: f64) {
         if let Some(seek) = self.stage.step_back(earliest) {
-            self.reader.seek(seek);
+            self.jump(seek);
         }
+    }
+
+    fn jump(&self, seek: Seek) {
+        // At once, so that no caption from before the jump stays on the screen.
+        self.captions.jump(seek.generation);
+        self.reader.seek(seek);
     }
 
     pub fn has_sound_choice(&self) -> bool {

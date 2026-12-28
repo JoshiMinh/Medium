@@ -189,7 +189,7 @@ impl SubtitleReader {
 ///
 /// # Safety
 /// The rectangle must come from FFmpeg.
-unsafe fn text(rect: &ff::AVSubtitleRect) -> Option<String> {
+pub(crate) unsafe fn text(rect: &ff::AVSubtitleRect) -> Option<String> {
     let text = (!rect.ass.is_null()).then(|| unsafe { CStr::from_ptr(rect.ass) })?;
     Some(text.to_string_lossy().into_owned())
 }

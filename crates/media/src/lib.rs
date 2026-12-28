@@ -6,6 +6,7 @@
 #![allow(clippy::unnecessary_cast)]
 
 mod audio;
+mod captions;
 mod codec;
 mod copy;
 mod details;
@@ -21,6 +22,7 @@ mod subtitles;
 mod video;
 
 pub use audio::{AudioDecoder, Samples, Sound};
+pub use captions::CaptionDecoder;
 pub use copy::{Copied, Cut, Keep, copy};
 pub use details::StreamDetails;
 pub use encode::convert;

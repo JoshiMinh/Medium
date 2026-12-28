@@ -2,6 +2,7 @@
 
 //! Decodes and draws files without a window.
 
+use std::path::Path;
 use std::sync::mpsc::channel;
 
 use medium_media::{Chroma, Frame, GpuDevice, Input, Output, Pixels, Plane, VideoDecoder};
@@ -26,7 +27,11 @@ pub struct Player {
 impl Player {
     pub fn open(recipe: &Recipe, decoding: Decoding) -> Self {
         let file = recipe.file().expect("make the test file");
-        let mut input = Input::open(&file).unwrap();
+        Self::open_file(&file, decoding)
+    }
+
+    pub fn open_file(file: &Path, decoding: Decoding) -> Self {
+        let mut input = Input::open(file).unwrap();
         let stream = input.video().unwrap().expect("a video stream");
         let index = stream.index;
         input.select(&[index]);
