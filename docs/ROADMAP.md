@@ -16,6 +16,39 @@ The panels follow the design of session 1.
 - Conversion presets and a queue with progress, pause and cancel.
 - Editing offers both **Copy** (the result goes to the clipboard) and **Save as new file**. The original is never overwritten.
 
+### Where the code stands
+
+- **Many files** work only on the command line (`app/src/tools/batch.rs`): one change, one output folder, the same name or a new extension.
+- **The panels** save one file at a time beside the original, and never over a file. Closing the Convert panel stops its conversion.
+- **Quality** can be set for JPEG only. Video is always CRF 32 at its own size, and Opus and MP3 have fixed bit rates (`crates/media/src/encode.rs`).
+- **Clipboard:** text only (`Platform::copy_text`). **Pause:** none, but the progress callback of a conversion can wait, and can already stop it.
+
+### Order
+
+Each step is one or more commits that leave the app working.
+
+| Step | Work | Where | Done when |
+|---|---|---|---|
+| 1. Copy | **Copy** beside **Save as new file** in the edit and trim panels. An edited picture goes to the clipboard as a picture; a trimmed file is written to a temporary folder of Medium, goes to the clipboard as a file, and is removed at a later start | `platform`, `app`, `ui` | Tests of the clipboard data and of the clean-up; pasting into Explorer, Paint and a chat app tried by hand |
+| 2. Quality and size | Quality for video, Opus and MP3; a largest height for video. The usual values stay as now. The command line gets them too (`--quality`, `--max`) | `media`, `app` (tools) | Tests show the asked size, and that lower quality gives a smaller file |
+| 3. Queue | A list of jobs run one at a time on its own thread, with progress of each and of all, pause, resume, cancel of one or all. It goes on when the panel closes or another file opens. The Convert panel uses it | `core` (the list), `app` | Tests of order, pause, cancel and failure: one failed file does not stop the rest, and no half-finished file stays |
+| 4. Many files | A page to add files or a folder (dialog or drop), choose format, quality, size, names and output folder, and watch the queue. Names keep the original or follow a pattern with `{name}` and `{n}`; a taken name gets a number. English and Vietnamese | `platform` (choose many), `app`, `ui` | Off-screen page tests; a batch of 100 mixed pictures tried by hand while a video plays without dropped pictures |
+| 5. Presets | Save the choices under a name, pick, rename and remove; kept in the settings file, so the portable version carries them | `core` (settings), `app`, `ui` | A preset is still there after a restart; a damaged entry is skipped |
+
+Copy is first because it is small and independent. Steps 2 and 3 come before the page, which needs both.
+
+### Proposed choices
+
+- **Size** of a video is a largest height (1080, 720 or 480), not a target file size.
+- **One batch holds one kind:** pictures, video or sound, so one set of choices fits all of it.
+- **The queue is not kept** between starts. Quitting with jobs left asks first.
+- **Not included:** hardware encoding, subtitles or more than one sound track, moving pictures.
+
+### Checking
+
+- Steps 2, 3 and 5 are covered by automatic tests. The clipboard and the file dialog need a Windows computer.
+- Session 1's design has to stretch to the new page: the repository holds no mock-up of it.
+
 ## Session 3: Sound and Windows
 
 - Better Windows sound output (native WASAPI).
