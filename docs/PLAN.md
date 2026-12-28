@@ -1,15 +1,15 @@
 # Medium: plan
 
-The one planning document: what Medium is, what is built, and what is left. It replaces the technical plan, the feature roadmap and the phase findings; their full text stays in the git history. Date: 2026-12-27. Owner: StackBase Inc.
+The one planning document: what Medium is, what is built, and how it is made. It replaces the technical plan, the feature roadmap and the phase findings; their full text stays in the git history. Date: 2026-12-27. Owner: StackBase Inc.
 
-Work is split into **tracks** that separate sessions can do at the same time, not into phases.
+What comes next is in the [roadmap](ROADMAP.md).
 
 - [1. Product](#1-product)
 - [2. Where things stand](#2-where-things-stand)
 - [3. Architecture and rules](#3-architecture-and-rules)
 - [4. Interface](#4-interface)
 - [5. Formats](#5-formats)
-- [6. Work tracks](#6-work-tracks)
+- [6. Upcoming work](#6-upcoming-work)
 - [7. Performance targets and measurements](#7-performance-targets-and-measurements)
 - [8. Lessons](#8-lessons)
 - [9. Legal and naming](#9-legal-and-naming)
@@ -170,164 +170,9 @@ RAW shows the embedded preview first, then the full decode on zoom. HEIC goes th
 
 Network, for 1.0: HTTP(S), HLS, DASH, RTSP. Mounted drives work already. Later: SMB, DLNA.
 
-## 6. Work tracks
+## 6. Upcoming work
 
-Each track is meant for one session in its own git worktree. Sizes: S, M, L. **New** marks an idea that was not in the earlier plans; new items are proposals.
-
-### How to run tracks side by side
-
-- One session per track, one branch per session, merged often.
-- `app/src/main.rs`, `crates/ui/ui/main.slint`, `commands.rs` and `settings.rs` are touched by many tracks. Keep changes there small, put the work in a new module, and merge the smallest change first.
-- A release build or test run slows the others' timings. Measure only on a calm computer.
-
-| Track | Owns | Size | Can start | Waits for |
-|---|---|---|---|---|
-| A. Finish what is open | the two open branches | S | now | nothing |
-| B. Size, speed and memory | `packaging/windows`, build settings, `bench` | M | after A | nothing |
-| C. Playback | `media`, `audio`, `player.rs` | M | now | nothing |
-| D. Picture formats and colour | `images`, new decoders | L | now | nothing |
-| E. HDR and video colour | `render` | L | now | an HDR display to verify |
-| F. Redesign | `ui`, `app` | L | mock-ups now | approved mock-ups |
-| G. Editing and converting | new `edit` and `convert` crates | L | engine now | F for the panels |
-| H. Library, playlists and network | `core`, `subtitles` | M | now | nothing |
-| I. Windows integration | `platform`, `thumbnails` | M | now | nothing |
-| J. macOS and Linux | OS backends, packaging | L | now | a Mac and a Linux machine |
-| K. Release readiness | `.github`, licences, translations, fuzzing | M | now | legal answers |
-
-Good first set to run together: C, D, H, K and the mock-ups of F. They share almost no files.
-
-### A. Finish what is open
-
-- Fix window tests that fail on a busy computer (deleting a playing video, styled subtitles, repeat and shuffle).
-- Finish its checks: tests with the development and the trimmed FFmpeg, one sample of every format, installer size, a run of the packaged program without FFmpeg in `PATH`, timings before and after.
-- Show the list of decoders, demuxers and protocols that the trimmed build lacks (vendor decoders, Japanese captions and teletext, AVS3, tracker music, all network protocols), before shipping it. Track H needs the protocols back.
-- Fix the crash of video decoding tests under load.
-
-Done when: one branch, all checks pass, installer under 40 MB, measured.
-
-### B. Size, speed and memory
-
-- Idle memory under 100 MB (103 MB on NVIDIA, 178 MB on Intel when last measured; a bare DX12 program on Intel already uses 104 MB, so decide on a target for each GPU).
-- No dropped pictures on Intel over 10 minutes of 4K60; give each frame a presentation time and draw only on change.
-- Next picture under 50 ms on a busy Intel: upload neighbours to the GPU in advance.
-- Hold fewer frames for 4K (about 25 MB each).
-- Word-breaking tables of the text engine are about 3 MB of the program; removing them breaks lines worse in Thai, Khmer and similar. Owner's decision.
-- Explain the single starts of about 1 s on a calm computer.
-- **New:** a performance check in CI that fails on a regression over 10%.
-
-Done when: every target in section 7 is met or changed by decision.
-
-### C. Playback
-
-- Keep the seek bar pictures once made, and show keyframes first while dragging (S).
-- Sound output over native WASAPI, exclusive mode later; test more than two channels (M).
-- **New:** loudness matching between files (S).
-- **New:** a "why won't this play?" panel naming the codec and reason, with dropped frame counts (S). Built, on the key I; not tried on Windows.
-
-Done when: each has tests and playback targets still hold.
-
-### D. Picture formats and colour
-
-- Camera RAW: embedded preview, then LibRaw on zoom (L). A RAW beside a JPEG must no longer show a message.
-- HEIC and HEIF, once section 9 allows it (M). The other extended formats are built.
-- Extended formats, what is left: tone mapping of EXR and HDR (with E); DDS kinds R5G6B5, L8 and A8L8, and coding the light of BC6H and other floating point textures, which look too dark (S).
-- ICC colour profiles and more than 8 bits (M).
-- AVIF made of tiles; more than the first page of TIFF and first image of moving JPEG XL (S).
-- Tiles for very large pictures (M).
-- Later tier: psd, kra, ora, cbz, Ultra HDR, motion photos.
-- **New:** picture details panel: camera, lens, exposure, date, place (S). Built; Exif of AVIF and JPEG XL is left.
-- **New:** slideshow with a set time and simple transitions (S). Built (F5): a set time per picture and a short fade through black; not tried on Windows.
-
-Done when: reference images match and damaged files never crash.
-
-### E. HDR and video colour
-
-- Linear 16-bit working space, wide gamut, HDR10 and HLG input (M).
-- HDR output through scRGB, and tone mapping after BT.2390 otherwise (M).
-- Colour matrix of ASS subtitles (S).
-- Check frame sharing with the DX12 debug layer (S).
-
-Done when: reference images pass and a real HDR display looks right.
-
-### F. Redesign
-
-Mock-ups first: one top row for name and window buttons; one bottom bar with fewer buttons; rare actions in a "more" menu and a command palette; one side panel at a time for queue, information, editing or converting. Draw start, video, music, picture, edit, convert and settings, also in a narrow window.
-
-Then build:
-
-- Command palette (Ctrl+K), with values, such as "speed 1.5".
-- A small always-on-top window.
-- Cover art and waveform for music; thumbnails on the start panels.
-- **New:** changeable keyboard shortcuts, from the command registry.
-
-Done when: mock-ups are approved; switching to a video takes under 150 ms.
-
-### G. Editing and converting
-
-The engine can be built and tested without an interface; the panels come with F.
-
-Built: cropping, turning, flipping, resizing, brightness, contrast and saturation, and saving a copy; converting pictures, video and sound; trimming without re-encoding, extracting and removing sound. See section 2.
-
-**Pictures, left:** straighten; warmth and auto; arrows, boxes, text, blur an area; undo and redo; replacing the original, which asks first; keeping a picture's other details or removing them by choice (a saved copy now keeps only the colour profile); lossless JPEG rotation and crop where the block grid allows; AVIF and JPEG XL output after measuring their size; many files at once, with name pattern and output folder.
-
-**Video and sound, left:** exact cut that re-encodes and says so; save the frame. Presets ("Plays everywhere", "Smaller file", "Sound only", "GIF") with details under "Advanced". A queue with pause, at low priority.
-
-| Output | Encoder |
-|---|---|
-| H.264, HEVC | Hardware or OS only, not x264 or x265 |
-| AV1 | Hardware, else SVT-AV1 |
-| VP9 | libvpx |
-| AAC | OS, else FFmpeg's own |
-| Opus, FLAC, WAV, MP3 | libopus, FFmpeg, FFmpeg, LAME |
-
-Also: copy the picture or frame to the clipboard; **new:** combine pictures into one PDF. Encoders load only when used, and the installer is measured again.
-
-Done when: saved files match references; no test can lose an original, also on a full disk or a killed program; each preset plays in Medium and the Windows player with sound within 20 ms.
-
-### H. Library, playlists and network
-
-- Open several files at once.
-- Internet addresses: HTTP(S), HLS, DASH, RTSP. Needs TLS in the FFmpeg build and a security review.
-- A list of everything opened, with removal of single entries; follow moved files.
-- Order as File Explorer shows it.
-- Music library with tag reading, only if users ask.
-- **New:** search the folder or playlist by name.
-- **New:** star or rate files while browsing, and move the chosen ones together.
-
-### I. Windows integration
-
-- A way from the Settings page to the default apps of Windows. File types are already registered by the installer.
-- System media controls, media keys, taskbar buttons and progress, lock screen art.
-- Quick preview: a hotkey in Explorer shows the file. Needs a small resident helper, so it is off by default.
-- Explorer thumbnails for more formats; "Convert with Medium" in the menu (with G).
-- Portable version that keeps settings beside the program.
-- Ship libass, HarfBuzz, FreeType and FriBidi with their licences.
-- **New:** "compare" two files side by side in step (S to M).
-
-### J. macOS and Linux
-
-- Build `media`, `render` and `ui` there; `core`, `images` and `platform` pass a type check, nothing has run.
-- Hardware decoding paths; keep the title bar of the system.
-- Packages: macOS universal DMG; Linux Flatpak and AppImage; one format registry feeds `Info.plist` and MIME files.
-- CI on all three systems.
-
-Done when: the same test set passes on all three.
-
-### K. Release readiness
-
-- CI that builds and tests the app: `.github/workflows/app.yml`, last passed before the newest features. Its runners have no GPU or sound device, so `.github/test.ps1` leaves out the tests that need one. `.github/workflows/release.yml` adds the installer to a published release, not yet run.
-- Screen reader support (Slint offers it only through its own window code).
-- Translations from one catalogue.
-- Signing, updates, winget.
-- Fuzzing of every parser we write.
-- About page with Slint's notice and all licences; the legal items of section 9.
-- **New:** a crash report written to a local file, sent only if the user chooses.
-
-Done when: a signed public 1.0.
-
-### Later ideas
-
-Speech-to-text subtitles on the device as an optional download; **new:** subtitle search by file beside folders already used; **new:** casting to a television, if asked for.
+Planned work is only what the [roadmap](ROADMAP.md) lists, in four sessions.
 
 ## 7. Performance targets and measurements
 
@@ -383,12 +228,12 @@ Not legal advice. **Blocker** means needed before public release.
 
 | Question | Proposed | Needed by |
 |---|---|---|
-| Redesign before macOS and Linux? | Yes, but keep every change building on all three | Track F |
+| Redesign before macOS and Linux? | Yes, but keep every change building on all three | Session 1 |
 | Left and Right for video | Change files; A and D jump (built) | settled |
-| Video conversion in 1.0 | Trim without re-encoding in 1.0, conversion after | Track G |
+| Video conversion in 1.0 | Trim without re-encoding in 1.0, conversion after | settled: the roadmap has conversion |
 | Source licence | Proprietary freeware, per StackBase policy | before the repository is public |
-| Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Track J |
-| Test hardware | A Mac, a Linux machine with AMD or Intel graphics, an HDR display | Tracks E and J |
+| Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Session 4 |
+| Test hardware | A Mac, a Linux machine with AMD or Intel graphics, an HDR display | Sessions 3 and 4 |
 | Product name | Working name for now | before release |
 
 Checked 2026-12-22: [FFmpeg legal checklist](https://ffmpeg.org/legal.html), [Slint licence](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), [HEVC Advance overview](https://accessadvance.com/wp-content/uploads/2025/07/HEVC-Advance-Program-Overview-July-2026.pdf), [MEDIUM trademark](https://trademark.justia.com/858/93/medium-85893084.html), [Microsoft's codec list](https://support.microsoft.com/en-au/windows/codecs-in-media-player-d5c2cdcd-83a2-4805-abb0-c6888138e456).
