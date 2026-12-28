@@ -22,6 +22,7 @@ $skipped = [ordered]@{
         'a_seek_matches_software'
         'changing_the_decoder_loses_and_repeats_nothing'
         'hardware_pictures_stay_on_the_gpu'
+        'hardware_keeps_closed_captions'
     )
     # It would return early anyway, and look as if it had passed.
     'Needs an NVIDIA GPU' = @(

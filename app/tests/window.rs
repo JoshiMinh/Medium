@@ -509,7 +509,8 @@ fn the_volume_stays_within_its_limits() {
         value(&text, "volume").to_string()
     };
     assert_eq!(at(&[]), "1");
-    assert_eq!(at(&["Louder"]), "1");
+    assert_eq!(at(&["Louder"]), "1.05");
+    assert_eq!(at(&["Volume=2", "Louder"]), "2");
     assert_eq!(at(&["Quieter", "Quieter"]), "0.9");
     assert_eq!(at(&["Volume=0.02", "Quieter"]), "0");
     assert_eq!(at(&["Volume=0.4", "Mute"]), "0.4, muted");
@@ -1583,9 +1584,9 @@ fn every_picture_is_first_shown_whole() {
     assert_eq!(value(&text, "zoom"), "100.0 % of 300 x 200, fits");
     let text = browse(&folder.join("1.png"), &["Zoom=3", "Next", "Previous"]);
     assert!(value(&text, "zoom").ends_with("3840 x 2160, fits"));
-    // A video has its own size, and these commands do nothing to it.
+    // A video can be enlarged and turned too.
     let text = browse(&test_media::UPRIGHT.file().unwrap(), &["Zoom=3", "Rotate"]);
-    assert_eq!(value(&text, "zoom"), "-");
+    assert_eq!(value(&text, "zoom"), "300.0 % of 640 x 360");
 }
 
 #[test]
