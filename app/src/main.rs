@@ -151,6 +151,10 @@ enum Event {
     Changed(organising::Finished),
 }
 
+/// The panel beside a picture, and the least width of a window that has it. As in main.slint.
+const SIDE_WIDTH: f64 = 332.0;
+const SIDE_FROM: f64 = 880.0;
+
 /// The file that is open or being opened.
 struct Current {
     path: PathBuf,
@@ -449,6 +453,7 @@ impl App {
             Command::SubtitleMenu => self.toggle_menu(menus::Kind::Subtitles),
             Command::ChooseSubtitles(number) => self.choose_subtitles(number),
             Command::MiniWindow => self.toggle_mini(),
+            Command::CopyProblem => self.copy_problem(),
             Command::NightMode => {
                 let on = !self.settings.is_on(Id::NightMode);
                 self.set(Id::NightMode, Value::Switch(on));
@@ -507,6 +512,21 @@ impl App {
     }
 
     /// The open picture or video and the window, if there are both.
+    /// How many pixels at the right the panel about a picture takes.
+    fn side(&self) -> u32 {
+        let Some(window) = &self.window else { return 0 };
+        let scale = window.scale_factor();
+        let is_wide = f64::from(window.inner_size().width) / scale >= SIDE_FROM;
+        let is_shown = self.shown.page == Some(Page::Picture)
+            && !self.are_settings_open()
+            && !self.panels.is_open()
+            && !self.details_rows().is_empty();
+        match is_wide && is_shown {
+            true => (SIDE_WIDTH * scale).round() as u32,
+            false => 0,
+        }
+    }
+
     fn room(&self) -> Option<Room> {
         let shape = match self.file.as_ref()?.size() {
             Some((width, height)) => Shape::image(width, height),
@@ -519,7 +539,8 @@ impl App {
                 }
             }
         };
-        let window = self.window.as_ref()?.inner_size();
+        let mut window = self.window.as_ref()?.inner_size();
+        window.width = window.width.saturating_sub(self.side());
         // A minimised window has no size.
         (window.width > 0 && window.height > 0).then(|| Room {
             shape,
@@ -679,6 +700,24 @@ impl App {
         }
         self.subtitles.next();
         self.note_subtitles();
+    }
+
+    /// Copies why the file can't be opened.
+    fn copy_problem(&mut self) {
+        if self.shown.problem.is_empty() {
+            return;
+        }
+        let text = format!("{}: {}", self.shown.name, self.shown.problem);
+        // The clipboard of the user stays as it is while a window in the background works.
+        let copied = self.options.place == Place::Desktop
+            && self
+                .window
+                .as_ref()
+                .is_some_and(|window| Os::copy_text(window, &text));
+        self.note(match copied {
+            true => tr("Copied").into(),
+            false => tr("Couldn't copy").into(),
+        });
     }
 
     pub(crate) fn note_subtitles(&mut self) {
@@ -1844,6 +1883,7 @@ impl ApplicationHandler<Event> for App {
             self.follow_details(now),
         ];
         self.follow_strip();
+        self.stage.reserve(self.side());
         self.controls.show(self.interface_state());
         match next.into_iter().flatten().min() {
             Some(_) if close_at.is_some_and(|time| time <= now) => events.exit(),

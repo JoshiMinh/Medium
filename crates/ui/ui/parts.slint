@@ -85,6 +85,7 @@ export global Icons {
     out property <Shape> trash: { lines: "M5 7h14M9 7V5h6v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12" };
     out property <Shape> private: { lines: "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 4l16 16" };
     out property <Shape> mini: { lines: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", solid: "M12 12h6v4h-6z" };
+    out property <Shape> dots: { solid: "M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM12 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM19 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z" };
     out property <Shape> folder: { lines: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" };
 }
 
@@ -212,6 +213,12 @@ export component IconButton inherits Pressable {
     height: self.width;
     border-radius: root.filled ? 12px : 8px;
 
+    // Colour alone is not enough to say what is on.
+    if Look.contrast && root.is-on: Rectangle {
+        border-width: 2px;
+        border-color: Look.accent;
+        border-radius: root.border-radius;
+    }
     Icon {
         shape: root.shape;
         width: root.filled ? 26px : 22px;

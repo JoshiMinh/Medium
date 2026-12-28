@@ -31,6 +31,8 @@ pub struct Look {
     pub accents: Option<[[u8; 3]; 2]>,
     /// Whether things may move.
     pub motion: bool,
+    /// Few colours that stand far apart.
+    pub contrast: bool,
 }
 
 impl Default for Look {
@@ -39,6 +41,7 @@ impl Default for Look {
             dark: true,
             accents: None,
             motion: true,
+            contrast: false,
         }
     }
 }

@@ -73,6 +73,8 @@ pub enum Command {
     ChooseSubtitles(usize),
     /// Makes the window small and keeps it over the others, or ends that.
     MiniWindow,
+    /// Copies why a file can't be opened.
+    CopyProblem,
     /// Opens the panel that edits the picture or trims the file, or closes it.
     Edit,
     /// Opens the panel that converts the file, or closes it.
@@ -331,6 +333,10 @@ pub struct Entry {
     pub shortcuts: &'static [Shortcut],
     pub make: Make,
 }
+
+/// Buttons that open a list or belong to one page. A search would only show them beside what
+/// does their work.
+const NOT_SEARCHED: [&str; 3] = ["Sound menu", "Subtitle menu", "Copy the details"];
 
 /// The name of the command that opens the palette.
 pub const PALETTE: &str = "Command palette";
@@ -662,6 +668,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Mini window",
         shortcuts: &[primary(Key::Letter('m'))],
         make: Make::Plain(|| Command::MiniWindow),
+    },
+    Entry {
+        name: "Copy the details",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::CopyProblem),
     },
     Entry {
         name: "Minimise",
@@ -1015,6 +1026,7 @@ pub fn search(search: &str) -> Vec<&'static str> {
     let mut found: Vec<&'static str> = COMMANDS
         .iter()
         .filter(|entry| matches!(entry.make, Make::Plain(_)) && entry.name != PALETTE)
+        .filter(|entry| !NOT_SEARCHED.contains(&entry.name))
         .map(|entry| entry.name)
         .filter(|name| has_words(name, search))
         .collect();

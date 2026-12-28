@@ -2,22 +2,30 @@
 
 mod title_bar;
 
+use std::ffi::c_void;
 use std::path::PathBuf;
 
 use medium_core::{Look, PRODUCT_NAME};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HWND};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
 use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Threading::{
     ABOVE_NORMAL_PRIORITY_CLASS, AvSetMmThreadCharacteristicsW, GetCurrentProcess,
     GetPriorityClass, NORMAL_PRIORITY_CLASS, SetPriorityClass,
 };
+use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
 };
+use windows::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
 use windows::core::w;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
@@ -107,7 +115,43 @@ impl Platform for Os {
             dark: window.theme() != Some(Theme::Light),
             accents: accents.map(|(dark, light)| [dark, light]),
             motion: motion.unwrap_or(true),
+            contrast: has_high_contrast(),
         }
+    }
+
+    #[allow(unsafe_code)] // Direct calls to Windows.
+    fn copy_text(window: &Window, text: &str) -> bool {
+        let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+            return false;
+        };
+        let window = HWND(handle.hwnd.get() as *mut c_void);
+        let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+        // Another program may hold the clipboard just now.
+        if unsafe { OpenClipboard(Some(window)) }.is_err() {
+            return false;
+        }
+        let copy = || unsafe {
+            EmptyClipboard()?;
+            let memory = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2)?;
+            let at = GlobalLock(memory).cast::<u16>();
+            if at.is_null() {
+                let _ = GlobalFree(Some(memory));
+                return Err(windows::core::Error::from_thread());
+            }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), at, wide.len());
+            // Says that it is still locked by returning an error, which is none.
+            let _ = GlobalUnlock(memory);
+            // From now on it belongs to Windows, unless it refuses it.
+            if let Err(problem) = SetClipboardData(CF_UNICODETEXT.0.into(), Some(HANDLE(memory.0)))
+            {
+                let _ = GlobalFree(Some(memory));
+                return Err(problem);
+            }
+            Ok(())
+        };
+        let copied: windows::core::Result<()> = copy();
+        let _ = unsafe { CloseClipboard() };
+        copied.is_ok()
     }
 
     #[allow(unsafe_code)] // A direct call to Windows.
@@ -162,4 +206,18 @@ impl Platform for Os {
     fn primary_key(keys: ModifiersState) -> bool {
         keys.control_key()
     }
+}
+
+/// Whether the user turned on a high contrast theme.
+#[allow(unsafe_code)] // A direct call to Windows.
+fn has_high_contrast() -> bool {
+    let size = size_of::<HIGHCONTRASTW>() as u32;
+    let mut info = HIGHCONTRASTW {
+        cbSize: size,
+        ..Default::default()
+    };
+    let at = (&raw mut info).cast::<c_void>();
+    let asked =
+        unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, size, Some(at), Default::default()) };
+    asked.is_ok() && info.dwFlags.contains(HCF_HIGHCONTRASTON)
 }

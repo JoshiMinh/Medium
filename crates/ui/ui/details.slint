@@ -1,6 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 import { Look } from "look.slint";
+import { IconButton, Icons } from "parts.slint";
 
 /// What something is called and what it says.
 export struct Detail {
@@ -11,10 +12,12 @@ export struct Detail {
 /// What the open file says about itself.
 export component Details inherits Rectangle {
     in property <[Detail]> lines;
+    /// Beside the picture, with a heading and a button that closes it.
+    in property <bool> docked;
 
     preferred-height: column.preferred-height;
-    background: Look.back.with-alpha(88%);
-    border-radius: 12px;
+    background: root.docked ? Look.panel : Look.back.with-alpha(88%);
+    border-radius: root.docked ? 0px : 12px;
     border-width: 1px;
     border-color: Look.line;
     clip: true;
@@ -26,10 +29,33 @@ export component Details inherits Rectangle {
         scroll-event(event) => { accept }
     }
 
+    if root.docked: HorizontalLayout {
+        y: 4px;
+        height: 44px;
+        padding-left: 16px;
+        padding-right: 4px;
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Details");
+            color: Look.ink;
+            font-size: Look.heading;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        IconButton {
+            command: "Details";
+            label: @tr("Close");
+            hint: @tr("Close");
+            shape: Icons.close;
+            at-edge: true;
+        }
+    }
+
     // A low window shows what fits, and the wheel moves to the rest.
     Flickable {
+        y: root.docked ? 52px : 0px;
         width: parent.width;
-        height: parent.height;
+        height: parent.height - self.y;
         content-height: column.preferred-height;
 
         column := VerticalLayout {

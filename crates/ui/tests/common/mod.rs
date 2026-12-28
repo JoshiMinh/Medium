@@ -18,6 +18,7 @@ pub const SIZE: (u32, u32) = (1280, 720);
 
 /// Nothing was opened before.
 pub const NOTHING: Recent = Recent {
+    more: None,
     cards: [None, None, None],
     private: false,
     on: true,

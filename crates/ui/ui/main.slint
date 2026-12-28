@@ -49,6 +49,8 @@ export struct Recent {
     /// How much was played, from 0 to 1. Below 0 if that doesn't matter.
     progress: float,
     is-missing: bool,
+    /// 0 for a video, 1 for music, 2 for a picture.
+    icon: int,
 }
 
 /// An empty tile, or the file that was opened last, which one click opens again.
@@ -115,7 +117,7 @@ component Start {
     in property <bool> confirms-clear;
     property <length> margin: min(80px, root.width * 6%);
     property <length> inner: root.width - 2 * root.margin;
-    property <length> wide: min(260px, (root.inner - 52px) / 3);
+    property <length> wide: min(260px, (root.inner - 26px * (root.cards.length - 1)) / max(1, root.cards.length));
     /// In a low window there is only room for the box.
     property <bool> has-cards: root.height >= 520px && root.width >= 640px;
     property <bool> has-line: root.height >= 400px;
@@ -178,7 +180,7 @@ component Start {
         spacing: 26px;
         for card[i] in root.cards: Card {
             card: card;
-            shape: i == 0 ? Icons.video : i == 1 ? Icons.music : Icons.picture;
+            shape: card.icon == 0 ? Icons.video : card.icon == 1 ? Icons.music : Icons.picture;
             wide: root.wide;
             high: min(150px, max(64px, root.height - 468px));
         }
@@ -255,6 +257,10 @@ component Problem {
                 command: "Next";
                 label: @tr("Next file");
                 shape: Icons.next;
+            }
+            TextButton {
+                command: "Copy the details";
+                shape: Icons.copy;
             }
         }
     }
@@ -399,7 +405,7 @@ component Controls {
                 vertical-alignment: center;
             }
         }
-        if root.is-picture && root.width >= 880px: HorizontalLayout {
+        if root.is-picture && root.width >= 920px: HorizontalLayout {
             padding-left: 12px;
             Text {
                 text: root.size;
@@ -419,11 +425,11 @@ component Controls {
         if root.is-picture && root.width >= 440px: Centred {
             IconButton { command: "Zoom out"; shape: Icons.less; enabled: root.zoom-part > 0; }
         }
-        if root.is-picture && root.width >= 760px: Centred {
-            padding-left: 8px;
-            padding-right: 8px;
+        if root.is-picture && root.width >= 840px: Centred {
+            padding-left: 4px;
+            padding-right: 4px;
             Slider {
-                width: 120px;
+                width: 72px;
                 value: root.zoom-part;
                 label: @tr("Zoom");
                 value-text: root.scale;
@@ -505,6 +511,15 @@ component Controls {
         }
         if root.mini || (root.width >= 640px && !root.fills-screen): Centred {
             IconButton { command: "Mini window"; shape: Icons.mini; is-on: root.mini; }
+        }
+        // What has no room here is in the list of commands.
+        if root.width < 640px && !root.mini: Centred {
+            IconButton {
+                command: "Command palette";
+                label: @tr("More commands");
+                hint: @tr("More commands");
+                shape: Icons.dots;
+            }
         }
         Centred {
             IconButton {
@@ -663,6 +678,11 @@ export component Main inherits Window {
             0px);
     }
 
+    /// In a wide window, what a picture says about itself stands beside it. The renderer leaves
+    /// the same room, see `SIDE_WIDTH`.
+    property <bool> has-side: root.page == Page.picture && root.details.length > 0 && root.width >= 880px && !root.editing;
+    property <length> side: root.has-side ? 332px : 0px;
+
     property <bool> over-picture: root.page == Page.video || root.page == Page.picture;
     property <bool> has-controls: (root.over-picture || root.page == Page.sound) && !root.editing;
 
@@ -754,7 +774,8 @@ export component Main inherits Window {
     }
 
     if root.has-controls: Rectangle {
-        width: 100%;
+        x: 0;
+        width: root.width - root.side;
         height: 100%;
         opacity: root.awake ? 1 : 0;
         animate opacity { duration: Look.fade; }
@@ -819,9 +840,9 @@ export component Main inherits Window {
         }
         // After the buttons, which the keyboard reaches first.
         if root.has-strip: Rectangle {
-            x: (root.width - self.width) / 2;
+            x: (parent.width - self.width) / 2;
             y: root.height - 180px;
-            width: min(880px, root.width - (root.width < 640px ? 16px : 40px));
+            width: min(880px, parent.width - (root.width < 640px ? 16px : 40px));
             height: 80px;
             border-radius: 16px;
             border-width: 1px;
@@ -829,9 +850,9 @@ export component Main inherits Window {
             background: Look.dock;
         }
         if root.has-strip: Filmstrip {
-            x: (root.width - self.width) / 2;
+            x: (parent.width - self.width) / 2;
             y: root.height - 178px;
-            width: min(872px, root.width - (root.width < 640px ? 24px : 48px));
+            width: min(872px, parent.width - (root.width < 640px ? 24px : 48px));
             height: 76px;
             // Hidden, it leaves the wheel to the picture.
             enabled: root.awake;
@@ -913,7 +934,7 @@ export component Main inherits Window {
 
     // Over the lyrics, because someone asked for it just now.
     if (root.page == Page.picture || root.page == Page.video || root.page == Page.sound)
-        && !root.editing && root.details.length > 0: Details {
+        && !root.editing && !root.has-side && root.details.length > 0: Details {
         property <length> margin: 16px;
         // Beside music, the queue has the right side.
         x: root.page == Page.sound ? self.margin : root.width - self.width - self.margin;
@@ -921,6 +942,15 @@ export component Main inherits Window {
         width: min(320px, root.width - 2 * self.margin);
         // Above the strip and the controls.
         height: min(self.preferred-height, root.height - self.y - 188px);
+        lines: root.details;
+    }
+
+    if root.has-side: Details {
+        docked: true;
+        x: root.width - self.width;
+        y: root.fills-screen ? 0px : root.bar;
+        width: root.side;
+        height: root.height - self.y;
         lines: root.details;
     }
 

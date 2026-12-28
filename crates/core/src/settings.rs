@@ -95,7 +95,12 @@ pub const SETTINGS: &[Entry] = &[
         detail: "Controls over videos and pictures are always dark.",
         section: LOOKS,
         level: Level::Short,
-        kind: Kind::Choice(&[("system", "System"), ("light", "Light"), ("dark", "Dark")]),
+        kind: Kind::Choice(&[
+            ("system", "System"),
+            ("light", "Light"),
+            ("dark", "Dark"),
+            ("contrast", "High contrast"),
+        ]),
     },
     Entry {
         id: Id::Language,
@@ -567,21 +572,23 @@ impl Settings {
     /// Whether the user wants a dark or a light interface, whatever the system does.
     pub fn dark(&self) -> Option<bool> {
         match self.choice(Id::Theme) {
-            "dark" => Some(true),
+            "dark" | "contrast" => Some(true),
             "light" => Some(false),
             _ => None,
         }
     }
 
-    /// What the system wants, except where the user wants something else.
     /// The language that the user chose, or nothing to follow the system.
     pub fn chosen_language(&self) -> Option<&'static str> {
         Some(self.choice(Id::Language)).filter(|code| *code != "system")
     }
 
+    /// What the system wants, except where the user wants something else.
     pub fn look(&self, system: Look) -> Look {
+        let contrast = system.contrast || self.choice(Id::Theme) == "contrast";
         Look {
-            dark: self.dark().unwrap_or(system.dark),
+            contrast,
+            dark: contrast || self.dark().unwrap_or(system.dark),
             motion: system.motion && self.choice(Id::Motion) != "off",
             ..system
         }
@@ -738,6 +745,7 @@ mod tests {
     #[test]
     fn the_user_decides_before_the_system() {
         let system = Look {
+            contrast: false,
             dark: true,
             accents: None,
             motion: true,
@@ -751,6 +759,7 @@ mod tests {
         // Nothing here can bring back motion that the system doesn't want.
         settings.set(Id::Motion, Value::Choice(0));
         let calm = Look {
+            contrast: false,
             motion: false,
             ..system
         };

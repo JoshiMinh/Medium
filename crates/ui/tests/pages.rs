@@ -22,6 +22,7 @@ use medium_ui::{
 };
 
 const LOOK: Look = Look {
+    contrast: false,
     dark: true,
     accents: None,
     // Otherwise the tests would have to wait.
@@ -57,8 +58,9 @@ fn buttons_run_their_commands() {
     for (x, command) in [
         (LEFT + 24.0, Command::PlayOrPause),
         (right, Command::FullScreen),
-        (right - 48.0, Command::Settings),
-        (right - 2.0 * 48.0, Command::ChooseFile),
+        (right - 48.0, Command::MiniWindow),
+        (right - 2.0 * 48.0, Command::Settings),
+        (right - 3.0 * 48.0, Command::ChooseFile),
     ] {
         assert_eq!(click(&drawing, x, ROW), [Action::Run(command)]);
     }
@@ -157,7 +159,7 @@ fn the_keyboard_reaches_the_window_buttons_last() {
         title_bar: true,
         ..VIDEO
     });
-    let commands = (0..10).flat_map(|_| {
+    let commands = (0..11).flat_map(|_| {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         drawing.interface.take_actions()
@@ -169,7 +171,7 @@ fn the_keyboard_reaches_the_window_buttons_last() {
         Command::Maximise,
         Command::Quit,
     ];
-    assert_eq!(commands[6..], last.map(Action::Run));
+    assert_eq!(commands[7..], last.map(Action::Run));
 }
 
 #[test]
@@ -213,8 +215,8 @@ fn the_seek_bar_follows_the_pointer() {
 #[test]
 fn the_volume_slider_sets_the_volume() {
     let drawing = open(&VIDEO);
-    // Its middle: 88 wide, with 16 and five buttons of 44 and gaps of 4 to its right.
-    let x = SIZE.0 as f64 - LEFT - 5.0 * 48.0 - 16.0 - 44.0;
+    // Its middle: 88 wide, with 16 and six buttons of 44 and gaps of 4 to its right.
+    let x = SIZE.0 as f64 - LEFT - 6.0 * 48.0 - 16.0 - 44.0;
     let actions = click(&drawing, x, ROW);
     let Some(Action::Run(Command::SetVolume(volume))) = actions.first() else {
         panic!("{actions:?}");
@@ -226,7 +228,7 @@ fn the_volume_slider_sets_the_volume() {
 fn the_keyboard_reaches_every_button() {
     let drawing = open(&VIDEO);
     let mut found = Vec::new();
-    for _ in 0..7 {
+    for _ in 0..8 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
@@ -238,13 +240,14 @@ fn the_keyboard_reaches_every_button() {
         Command::Convert,
         Command::ChooseFile,
         Command::Settings,
+        Command::MiniWindow,
         Command::FullScreen,
     ];
     assert_eq!(found, expected.map(Action::Run));
     drawing.interface.move_focus(true);
     drawing.interface.press_focused();
     let back = drawing.interface.take_actions();
-    assert_eq!(back, [Action::Run(Command::Settings)]);
+    assert_eq!(back, [Action::Run(Command::MiniWindow)]);
 }
 
 fn start(recent: &Recent) -> View<'_> {
@@ -262,18 +265,18 @@ const LINE: f64 = SIZE.1 as f64 - 34.0;
 fn the_start_page_opens_what_was_opened_before() {
     let drawing = open(&start(&RECENT));
     let cards = [
-        (760.0, Kind::Video),
-        (1016.0, Kind::Audio),
-        (1172.0, Kind::Picture),
+        (207.0, Kind::Video),
+        (493.0, Kind::Audio),
+        (779.0, Kind::Picture),
     ];
     for (x, kind) in cards {
         let action = [Action::Run(Command::OpenRecent(kind))];
         assert_eq!(click(&drawing, x, 360.0), action);
     }
     for (x, action) in [
-        (879.0, vec![Action::Run(Command::PrivateMode)]),
-        (997.0, vec![Action::Run(Command::ClearHistory)]),
-        (1121.0, set("history=off")),
+        (735.0, vec![Action::Run(Command::PrivateMode)]),
+        (875.0, vec![Action::Run(Command::ClearHistory)]),
+        (1025.0, set("history=off")),
     ] {
         assert_eq!(click(&drawing, x, LINE), action);
     }
@@ -288,7 +291,7 @@ fn the_start_page_opens_what_was_opened_before() {
         ..NOTHING
     };
     drawing.interface.show(&start(&off), &LOOK);
-    assert_eq!(click(&drawing, 1121.0, LINE), set("history=on"));
+    assert_eq!(click(&drawing, 1025.0, LINE), set("history=on"));
 }
 
 #[test]
@@ -302,7 +305,6 @@ fn the_keyboard_reaches_the_cards_and_the_line_below() {
     }
     let mut expected: Vec<Action> = [
         Command::ChooseFile,
-        Command::Settings,
         Command::OpenRecent(Kind::Video),
         Command::OpenRecent(Kind::Audio),
         Command::OpenRecent(Kind::Picture),
@@ -312,6 +314,7 @@ fn the_keyboard_reaches_the_cards_and_the_line_below() {
     .map(Action::Run)
     .into();
     expected.extend(set("history=off"));
+    expected.push(Action::Run(Command::Settings));
     assert_eq!(found, expected);
 }
 
@@ -429,10 +432,7 @@ fn sound_tracks_and_subtitles_have_buttons() {
         ..VIDEO
     });
     let right = SIZE.0 as f64 - LEFT - 22.0;
-    for (number, command) in [
-        (5.0, Command::NextSoundTrack),
-        (6.0, Command::NextSubtitles),
-    ] {
+    for (number, command) in [(6.0, Command::SoundMenu), (7.0, Command::SubtitleMenu)] {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
     }
@@ -485,7 +485,7 @@ fn music_can_be_shuffled_and_repeated() {
     let mut queue = album(3);
     let drawing = open(&playing(&queue));
     let right = SIZE.0 as f64 - LEFT - 22.0;
-    for (number, command) in [(5.0, Command::Repeat), (6.0, Command::Shuffle)] {
+    for (number, command) in [(6.0, Command::Repeat), (7.0, Command::Shuffle)] {
         let action = [Action::Run(command)];
         assert_eq!(click(&drawing, right - number * 48.0, ROW), action);
     }
@@ -688,7 +688,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
     let drawing = open(&enlarged);
     let mut found = Vec::new();
     // Past the buttons of the folder.
-    for _ in 0..10 {
+    for _ in 0..11 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
@@ -703,6 +703,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
         Command::Edit,
         Command::ChooseFile,
         Command::Settings,
+        Command::MiniWindow,
         Command::FullScreen,
     ];
     assert_eq!(found, expected.map(Action::Run));
@@ -818,8 +819,8 @@ fn the_keyboard_reaches_the_thumbnails_and_stays_with_the_file() {
         drawing.interface.take_actions()
     };
     let play = |number| [Action::Run(Command::PlayEntry(number))];
-    // After the buttons. A picture that fits can't get smaller, so there are nine.
-    let buttons: Vec<_> = (0..9).flat_map(|_| next()).collect();
+    // After the buttons. A picture that fits can't get smaller, so there are ten.
+    let buttons: Vec<_> = (0..10).flat_map(|_| next()).collect();
     assert_eq!(buttons.last(), Some(&Action::Run(Command::FullScreen)));
     for number in 3..=6 {
         assert_eq!(next(), play(number));

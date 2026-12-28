@@ -98,6 +98,7 @@ fn run(
                 clear,
                 cover,
                 lens,
+                side,
                 overlay,
                 frame,
                 generation,
@@ -108,6 +109,7 @@ fn run(
                 if let Some(cover) = cover {
                     screen.cover(cover.as_ref());
                 }
+                screen.reserve(side);
                 if let Some(lens) = lens {
                     screen.look(lens);
                 }

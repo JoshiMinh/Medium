@@ -1,12 +1,12 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. The code of session 1 is written, but the last part (mini window, track menus, new first and error screens, rounded panels, Vietnamese) has not been built or tested yet. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. The code of session 1 is written; it still has to be tried by hand on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 
 ## Session 1: Interface
 
-- Build and test the last part, on Linux and then by hand on Windows.
+- Try the last part by hand on Windows.
 
 ## Session 2: File conversion and saving
 

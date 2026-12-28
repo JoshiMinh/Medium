@@ -84,6 +84,32 @@ pub trait Platform {
         }
     }
 
+    /// Puts a text on the clipboard. Returns whether that worked.
+    fn copy_text(_: &Window, text: &str) -> bool {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        // The programs of Wayland and X11, if one of them is installed.
+        [
+            ["wl-copy", "--type=text/plain"],
+            ["xclip", "-selection=clipboard"],
+        ]
+        .into_iter()
+        .any(|[program, argument]| {
+            let child = Command::new(program)
+                .arg(argument)
+                .stdin(Stdio::piped())
+                .spawn();
+            let Ok(mut child) = child else {
+                return false;
+            };
+            let input = child.stdin.take();
+            let written = input.is_some_and(|mut input| input.write_all(text.as_bytes()).is_ok());
+            // It may stay to hand the text on, so nobody waits for it here.
+            std::thread::spawn(move || child.wait());
+            written
+        })
+    }
+
     /// The language of the user, such as "vi-VN", if the system says.
     fn language() -> Option<String> {
         ["LC_ALL", "LC_MESSAGES", "LANG"]

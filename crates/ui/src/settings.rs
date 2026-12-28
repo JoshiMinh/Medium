@@ -255,7 +255,7 @@ mod tests {
     fn the_search_finds_every_word_everywhere() {
         assert_eq!(found("subtitle size", false), ["subtitle-size"]);
         assert_eq!(found("  WHEEL ", false), ["volume-step"]);
-        let languages = ["sound-language", "subtitle-language"];
+        let languages = ["language", "sound-language", "subtitle-language"];
         assert_eq!(found("lang", false), languages);
         assert!(found("nothing like this", true).is_empty());
     }

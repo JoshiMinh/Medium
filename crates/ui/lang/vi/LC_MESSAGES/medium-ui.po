@@ -889,3 +889,18 @@ msgstr "Tốc độ bit tiếng"
 
 msgid "Problem"
 msgstr "Sự cố"
+
+msgid "High contrast"
+msgstr "Tương phản cao"
+
+msgid "More commands"
+msgstr "Thêm lệnh"
+
+msgid "Copy the details"
+msgstr "Sao chép chi tiết"
+
+msgid "Copied"
+msgstr "Đã sao chép"
+
+msgid "Couldn't copy"
+msgstr "Không sao chép được"

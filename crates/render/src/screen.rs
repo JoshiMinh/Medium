@@ -20,6 +20,8 @@ pub struct Screen {
     compositor: Compositor,
     picture: Option<Picture>,
     lens: Lens,
+    /// Pixels at the right that the picture leaves free.
+    side: u32,
     overlay: Option<PreparedOverlay>,
     layer: Option<PreparedLayer>,
     /// Whether the surface has the size of `config`.
@@ -56,6 +58,7 @@ impl Screen {
             config,
             picture: None,
             lens: Lens::default(),
+            side: 0,
             overlay: None,
             layer: None,
             is_configured: false,
@@ -103,6 +106,11 @@ impl Screen {
         self.lens = lens;
     }
 
+    /// Keeps the picture out of this many pixels at the right.
+    pub fn reserve(&mut self, side: u32) {
+        self.side = side;
+    }
+
     /// Sets what lies on the picture and belongs to it, or nothing.
     pub fn lay_on(&mut self, overlay: Option<&Overlay>) {
         self.overlay = overlay.map(|overlay| self.compositor.prepare_overlay(overlay));
@@ -137,7 +145,10 @@ impl Screen {
         };
         let view = target.texture.create_view(&Default::default());
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        let size = (self.config.width, self.config.height);
+        let size = (
+            self.config.width.saturating_sub(self.side).max(1),
+            self.config.height,
+        );
         let picture = self.picture.as_ref().map(|picture| (picture, &self.lens));
         let (overlay, layer) = (self.overlay.as_ref(), self.layer.as_ref());
         self.compositor

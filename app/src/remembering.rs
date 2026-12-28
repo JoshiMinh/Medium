@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use medium_core::formats::{self, Kind};
-use medium_core::history::{Change, Record};
+use medium_core::history::{Card, Change, Record};
 use medium_core::playlist::Entry;
 use medium_core::settings::Id;
 use medium_ui::{Page, Recent};
@@ -239,6 +239,7 @@ impl App {
         };
         Recent {
             cards: RECENT.map(card),
+            more: self.another_recent(),
             private: self.private,
             on: self.settings.is_on(Id::History),
             any: !self.history.known().is_empty() || !self.bookmarks.is_empty(),
@@ -246,13 +247,30 @@ impl App {
         }
     }
 
+    /// The newest of what the three cards don't show.
+    fn another_recent(&self) -> Option<(Kind, String, Card)> {
+        if !self.remembers() {
+            return None;
+        }
+        let known = self.history.known();
+        let shown = RECENT.map(|kind| known.newest(kind).map(|record| record.source()));
+        let others = known.records().iter();
+        let others = others.filter(|record| !shown.contains(&Some(record.source())));
+        let record = others.max_by_key(|record| record.opened)?;
+        let mut card = record.card();
+        card.is_missing = self.missing.iter().any(|path| path == record.source());
+        let path = record.source().to_str()?.to_string();
+        Some((record.kind, path, card))
+    }
+
     /// Looks on other threads whether the files of the cards are still there. A drive that is not
     /// connected can take long to say no.
     pub fn check_recent(&self) {
-        for kind in RECENT {
-            let Some(path) = self.recent_path(kind) else {
-                continue;
-            };
+        let more = self
+            .another_recent()
+            .map(|(_, path, _)| PathBuf::from(path));
+        let paths = RECENT.into_iter().filter_map(|kind| self.recent_path(kind));
+        for path in paths.chain(more) {
             let events = self.events.clone();
             std::thread::spawn(move || {
                 if !path.exists() {

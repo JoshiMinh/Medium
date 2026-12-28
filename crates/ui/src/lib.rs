@@ -67,6 +67,9 @@ use window::Canvas;
 /// Used where the system has no accent colour. For dark and for light backgrounds.
 const ACCENTS: [[u8; 3]; 2] = [[0x60, 0xCD, 0xFF], [0x00, 0x5F, 0xB8]];
 
+/// In high contrast, the same everywhere.
+const CONTRAST_ACCENT: [u8; 3] = [0xFF, 0xFF, 0x00];
+
 /// Time between two images of an animation.
 const ANIMATION_STEP: Duration = Duration::from_millis(16);
 
@@ -192,6 +195,8 @@ pub struct Preview {
 pub struct Recent {
     /// Video, music and pictures.
     pub cards: [Option<Card>; 3],
+    /// The newest of what none of them shows: its kind, the file that opens it, and its card.
+    pub more: Option<(Kind, String, Card)>,
     /// Nothing is remembered for a while.
     pub private: bool,
     /// The history is turned on.
@@ -454,9 +459,13 @@ impl Interface {
         // While a file opens, there is the picture before it, or black.
         let over_picture = matches!(view.page, Page::Video | Page::Picture | Page::Opening);
         let dark = look.dark || over_picture;
-        let [red, green, blue] = look.accents.unwrap_or(ACCENTS)[usize::from(!dark)];
+        let [red, green, blue] = match look.contrast {
+            true => CONTRAST_ACCENT,
+            false => look.accents.unwrap_or(ACCENTS)[usize::from(!dark)],
+        };
         let colors = main.global::<generated::Look>();
         colors.set_dark(dark);
+        colors.set_contrast(look.contrast);
         colors.set_accent(slint::Color::from_rgb_u8(red, green, blue));
         colors.set_motion(look.motion);
 
@@ -611,9 +620,25 @@ impl Interface {
                 },
                 progress: card.progress.unwrap_or(-1.0) as f32,
                 is_missing: card.is_missing,
+                icon: 0,
             }
         };
-        let cards: Vec<_> = kinds.into_iter().zip(&recent.cards).map(card).collect();
+        let mut cards: Vec<_> = kinds.into_iter().zip(&recent.cards).map(card).collect();
+        for (number, shown) in cards.iter_mut().enumerate() {
+            shown.icon = number as i32;
+        }
+        if let Some((kind, path, more)) = &recent.more {
+            let number = match kind {
+                Kind::Video => 0,
+                Kind::Audio => 1,
+                _ => 2,
+            };
+            let names = kinds[number];
+            let mut shown = card((names, &Some(more.clone())));
+            shown.icon = number as i32;
+            shown.command = format!("Open={path}").into();
+            cards.push(shown);
+        }
         main.set_cards(ModelRc::new(VecModel::from(cards)));
         main.set_private_mode(recent.private);
         main.set_history_on(recent.on);

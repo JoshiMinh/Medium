@@ -4,23 +4,25 @@
 export global Look {
     in property <bool> dark: true;
     in property <color> accent: #60cdff;
+    /// Black, white and yellow.
+    in property <bool> contrast;
     /// No motion if the system asks for it.
     in property <bool> motion: true;
 
-    out property <color> back: dark ? #18181b : #fafafa;
-    out property <color> panel: dark ? #27272a : #ececef;
-    out property <color> line: dark ? #3f3f46 : #d4d4d8;
-    out property <color> ink: dark ? #fafafa : #18181b;
-    out property <color> quiet: dark ? #b4b4bc : #52525b;
+    out property <color> back: contrast ? #000000 : dark ? #18181b : #fafafa;
+    out property <color> panel: contrast ? #000000 : dark ? #27272a : #ececef;
+    out property <color> line: contrast ? #ffffff : dark ? #3f3f46 : #d4d4d8;
+    out property <color> ink: contrast ? #ffffff : dark ? #fafafa : #18181b;
+    out property <color> quiet: contrast ? #ffffff : dark ? #b4b4bc : #52525b;
     /// Places that the user marked, unlike anything else on the seek bar.
-    out property <color> bookmark: dark ? #fbbf24 : #b45309;
+    out property <color> bookmark: contrast ? #00ffff : dark ? #fbbf24 : #b45309;
     /// The part of a slider that is not filled. Also visible over pictures.
-    out property <color> track: dark ? #fafafa57 : #18181b38;
+    out property <color> track: contrast ? #ffffff99 : dark ? #fafafa57 : #18181b38;
     out property <color> hover: ink.with-alpha(14%);
     out property <color> press: ink.with-alpha(24%);
     out property <color> shade: #09090bdb;
     /// What floating controls and panels lie on.
-    out property <color> dock: dark ? #18181bf0 : #fffffff2;
+    out property <color> dock: contrast ? #000000 : dark ? #18181bf0 : #fffffff2;
 
     out property <duration> fade: motion ? 150ms : 0ms;
 

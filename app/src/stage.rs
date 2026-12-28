@@ -133,6 +133,8 @@ struct State {
     lens: Lens,
     /// The render thread doesn't know the lens yet.
     lens_changed: bool,
+    /// Pixels at the right that the picture leaves free.
+    side: u32,
     /// Styled subtitles, which must fit the picture exactly.
     overlays: Overlays,
     resize: Option<(u32, u32)>,
@@ -162,6 +164,7 @@ pub enum Task {
         cover: Option<Option<Layer>>,
         /// How to look at the picture from now on, if that may have changed.
         lens: Option<Lens>,
+        side: u32,
         /// What to lay on the picture from now on, if that changed.
         overlay: Option<Option<Arc<Overlay>>>,
         frame: Option<Frame>,
@@ -305,6 +308,15 @@ impl Stage {
         (state.lens, state.lens_changed) = (lens, true);
         state.stats.look_asked.get_or_insert_with(Instant::now);
         self.task.notify_one();
+    }
+
+    /// Leaves room beside the picture.
+    pub fn reserve(&self, side: u32) {
+        let mut state = self.state();
+        if state.side != side {
+            (state.side, state.lens_changed) = (side, true);
+            self.task.notify_one();
+        }
     }
 
     /// The last lens was drawn.
@@ -618,6 +630,7 @@ impl Stage {
                     clear,
                     cover: state.cover.take(),
                     lens: looks.then_some(state.lens),
+                    side: state.side,
                     overlay,
                     frame,
                     generation,
