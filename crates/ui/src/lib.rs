@@ -132,6 +132,8 @@ pub struct View<'a> {
     pub strip: &'a [Tile],
     /// The lines of the panel about a picture. Empty while it is closed.
     pub details: &'a [Row],
+    /// The picture is faded to black, between two of a slideshow.
+    pub faded: bool,
     /// For the page that changes them.
     pub settings: Option<&'a Settings>,
     /// What a command just did. Empty if there is nothing to say.
@@ -467,6 +469,7 @@ impl Interface {
         self.lyrics.show(main, view.lyrics, view.lyrics_time);
         self.editor.show(main, view.editor);
         self.details.show(main, view.details);
+        main.set_faded(view.faded);
         let number = view.preview.map_or(0, |preview| preview.number);
         if self.preview.replace(number) != number {
             let picture = view.preview.map(|preview| {
@@ -657,7 +660,7 @@ impl Interface {
         let has_more = !self.subtitles.borrow().is_empty()
             || !main.get_note().is_empty()
             || self.details.is_open();
-        let is_asking = main.get_dropping() || main.get_renaming();
+        let is_asking = main.get_dropping() || main.get_renaming() || main.get_faded();
         nothing && !has_more && !is_asking && is_settled
     }
 

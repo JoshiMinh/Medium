@@ -623,7 +623,7 @@ fn the_settings_scroll_to_what_has_the_keyboard() {
     assert!(drawing.draw());
     let blue = |pixels: &[u8]| {
         // The frame around it has the colour of the accent, and nothing else down there does.
-        let rows = pixels.chunks(SIZE.0 as usize * 4).skip(600);
+        let rows = pixels.chunks(SIZE.0 as usize * 4).skip(640);
         rows.flat_map(|row| row.chunks(4))
             .filter(|pixel| pixel[0] < 110 && pixel[1] > 190 && pixel[2] > 240)
             .count()
@@ -995,6 +995,30 @@ fn the_panel_with_details_stays_while_the_controls_hide() {
     assert_eq!(click(&drawing, 1000.0, 50.0), []);
     assert_eq!(click(&drawing, 1000.0, 50.0), []);
     drawing.interface.show(&asleep, &LOOK);
+    drawing.draw();
+    assert!(drawing.interface.is_invisible());
+}
+
+#[test]
+fn a_faded_picture_is_black_also_while_the_controls_hide() {
+    let asleep = View {
+        awake: false,
+        ..PICTURE.clone()
+    };
+    let faded = View {
+        faded: true,
+        ..asleep.clone()
+    };
+    let without_motion = Look {
+        motion: false,
+        ..LOOK
+    };
+    let mut drawing = open(&asleep);
+    drawing.interface.show(&faded, &without_motion);
+    drawing.draw();
+    assert!(!drawing.interface.is_invisible());
+    assert_eq!(drawing.pixels()[..4], [0, 0, 0, 255]);
+    drawing.interface.show(&asleep, &without_motion);
     drawing.draw();
     assert!(drawing.interface.is_invisible());
 }

@@ -28,6 +28,7 @@ mod previews;
 mod remembering;
 mod rendering;
 mod repeating;
+mod slideshow;
 mod sound;
 mod stage;
 mod stepping;
@@ -245,6 +246,7 @@ struct App {
     previews: previews::Previews,
     /// The panel about the open picture.
     details: details::Panel,
+    slideshow: slideshow::Slideshow,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
@@ -311,7 +313,11 @@ impl App {
         if self.panels.is_open() && !panels::allows(&command) {
             return;
         }
+        if self.slideshow_takes(&command) {
+            return;
+        }
         match command {
+            Command::Slideshow => self.toggle_slideshow(),
             Command::Edit => self.toggle_panel(false),
             Command::Convert => self.toggle_panel(true),
             Command::Details => self.toggle_details(),
@@ -1091,6 +1097,7 @@ impl App {
             zoom: self.zoom(),
             strip: self.filmstrip.tiles(),
             details: self.details_rows(),
+            faded: self.slideshow.is_dark(),
             settings: self.settings,
             note: self.note.clone(),
             // Only these pages show it, and it takes a moment to gather.
@@ -1263,6 +1270,7 @@ impl App {
             ),
             ("subtitle text", text),
             ("part", self.describe_part()),
+            ("slideshow", self.slideshow.is_running().to_string()),
             ("subtitle changes", stats.subtitle_changes.to_string()),
             (
                 "latest subtitle",
@@ -1738,6 +1746,7 @@ impl ApplicationHandler<Event> for App {
             self.follow_drag(now),
             self.follow_part(now),
             self.follow_songs(now),
+            self.follow_slideshow(now),
         ];
         self.follow_strip();
         self.follow_details();
@@ -1827,6 +1836,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         previews: Default::default(),
         panels: Default::default(),
         details: Default::default(),
+        slideshow: Default::default(),
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,

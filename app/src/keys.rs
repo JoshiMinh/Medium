@@ -50,6 +50,7 @@ pub fn translate(key: &Pressed) -> Option<Key> {
         Pressed::Named(NamedKey::Escape) => Some(Key::Escape),
         Pressed::Named(NamedKey::Delete) => Some(Key::Delete),
         Pressed::Named(NamedKey::F2) => Some(Key::Function(2)),
+        Pressed::Named(NamedKey::F5) => Some(Key::Function(5)),
         Pressed::Named(NamedKey::F6) => Some(Key::Function(6)),
         Pressed::Named(NamedKey::F11) => Some(Key::Function(11)),
         Pressed::Character(text) => {

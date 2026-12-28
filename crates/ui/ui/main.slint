@@ -549,6 +549,8 @@ export component Main inherits Window {
     in property <bool> strip-has-current;
     /// The lines of the panel about the open picture. Empty while it is closed.
     in property <[Detail]> details;
+    /// The picture fades to black, between two of a slideshow.
+    in property <bool> faded;
     in property <[Setting]> settings;
     in-out property <string> settings-search;
     in-out property <bool> all-settings;
@@ -634,6 +636,13 @@ export component Main inherits Window {
         y: (root.height - 104px - self.height) / 2;
         width: root.has-queue ? root.width * 45% : root.width * 85%;
         text: root.name;
+    }
+
+    // Under the controls, which stay visible.
+    if root.over-picture: Rectangle {
+        background: black;
+        opacity: root.faded ? 1 : 0;
+        animate opacity { duration: Look.fade; }
     }
 
     // The shade behind the controls. Subtitles lie over it, but under everything that takes clicks.

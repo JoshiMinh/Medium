@@ -93,6 +93,8 @@ pub enum Command {
     Minimise,
     /// Makes the window as large as the display allows, or as large as before.
     Maximise,
+    /// Shows the pictures of the folder or playlist one after another, or stops that.
+    Slideshow,
     /// Shows what the file of a picture says about it, or hides that.
     Details,
     /// Opens or closes the settings.
@@ -532,6 +534,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Details",
         shortcuts: &[plain(Key::Letter('i'))],
         make: Make::Plain(|| Command::Details),
+    },
+    Entry {
+        name: "Slideshow",
+        shortcuts: &[plain(Key::Function(5))],
+        make: Make::Plain(|| Command::Slideshow),
     },
     Entry {
         name: "Full screen",

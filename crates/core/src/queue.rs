@@ -146,6 +146,18 @@ impl Queue {
             .map(|(at, _)| at + 1)
     }
 
+    /// The number of the next entry that is wanted, counted from 1, in the order of playing. After
+    /// the last one, it looks from the first again. The open entry doesn't count.
+    pub fn next_round(&self, is_wanted: impl Fn(&Entry) -> bool) -> Option<usize> {
+        let order = |at: usize| self.order.as_ref().map_or(at, |order| order[at]);
+        let count = self.entries.len();
+        let here = (0..count).find(|at| order(*at) == self.at)?;
+        (1..count)
+            .map(|step| order((here + step) % count))
+            .find(|at| self.entries.get(*at).is_some_and(&is_wanted))
+            .map(|at| at + 1)
+    }
+
     pub fn is_shuffled(&self) -> bool {
         self.order.is_some()
     }
@@ -353,6 +365,27 @@ mod tests {
         queue.add(Entry::file("4.mp3".into()));
         assert_eq!(names(&queue), ["3", "2", "4"]);
         assert_eq!(queue.current().map(Entry::name), Some("2".into()));
+    }
+
+    #[test]
+    fn looks_for_an_entry_all_the_way_round() {
+        let mut queue = Queue::default();
+        assert_eq!(queue.next_round(|_| true), None);
+        queue.show_folder(folder(false, 1));
+        assert_eq!(queue.next_round(|_| true), Some(3));
+        assert_eq!(queue.next_round(|e| e.path == Path::new("1")), Some(1));
+        // The open one doesn't count.
+        assert_eq!(queue.next_round(|e| e.path == Path::new("2")), None);
+        queue.show_playlist(playlist(5));
+        queue.toggle_shuffle();
+        let mut found = vec![1];
+        for _ in 1..5 {
+            let next = queue.next_round(|_| true).unwrap();
+            queue.go_to(next);
+            found.push(next);
+        }
+        found.sort();
+        assert_eq!(found, [1, 2, 3, 4, 5]);
     }
 
     #[test]
