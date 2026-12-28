@@ -53,8 +53,6 @@ jobs:
       FFMPEG_TOOL_SHA256: 1a86f2c8b51b4990ae9a0b0f8bd4f345f5c79389d293ac3fda128a58ec507b16
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Install Rust
         run: |
@@ -176,9 +174,10 @@ jobs:
           path: target/media/*.*
           key: media-${{ env.FFMPEG_TOOL_SHA256 }}-${{ hashFiles('tools/test-media/src/**') }}
 
-      # Temporary, in place of building and testing.
-      - name: Diagnose
+      - name: Build
+        run: cargo build --workspace --locked ${{ env.TESTING == 'true' && '--all-targets' || '' }}
+
+      - name: Test
+        if: env.TESTING == 'true'
         shell: pwsh
-        run: |
-          Copy-Item .github\diagnose.ps1 "$env:RUNNER_TEMP\diagnose.ps1"
-          & "$env:RUNNER_TEMP\diagnose.ps1"
+        run: ./.github/test.ps1
