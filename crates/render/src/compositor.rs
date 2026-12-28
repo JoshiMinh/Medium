@@ -3,7 +3,7 @@
 //! Turns decoded pictures into red, green and blue, and fits them into a target.
 
 use medium_images::Image;
-use medium_media::{Chroma, Frame, Layout, Pixels, Plane};
+use medium_media::{Chroma, Frame, Layout, Pixels, Plane, Transfer};
 use wgpu::{TextureAspect, TextureFormat};
 
 use crate::Layer;
@@ -32,6 +32,8 @@ pub struct Compositor {
     device: wgpu::Device,
     queue: wgpu::Queue,
     video: wgpu::RenderPipeline,
+    /// The same for HDR, which it maps to SDR. SDR video does not pay for it.
+    hdr: wgpu::RenderPipeline,
     image: wgpu::RenderPipeline,
     /// Draws an image over what is there.
     layer: wgpu::RenderPipeline,
@@ -98,10 +100,15 @@ struct Params {
     used: [f32; 2],
     pixel: [f32; 2],
     together: f32,
-    unused: f32,
+    /// 1 for HLG, 0 for PQ. Only HDR reads this and what follows `down`.
+    hlg: f32,
     start: [f32; 2],
     across: [f32; 2],
     down: [f32; 2],
+    peak: f32,
+    wide: f32,
+    /// The shader's size is a multiple of 16.
+    end: [f32; 2],
 }
 
 impl Params {
@@ -111,10 +118,13 @@ impl Params {
         used: [1.0; 2],
         pixel: [0.0; 2],
         together: 0.0,
-        unused: 0.0,
+        hlg: 0.0,
         start: [0.0; 2],
         across: [1.0, 0.0],
         down: [0.0, 1.0],
+        peak: 0.0,
+        wide: 0.0,
+        end: [0.0; 2],
     };
 }
 
@@ -183,6 +193,7 @@ impl Compositor {
         };
         let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         let video = pipeline("video", target, None);
+        let hdr = pipeline("hdr", target, None);
         let image = pipeline("image", target, None);
         let layer = pipeline("image", target, over);
         let reduce = pipeline("image", IMAGE_FORMAT, None);
@@ -200,6 +211,7 @@ impl Compositor {
             whole,
             device,
             video,
+            hdr,
             image,
             layer,
             reduce,
@@ -265,6 +277,9 @@ impl Compositor {
             ],
             pixel: [1.0 / size[0], 1.0 / size[1]],
             together: (layout.chroma == Chroma::Together) as u32 as f32,
+            hlg: (layout.transfer == Transfer::Hlg) as u32 as f32,
+            peak: layout.peak,
+            wide: layout.wide as u32 as f32,
             ..Params::WHOLE
         };
         let buffer = params_buffer(&self.device);
@@ -279,7 +294,10 @@ impl Compositor {
         };
         Ok(Picture {
             bind: self.bind(&buffer, &views),
-            pipeline: self.video.clone(),
+            pipeline: match layout.transfer {
+                Transfer::Sdr => self.video.clone(),
+                Transfer::Pq | Transfer::Hlg => self.hdr.clone(),
+            },
             shape: Shape {
                 width,
                 height,

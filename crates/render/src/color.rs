@@ -56,6 +56,8 @@ pub fn rows(layout: &Layout) -> [[f32; 4]; 3] {
 
 #[cfg(test)]
 mod tests {
+    use medium_media::Transfer;
+
     use super::*;
 
     const HD: Layout = Layout {
@@ -69,6 +71,9 @@ mod tests {
         chroma: Chroma::Separate,
         matrix: Matrix::Bt709,
         full_range: false,
+        transfer: Transfer::Sdr,
+        wide: false,
+        peak: 0.0,
     };
 
     /// Converts stored values the way the shader does.

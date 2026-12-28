@@ -1,6 +1,6 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. Only the portable version of session 3 is started. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Of session 3, the portable version and tone mapping are written, but not built on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 
@@ -33,7 +33,7 @@ The panels follow the design of session 1.
 ### Where the code stands
 
 - **Sound** already uses WASAPI: cpal opens it shared, event driven, with Windows converting the sample rate, and follows the default device. Native WASAPI has to add something to that.
-- **HDR** is not handled. `frame.rs` reads the matrix and range, not the transfer or primaries, and `video.wgsl` writes the result straight to an 8-bit surface, so HDR10 looks washed out. The plan's linear 16-bit working space does not exist yet.
+- **HDR** is mapped to SDR (step 2, written but never built or run): `video.wgsl` for playing video, `tone.rs` for still pictures. The plan's linear 16-bit working space does not exist yet.
 - **HDR output** is within reach: wgpu's DX12 backend offers a 16-bit float scRGB surface, and `prototypes/hdr-overlay` draws Slint over one. It has not been seen on an HDR display.
 
 ### Order
@@ -50,7 +50,7 @@ Each step is one or more commits that leave the app working.
 | 6. Compare | Two pictures side by side with shared zoom and position | `render`, `app`, `ui` | Off-screen tests of both halves |
 | 7. Quick preview | See the questions below | `platform`, `packaging/windows` | Depends on the choice |
 
-Portable is first because it is small and independent. Tone mapping comes before HDR output because it can be tested without an HDR display and fixes what is wrong today. Preview is last because its design is open.
+Portable is first because it is small and independent. Tone mapping comes before HDR output because it can be tested without an HDR display. Preview is last because its design is open.
 
 ### Questions
 
