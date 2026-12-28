@@ -19,9 +19,9 @@ The panels follow the design of session 1.
 ### Where the code stands
 
 - **Many files** work only on the command line (`app/src/tools/batch.rs`): one change, one output folder, the same name or a new extension.
-- **The panels** save one file at a time beside the original, and never over a file. Closing the Convert panel stops its conversion.
-- **Quality** can be set for JPEG only. Video is always CRF 32 at its own size, and Opus and MP3 have fixed bit rates (`crates/media/src/encode.rs`).
-- **Clipboard:** text, and since step 1 pictures and files (`Platform::copy`). Step 1 is written, not built or tested. **Pause:** none, but the progress callback of a conversion can wait, and can already stop it.
+- **The panels** never save over a file. Pictures and trimmed copies are saved one at a time; conversions wait in a queue (`app/src/converting.rs`) that goes on when the panel closes.
+- **Quality and size** of video and sound can be set on the command line (`Encoding` in `crates/media/src/encode.rs`). The size is that of the shorter side, so an upright video at 720 is 720 wide. The panel does not offer them yet.
+- **Clipboard:** text, and since step 1 pictures and files (`Platform::copy`). Steps 1 to 3 are written, not built or tested.
 
 ### Order
 

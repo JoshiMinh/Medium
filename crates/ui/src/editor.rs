@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
-use crate::generated::{self, Drag, Editing, EditorKind, Main};
+use crate::generated::{self, Drag, Editing, EditorKind, Main, QueueEntry};
 use crate::{Action, Preview, Step};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -17,6 +17,27 @@ pub enum Panel {
     Picture,
     Trim,
     Convert,
+}
+
+/// One job of the queue of conversions.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QueueRow {
+    pub id: u64,
+    pub name: String,
+    pub state: String,
+    pub can_cancel: bool,
+}
+
+/// The queue as the Convert panel shows it. Without rows, there is none to show.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QueueView {
+    pub rows: Vec<QueueRow>,
+    pub summary: String,
+    /// Of all jobs, from 0 to 1.
+    pub progress: f64,
+    pub paused: bool,
+    /// Some job waits or runs.
+    pub running: bool,
 }
 
 /// What a panel shows. The meaning of the fields is in `editor.slint`.
@@ -41,7 +62,7 @@ pub struct Editor {
     pub first: String,
     pub second: String,
     pub sound_only: bool,
-    pub progress: Option<f64>,
+    pub queue: QueueView,
     pub busy: bool,
 }
 
@@ -62,7 +83,11 @@ pub enum Edit {
     Go,
     /// Puts the result on the clipboard instead.
     Copy,
-    Stop,
+    /// Holds the queue, or goes on with it.
+    Pause,
+    /// Cancels the job of this number.
+    Cancel(u64),
+    CancelAll,
     Play,
     /// The pointer on the picture or the strip, at these parts of its width and height.
     Point(Step, f64, f64),
@@ -91,7 +116,9 @@ pub(crate) fn connect(main: &Main, actions: &Rc<RefCell<Vec<Action>>>) {
                 "saturation" => Edit::Adjust(2, index),
                 "go" => Edit::Go,
                 "copy" => Edit::Copy,
-                "stop" => Edit::Stop,
+                "pause" => Edit::Pause,
+                "cancel" => Edit::Cancel(place as u64),
+                "cancel-all" => Edit::CancelAll,
                 "play" => Edit::Play,
                 _ => return,
             });
@@ -145,6 +172,17 @@ impl Shown {
         let frames: Vec<Image> = editor.frames.iter().map(|frame| image(frame)).collect();
         let picture = editor.picture.as_deref();
         let [left, top, width, height] = editor.crop.map(|part| part as f32);
+        let jobs: Vec<QueueEntry> = editor
+            .queue
+            .rows
+            .iter()
+            .map(|row| QueueEntry {
+                id: i32::try_from(row.id).unwrap_or(i32::MAX),
+                name: row.name.as_str().into(),
+                state: row.state.as_str().into(),
+                can_cancel: row.can_cancel,
+            })
+            .collect();
         main.set_editor(generated::Editor {
             kind: match editor.panel {
                 Panel::Picture => EditorKind::Picture,
@@ -173,7 +211,11 @@ impl Shown {
             first: editor.first.as_str().into(),
             second: editor.second.as_str().into(),
             sound_only: editor.sound_only,
-            progress: editor.progress.map_or(-1.0, |part| part as f32),
+            queue: ModelRc::new(VecModel::from(jobs)),
+            summary: editor.queue.summary.as_str().into(),
+            progress: editor.queue.progress as f32,
+            paused: editor.queue.paused,
+            running: editor.queue.running,
             busy: editor.busy,
         });
     }

@@ -113,9 +113,6 @@ msgstr "Từ"
 msgid "To"
 msgstr "Đến"
 
-msgid "Stop"
-msgstr "Dừng"
-
 msgid "Cancel"
 msgstr "Hủy"
 
@@ -356,9 +353,6 @@ msgstr "Nhập thời gian dạng 90, 1:30 hoặc 0:01:30."
 msgid "The end has to come after the start."
 msgstr "Điểm kết thúc phải sau điểm bắt đầu."
 
-msgid "Converting…"
-msgstr "Đang chuyển đổi…"
-
 msgid "The file could not be saved"
 msgstr "Không lưu được tệp"
 
@@ -367,9 +361,6 @@ msgstr "Đã lưu {}"
 
 msgid "About {} left"
 msgstr "Còn khoảng {}"
-
-msgid "Stopped"
-msgstr "Đã dừng"
 
 msgid "{} can't open this file"
 msgstr "{} không mở được tệp này"
@@ -907,3 +898,24 @@ msgstr "Đã sao chép"
 
 msgid "Couldn't copy"
 msgstr "Không sao chép được"
+
+msgid "Resume"
+msgstr "Tiếp tục"
+
+msgid "Cancel all"
+msgstr "Huỷ tất cả"
+
+msgid "Waiting"
+msgstr "Đang chờ"
+
+msgid "Cancelled"
+msgstr "Đã huỷ"
+
+msgid "Paused"
+msgstr "Đã tạm dừng"
+
+msgid "{} of {} done"
+msgstr "Xong {} trên {}"
+
+msgid "Files are still being converted. Close again to quit."
+msgstr "Vẫn đang chuyển đổi tệp. Đóng lần nữa để thoát."

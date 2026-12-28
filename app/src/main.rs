@@ -9,6 +9,7 @@ mod bookmarking;
 mod browsing;
 mod comparing;
 mod controls;
+mod converting;
 mod copies;
 mod details;
 mod files;
@@ -152,6 +153,7 @@ enum Event {
     Art(u64, Arc<medium_ui::Art>),
     /// For the panel with this number.
     Panel(u64, panels::Message),
+    Converting(converting::Message),
     /// What the picture with this number says about itself.
     Details(u32, Arc<[Row]>),
     /// The picture to show beside the open one, or why it can't be.
@@ -265,6 +267,8 @@ struct App {
     filmstrip: Filmstrip,
     /// Editing, trimming and converting.
     panels: panels::Panels,
+    /// Goes on whatever is open.
+    converter: converting::Converter,
     /// The pictures above the seek bar.
     previews: previews::Previews,
     arts: art::Arts,
@@ -519,7 +523,7 @@ impl App {
             }
             Command::LeaveFullScreen if self.full_screen => self.fill_screen(false),
             Command::LeaveFullScreen if self.mini => self.leave_mini(),
-            Command::LeaveFullScreen if self.options.preview => events.exit(),
+            Command::LeaveFullScreen if self.options.preview => self.quit(events),
             Command::LeaveFullScreen => {}
             Command::Minimise => self.minimise(),
             Command::Maximise => {
@@ -533,7 +537,7 @@ impl App {
             Command::AssignKeys(name, keys) => self.assign_keys(name, keys),
             Command::ResetKeys(name) => self.reset_keys(name),
             Command::Set(id, value) => self.set(id, value),
-            Command::Quit => events.exit(),
+            Command::Quit => self.quit(events),
         }
     }
 
@@ -1772,6 +1776,7 @@ impl ApplicationHandler<Event> for App {
             Event::Preview(file, picture) => self.previews.take(file, picture),
             Event::Art(song, art) => self.arts.take(song, art),
             Event::Panel(session, message) => self.panel_message(session, message),
+            Event::Converting(message) => self.converting_message(message),
             Event::Details(number, rows) => self.take_details(number, rows),
             Event::Compare(number, image) => self.take_compared(number, image),
             Event::Folder(path, folder) => {
@@ -2018,6 +2023,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         mini: false,
         before_mini: None,
         panels: Default::default(),
+        converter: Default::default(),
         details: Default::default(),
         slideshow: Default::default(),
         compare: None,

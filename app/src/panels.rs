@@ -7,19 +7,19 @@
 use medium_core::i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use medium_core::clock;
 use medium_core::commands::Command;
 use medium_edit::{Adjustments, Change, Output, Picture, USUAL_QUALITY};
 use medium_media::{Cut, Keep, Shots};
 use medium_platform::{Clip, Os, Platform};
-use medium_ui::{Edit, Editor, Page, Panel, Preview, Step};
+use medium_ui::{Edit, Editor, Page, Panel, Preview, QueueView, Step};
 use winit::event_loop::EventLoopProxy;
 
+use crate::converting::Job;
 use crate::repeating;
 use crate::{App, Event, copies, tools};
 
@@ -46,7 +46,6 @@ pub enum Message {
     Frame(Arc<Preview>),
     /// Where the picture of a trimmed copy would start.
     Keyframe(f64),
-    Progress(f64),
     Done(Result<Made, String>),
 }
 
@@ -377,8 +376,6 @@ impl Trimming {
 struct Converting {
     start: f64,
     length: f64,
-    /// When the running conversion started.
-    since: Option<Instant>,
 }
 
 enum Work {
@@ -410,25 +407,20 @@ impl Open {
     }
 }
 
-struct Job {
-    stop: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
-}
-
 #[derive(Default)]
 pub struct Panels {
     open: Option<Open>,
     /// Which panel a message is for.
     session: u64,
-    job: Option<Job>,
+    /// The thread that saves or copies.
+    job: Option<JoinHandle<()>>,
 }
 
 impl Drop for Panels {
     fn drop(&mut self) {
-        // A conversion that would take long stops. Nothing half-finished stays.
+        // A file that is being saved is still saved.
         if let Some(job) = self.job.take() {
-            job.stop.store(true, Ordering::Relaxed);
-            let _ = job.thread.join();
+            let _ = job.join();
         }
     }
 }
@@ -455,34 +447,44 @@ impl Panels {
     }
 
     fn is_busy(&self) -> bool {
-        self.job
-            .as_ref()
-            .is_some_and(|job| !job.thread.is_finished())
+        self.job.as_ref().is_some_and(|job| !job.is_finished())
     }
 
     /// Runs what saves a file on its own thread.
     fn work(
         &mut self,
         events: EventLoopProxy<Event>,
-        save: impl FnOnce(&AtomicBool, &dyn Fn(f64)) -> Result<Made, String> + Send + 'static,
+        save: impl FnOnce() -> Result<Made, String> + Send + 'static,
     ) -> bool {
-        let stop = Arc::new(AtomicBool::new(false));
-        let (session, asked) = (self.session, stop.clone());
+        let session = self.session;
         let thread = std::thread::Builder::new()
             .name("save".into())
             .spawn(move || {
-                let tell = |message| {
-                    let _ = events.send_event(Event::Panel(session, message));
-                };
-                let done = save(&asked, &|part| tell(Message::Progress(part)));
-                tell(Message::Done(done));
+                let _ = events.send_event(Event::Panel(session, Message::Done(save())));
             });
         match thread {
             Ok(thread) => {
-                self.job = Some(Job { stop, thread });
+                self.job = Some(thread);
                 true
             }
             Err(_) => false,
+        }
+    }
+
+    pub fn show_queue(&mut self, queue: QueueView) {
+        if let Some(open) = &mut self.open
+            && matches!(open.work, Work::Convert(_))
+        {
+            open.view.queue = queue;
+        }
+    }
+
+    /// The name that the next conversion gets may have changed.
+    pub fn refresh_convert(&mut self) {
+        if let Some(open) = &mut self.open
+            && matches!(open.work, Work::Convert(_))
+        {
+            open.refresh();
         }
     }
 }
@@ -609,11 +611,8 @@ impl App {
                 view.choice = if view.sound_only { SOUND } else { 0 };
                 view.first = clock::written(0.0);
                 view.second = clock::written(length);
-                Work::Convert(Converting {
-                    start,
-                    length,
-                    since: None,
-                })
+                view.queue = self.converter.view();
+                Work::Convert(Converting { start, length })
             }
             _ => return,
         };
@@ -622,29 +621,25 @@ impl App {
         self.panels.open = Some(open);
     }
 
-    /// The user closes the panel, which also stops a conversion.
+    /// The user closes the panel. Conversions go on.
     pub fn dismiss_panel(&mut self) {
         let Some(open) = &self.panels.open else {
             return;
         };
-        match &open.work {
-            Work::Convert(_) => self.stop_saving(),
-            Work::Trim(trimming) if trimming.plays => self.part = repeating::Part::default(),
-            _ => {}
+        if let Work::Trim(trimming) = &open.work
+            && trimming.plays
+        {
+            self.part = repeating::Part::default();
         }
         self.panels.close();
-    }
-
-    fn stop_saving(&mut self) {
-        if let Some(job) = &self.panels.job {
-            job.stop.store(true, Ordering::Relaxed);
-        }
     }
 
     pub fn panel_edit(&mut self, edit: Edit) {
         match edit {
             Edit::Close => return self.dismiss_panel(),
-            Edit::Stop => return self.stop_saving(),
+            Edit::Pause => return self.pause_conversions(),
+            Edit::Cancel(id) => return self.cancel_conversion(id),
+            Edit::CancelAll => return self.cancel_conversions(),
             Edit::Go => return self.save_panel(false),
             Edit::Copy => return self.save_panel(true),
             Edit::Play => return self.play_part(),
@@ -759,7 +754,7 @@ impl App {
                 }
                 _ => {}
             },
-            (Work::Convert(converting), edit) if converting.since.is_none() => match edit {
+            (Work::Convert(_), edit) => match edit {
                 Edit::Choose(kind) => open.view.choice = kind.min(KINDS.len() - 1),
                 Edit::First(text) => open.view.first = text,
                 Edit::Second(text) => open.view.second = text,
@@ -793,7 +788,12 @@ impl App {
 
     /// Saves what the panel shows as a new file, or makes it ready for the clipboard.
     fn save_panel(&mut self, to_clipboard: bool) {
-        if self.panels.is_busy() {
+        let converts = self
+            .panels
+            .open
+            .as_ref()
+            .is_some_and(|open| matches!(open.work, Work::Convert(_)));
+        if !converts && self.panels.is_busy() {
             return self.note(tr("Another file is still being saved").into());
         }
         let events = self.events.clone();
@@ -812,7 +812,7 @@ impl App {
                 let (resize, quality) = (editing.typed(), view.quality);
                 let adjust = editing.adjust;
                 view.busy = true;
-                self.panels.work(events, move |_, _| {
+                self.panels.work(events, move || {
                     let (x, y, width, height) = area.pixels(size);
                     if (width, height) != size {
                         picture.change(Change::Crop {
@@ -866,7 +866,7 @@ impl App {
                     },
                 };
                 view.busy = true;
-                self.panels.work(events, move |_, _| {
+                self.panels.work(events, move || {
                     let temporary = match to_clipboard {
                         true => Some(copies::new_folder()?),
                         false => None,
@@ -889,7 +889,7 @@ impl App {
                 })
             }
             Work::Convert(converting) => {
-                if to_clipboard || converting.since.is_some() {
+                if to_clipboard {
                     return;
                 }
                 let (Some(from), Some(to)) = (tools::time(&view.first), tools::time(&view.second))
@@ -908,39 +908,15 @@ impl App {
                     view.note = tr("The end has to come after the start.").into();
                     return;
                 }
-                let kind = KINDS[view.choice.min(KINDS.len() - 1)];
-                let output = free_name(&input, "converted", kind);
-                let from_time = Some(start + from).filter(|time| *time > 0.0);
-                let to_time = (to < length || start > 0.0).then_some(start + to);
-                converting.since = Some(Instant::now());
-                view.progress = Some(0.0);
-                view.info = tr("Converting…").into();
-                self.panels.work(events, move |stop, tell| {
-                    let mut told = Instant::now();
-                    let mut progress = |part: f64| {
-                        if told.elapsed() > Duration::from_millis(100) {
-                            told = Instant::now();
-                            tell(part);
-                        }
-                        !stop.load(Ordering::Relaxed)
-                    };
-                    tools::new_file(&output, |to| {
-                        if kind == "gif" {
-                            tools::write_gif(&input, to, from_time, to_time, &mut progress)
-                                .map(drop)
-                        } else {
-                            medium_media::convert(
-                                &input,
-                                to,
-                                from_time,
-                                to_time,
-                                Default::default(),
-                                &mut progress,
-                            )
-                        }
-                    })?;
-                    Ok(Made::File(file_name(&output)))
-                })
+                let job = Job {
+                    input,
+                    format: KINDS[view.choice.min(KINDS.len() - 1)],
+                    from: Some(start + from).filter(|time| *time > 0.0),
+                    to: (to < length || start > 0.0).then_some(start + to),
+                    encoding: Default::default(),
+                };
+                open.refresh();
+                return self.add_conversion(job);
             }
         };
         if !started {
@@ -973,7 +949,7 @@ impl App {
         if session != self.panels.session {
             match message {
                 Message::Done(Ok(Made::File(name))) => self.note(trf("Saved {}", &[&name])),
-                Message::Done(Err(problem)) if problem != "stopped" => {
+                Message::Done(Err(problem)) => {
                     self.note(crate::sentence(&problem));
                 }
                 _ => {}
@@ -1000,36 +976,14 @@ impl App {
             },
             (Work::Trim(_), Message::Frame(frame)) => view.frames.push(frame),
             (Work::Trim(trimming), Message::Keyframe(time)) => trimming.keyframe = Some(time),
-            (Work::Convert(converting), Message::Progress(part)) => {
-                view.progress = Some(part);
-                let spent = converting.since.map_or(0.0, |s| s.elapsed().as_secs_f64());
-                if part > 0.05 && spent > 2.0 {
-                    let left = spent / part * (1.0 - part);
-                    view.info = trf("About {} left", &[&clock::written(left)]);
-                }
-            }
             (_, Message::Done(Ok(Made::File(name)))) => {
                 self.dismiss_panel();
                 return self.note(trf("Saved {}", &[&name]));
             }
-            (work, Message::Done(Err(problem))) => {
+            (_, Message::Done(Err(problem))) => {
                 view.busy = false;
-                view.progress = None;
-                view.info.clear();
-                if let Work::Convert(converting) = work {
-                    converting.since = None;
-                }
                 open.refresh();
-                open.view.info = match problem.as_str() {
-                    "stopped" => tr("Stopped").into(),
-                    _ => crate::sentence(&problem),
-                };
-                // The other panels have their messages in the note.
-                if !matches!(open.work, Work::Convert(_)) {
-                    let problem = open.view.info.clone();
-                    open.refresh();
-                    open.view.note = problem;
-                }
+                open.view.note = crate::sentence(&problem);
                 return;
             }
             _ => return,

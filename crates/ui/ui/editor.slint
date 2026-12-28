@@ -8,6 +8,14 @@ import { Drag, Icon, IconButton, Icons, Pressable, Shape, Slider } from "parts.s
 
 export enum EditorKind { none, picture, trim, convert }
 
+/// One job of the queue of conversions.
+export struct QueueEntry {
+    id: int,
+    name: string,
+    state: string,
+    can-cancel: bool,
+}
+
 export struct Editor {
     kind: EditorKind,
     title: string,
@@ -40,8 +48,12 @@ export struct Editor {
     second: string,
     /// There is only sound, so there is less to choose.
     sound-only: bool,
-    /// Below zero while nothing is being converted.
+    /// The queue of conversions: its jobs, how far they are together, and whether any is left.
+    queue: [QueueEntry],
+    summary: string,
     progress: float,
+    paused: bool,
+    running: bool,
     busy: bool,
 }
 
@@ -485,7 +497,6 @@ component TrimEditor inherits Rectangle {
 
 component ConvertEditor inherits Rectangle {
     in property <Editor> editor;
-    property <bool> running: root.editor.progress >= 0;
     background: #09090bdb;
     TouchArea {
         scroll-event => { accept }
@@ -534,36 +545,73 @@ component ConvertEditor inherits Rectangle {
                     Field { label: @tr("To"); value: root.editor.second; what: "second"; }
                 }
                 Quiet { text: root.editor.note; }
-                if root.running: Rectangle {
-                    height: 6px;
-                    border-radius: 3px;
-                    background: Look.track;
-                    Rectangle {
-                        x: 0;
-                        width: parent.width * clamp(root.editor.progress, 0, 1);
-                        border-radius: 3px;
-                        background: Look.accent;
-                    }
-                }
                 HorizontalLayout {
                     spacing: 8px;
-                    Words {
-                        text: root.editor.info;
-                        color: Look.quiet;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
+                    alignment: end;
                     Choice {
-                        text: root.running ? @tr("Stop") : @tr("Cancel");
-                        shape: root.running ? Icons.stop : Icons.close;
-                        pressed => { Editing.press(root.running ? "stop" : "close", 0); }
+                        text: @tr("Close");
+                        shape: Icons.close;
+                        pressed => { Editing.press("close", 0); }
                     }
                     Choice {
                         text: @tr("Convert");
                         shape: Icons.convert;
                         main: true;
-                        enabled: !root.running;
                         pressed => { Editing.press("go", 0); }
+                    }
+                }
+                if root.editor.queue.length > 0: VerticalLayout {
+                    spacing: 8px;
+                    Words {
+                        text: @tr("Queue");
+                        font-size: Look.large;
+                    }
+                    Quiet { text: root.editor.summary; }
+                    Rectangle {
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Look.track;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(root.editor.progress, 0, 1);
+                            border-radius: 3px;
+                            background: Look.accent;
+                        }
+                    }
+                    if root.editor.running: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Choice {
+                            text: root.editor.paused ? @tr("Resume") : @tr("Pause");
+                            shape: root.editor.paused ? Icons.play : Icons.pause;
+                            pressed => { Editing.press("pause", 0); }
+                        }
+                        Choice {
+                            text: @tr("Cancel all");
+                            shape: Icons.stop;
+                            pressed => { Editing.press("cancel-all", 0); }
+                        }
+                    }
+                    for job in root.editor.queue: HorizontalLayout {
+                        spacing: 8px;
+                        height: 36px;
+                        Words {
+                            text: job.name;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        Quiet {
+                            text: job.state;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            max-width: 200px;
+                        }
+                        if job.can-cancel: IconButton {
+                            label: @tr("Cancel");
+                            hint: @tr("Cancel");
+                            shape: Icons.close;
+                            pressed => { Editing.press("cancel", job.id); }
+                        }
                     }
                 }
             }
