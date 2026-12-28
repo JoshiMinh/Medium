@@ -12,6 +12,8 @@ use winit::window::{Theme, Window, WindowAttributes};
 
 mod dialog;
 mod files;
+#[cfg(not(target_os = "windows"))]
+mod no_exclusive;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -29,6 +31,14 @@ pub use windows::Os;
 
 pub use dialog::{choose_file, choose_folder};
 pub use files::{move_file, recycle, restore};
+#[cfg(not(target_os = "windows"))]
+pub use no_exclusive::ExclusiveSound;
+#[cfg(target_os = "windows")]
+pub use windows::sound::ExclusiveSound;
+
+/// Makes the next samples for a sound device, the channels taking turns. The first is heard after
+/// the given time.
+pub type SoundFill = Box<dyn FnMut(&mut [f32], std::time::Duration) + Send>;
 
 /// A file of this name beside the program makes it portable.
 pub const PORTABLE_MARK: &str = "portable.txt";

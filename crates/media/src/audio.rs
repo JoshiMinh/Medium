@@ -53,6 +53,14 @@ impl AudioDecoder {
         self.stream.index
     }
 
+    /// The rate and number of channels that the file has.
+    pub fn source_format(&self) -> (u32, usize) {
+        let parameters = unsafe { &*self.stream.parameters };
+        let rate = parameters.sample_rate.max(1) as u32;
+        let channels = parameters.ch_layout.nb_channels.max(1) as usize;
+        (rate, channels)
+    }
+
     /// Changes the result, because another device plays it.
     pub fn convert_to(&mut self, rate: u32, channels: usize) {
         if (self.rate, self.channels) != (rate, channels) {

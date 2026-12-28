@@ -76,7 +76,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | AV1 and AVIF | dav1d | BSD-2 |
 | GPU | wgpu 30 (pinned until Slint moves), our own shaders | MIT/Apache-2.0 |
 | Interface | Slint (iced is the fallback) | Royalty-free, attribution required |
-| Sound | cpal; native WASAPI later | Apache-2.0 |
+| Sound | cpal; on Windows our own WASAPI for exclusive mode | Apache-2.0 |
 | Speed without pitch change | Signalsmith Stretch | MIT |
 | Styled subtitles | libass, dynamic because of FriBidi | ISC / LGPL |
 | Pictures | `image`, `jxl`, `resvg`; `image_dds`, `hayro-jpeg2000`, `pcx`; LibRaw (dynamic) for RAW | MIT/Apache, BSD-3, LGPL or CDDL |

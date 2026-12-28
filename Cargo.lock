@@ -2836,6 +2836,7 @@ name = "medium-audio"
 version = "0.8.0"
 dependencies = [
  "cpal",
+ "medium-platform",
  "signalsmith-stretch",
 ]
 

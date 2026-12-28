@@ -1,5 +1,6 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+pub mod sound;
 mod title_bar;
 
 use std::path::PathBuf;

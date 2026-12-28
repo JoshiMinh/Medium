@@ -1,6 +1,6 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. Of session 3, the portable version and tone mapping are written, but not built on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Of session 3, steps 1, 2 and 4 are written, but not built or tried on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 
@@ -45,7 +45,7 @@ Each step is one or more commits that leave the app working.
 | 1. Portable | A marker file beside the program keeps settings, history and bookmarks in a folder there. The release also makes a zip | `platform`, `packaging/windows`, `release.yml` | A test shows that nothing goes to `%APPDATA%` with the marker; the zip starts on a clean machine |
 | 2. Tone mapping | Read transfer, primaries and peak brightness; convert PQ and HLG; BT.2390 to SDR. SDR video keeps today's path. Seek bar pictures and thumbnails too | `media`, `render` | Reference values match in off-screen tests; 4K60 drops no more pictures than before |
 | 3. HDR output | On an HDR display, a float surface; interface and subtitles at SDR white; follow the window between displays | `render`, `ui` | Checked by eye on an HDR display |
-| 4. WASAPI | First move volume, night mode and timing out of the cpal callback so both outputs share them. Then our own output on Windows; cpal stays elsewhere | `audio`, `platform` | Sound and picture stay within 20 ms; unplugging and Bluetooth still recover |
+| 4. WASAPI | Volume, night mode and timing in one mixer for all outputs. Our own WASAPI output for exclusive mode, a setting that is off; cpal stays for shared sound, which it already does with WASAPI | `audio`, `platform` | Sound and picture stay within 20 ms; unplugging and Bluetooth still recover |
 | 5. Media keys, taskbar | System media controls (keys, also without focus, and the Windows overlay); thumbnail buttons and progress | `platform`, `app` | Keys work with another window in front; tried by hand |
 | 6. Compare | Two pictures side by side with shared zoom and position | `render`, `app`, `ui` | Off-screen tests of both halves |
 | 7. Quick preview | See the questions below | `platform`, `packaging/windows` | Depends on the choice |
@@ -56,7 +56,6 @@ Portable is first because it is small and independent. Tone mapping comes before
 
 | Question | Proposed | Needed by |
 |---|---|---|
-| What should native WASAPI improve? | An exclusive mode, off by default, for unchanged sample rate and no system mixing | Step 4 |
 | What does compare take? | Pictures only; video later if wanted | Step 6 |
 | What is quick preview? | "Quick preview" in Explorer's menu opens a small window that Escape closes. A Space key as on macOS needs a process that stays running; Explorer's preview pane means playing inside Explorer's host process | Step 7 |
 | Session 3 before the redesign? | Yes for steps 1 to 5. Steps 6 and 7 add interface that session 1 would restyle | Step 6 |

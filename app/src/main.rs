@@ -1863,6 +1863,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     };
     app.set_volume(app.level, app.options.muted);
     app.volume.set_night(app.settings.is_on(Id::NightMode));
+    let exclusive = app.settings.is_on(Id::ExclusiveSound);
+    app.volume.set_exclusive(exclusive);
     app.prefer_subtitles();
     let problems = [problem, history_problem, bookmarks_problem];
     for problem in problems.into_iter().flatten() {

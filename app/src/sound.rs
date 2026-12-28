@@ -267,15 +267,33 @@ impl Sounding {
 
     fn open_output(&mut self) {
         self.tried = Instant::now();
-        let spare = self.stage.take_spare();
+        let (rate, channels) = self.decoder.source_format();
+        let spare = self.stage.take_spare().filter(|spare| {
+            let timeline = spare.timeline();
+            let fits = (timeline.rate(), timeline.channels()) == (rate, channels);
+            // Exclusive mode keeps the rate of each song, so another device is needed for
+            // another rate. The end of the song before is heard first.
+            let is_kept = fits || !spare.is_exclusive();
+            let patience = Instant::now() + Duration::from_secs(1);
+            while !is_kept && timeline.buffered() > 0.0 && Instant::now() < patience {
+                std::thread::sleep(SOON);
+            }
+            is_kept
+        });
         self.follows = spare.is_some();
-        match spare.map_or_else(|| Output::open(self.volume.clone()), Ok) {
+        let volume = self.volume.clone();
+        match spare.map_or_else(|| Output::open(volume, rate, channels), Ok) {
             Ok(output) => {
+                if let Some(problem) = output.refused()
+                    && problem != self.problem
+                {
+                    warn(format_args!("exclusive mode is not possible: {problem}"));
+                }
                 let timeline = output.timeline();
                 self.decoder
                     .convert_to(timeline.rate(), timeline.channels());
+                self.problem = output.refused().unwrap_or_default().into();
                 self.output = Some(output);
-                self.problem.clear();
             }
             Err(problem) if problem == self.problem => {}
             Err(problem) => {
