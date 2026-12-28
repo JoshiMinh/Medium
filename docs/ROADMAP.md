@@ -1,6 +1,6 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. None of it is started. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Session 1 is under way: the mock-ups are approved, and the floating control bar and icons on the panel buttons are built. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 

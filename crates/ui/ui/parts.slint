@@ -59,6 +59,13 @@ export global Icons {
     out property <Shape> picture: { lines: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 17l5-5 5 5 3-3 5 5", solid: "M15.5 7a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z" };
     out property <Shape> save: { lines: "M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8 4v5h7V4M8 20v-6h8v6" };
     out property <Shape> arrange: { lines: "M4 6h16M4 12h9M4 18h9M18.500 10.500v9M16 17l2.500 2.500L21 17" };
+    out property <Shape> copy: { lines: "M9 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM16 5H6a1 1 0 0 0-1 1v10" };
+    out property <Shape> turn-left: { lines: "M5 12a7 7 0 1 0 2.3-5.2M5 4v4h4" };
+    out property <Shape> mirror: { lines: "M12 4v16M8 7l-5 5 5 5zM16 7l5 5-5 5z" };
+    out property <Shape> flip: { lines: "M4 12h16M7 8l5-5 5 5zM7 16l5 5 5-5z" };
+    out property <Shape> stop: { solid: "M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z" };
+    out property <Shape> trash: { lines: "M5 7h14M9 7V5h6v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12" };
+    out property <Shape> private: { lines: "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 4l16 16" };
     out property <Shape> folder: { lines: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" };
 }
 
@@ -210,17 +217,29 @@ export component IconButton inherits Pressable {
 
 /// A button with only text. Short texts have the same width, so what is beside it stays in place.
 export component PlainButton inherits Pressable {
-    width: max(words.preferred-width + 24px, 96px);
+    in property <Shape> shape;
+    property <bool> has-shape: root.shape.lines != "" || root.shape.solid != "";
+    width: max(words.preferred-width + (root.has-shape ? 50px : 24px), 96px);
     height: 44px;
     border-radius: 8px;
 
-    words := Text {
-        text: root.label;
-        color: Look.ink;
-        font-size: Look.body;
-        vertical-alignment: center;
-        horizontal-alignment: center;
-        accessible-role: none;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.has-shape: VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 18px;
+                shape: root.shape;
+            }
+        }
+        words := Text {
+            text: root.label;
+            color: Look.ink;
+            font-size: Look.body;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
     }
 }
 

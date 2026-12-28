@@ -55,7 +55,7 @@ const ANIMATION_STEP: Duration = Duration::from_millis(16);
 const WHEEL_STEP: f32 = 100.0;
 
 /// The height of the area at the bottom where the controls are.
-pub const CONTROLS_HEIGHT: f64 = 120.0;
+pub const CONTROLS_HEIGHT: f64 = 136.0;
 
 /// The title bar, where we draw one.
 pub const TITLE_BAR_HEIGHT: f64 = 40.0;

@@ -191,8 +191,8 @@ pub fn strip(open: usize, count: usize, reach: usize) -> Vec<Tile> {
     (0..=2 * reach).map(tile).collect()
 }
 
-static STRIP: LazyLock<Vec<Tile>> = LazyLock::new(|| strip(7, 48, 5));
-static FIRST: LazyLock<Vec<Tile>> = LazyLock::new(|| strip(2, 48, 5));
+static STRIP: LazyLock<Vec<Tile>> = LazyLock::new(|| strip(7, 48, 4));
+static FIRST: LazyLock<Vec<Tile>> = LazyLock::new(|| strip(2, 48, 4));
 
 pub static PICTURE: LazyLock<View> = LazyLock::new(|| View {
     page: Page::Picture,

@@ -28,8 +28,9 @@ const CORNER: f64 = 6.0;
 /// How many places fit on each side of the middle one in a window of this size. Nothing if the
 /// window is too low for a strip.
 pub fn strip_reach(width: f64, height: f64) -> Option<usize> {
-    let margin = if width < 640.0 { 16.0 } else { 32.0 };
-    let side = width / 2.0 - margin - MIDDLE;
+    // The panel that holds the strip, as in main.slint.
+    let margin = if width < 640.0 { 12.0 } else { 24.0 };
+    let side = (width - 2.0 * margin).min(872.0) / 2.0 - MIDDLE;
     (height >= LEAST_HEIGHT).then(|| (side / STEP).max(0.0) as usize)
 }
 
@@ -197,7 +198,7 @@ mod tests {
     #[test]
     fn as_many_places_as_fit() {
         // The mock-up shows eleven at this width.
-        assert_eq!(strip_reach(1280.0, 720.0), Some(5));
+        assert_eq!(strip_reach(1280.0, 720.0), Some(4));
         assert_eq!(strip_reach(360.0, 480.0), Some(1));
         assert_eq!(strip_reach(100.0, 480.0), Some(0));
         assert_eq!(strip_reach(1280.0, 479.0), None);

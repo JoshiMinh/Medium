@@ -4,7 +4,7 @@
 // pointer is and what was pressed.
 
 import { Look } from "look.slint";
-import { Drag, IconButton, Icons, Pressable, Slider } from "parts.slint";
+import { Drag, Icon, IconButton, Icons, Pressable, Shape, Slider } from "parts.slint";
 
 export enum EditorKind { none, picture, trim, convert }
 
@@ -68,9 +68,11 @@ component Choice inherits Pressable {
     in property <string> text;
     in property <bool> chosen;
     in property <bool> main;
+    in property <Shape> shape;
+    property <bool> has-shape: root.shape.lines != "" || root.shape.solid != "";
     label: root.text;
     height: 40px;
-    min-width: max(words.preferred-width + 20px, 44px);
+    min-width: max(content.preferred-width + 16px, 44px);
     border-radius: 6px;
     Rectangle {
         border-radius: 6px;
@@ -79,13 +81,22 @@ component Choice inherits Pressable {
         border-color: root.chosen ? Look.accent : Look.line;
         opacity: root.enabled ? 1 : 0.4;
     }
-    words := Words {
-        width: 100%;
-        height: 100%;
-        text: root.text;
-        horizontal-alignment: center;
-        color: root.main ? #09090b : Look.ink;
+    content := HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
         opacity: root.enabled ? 1 : 0.4;
+        if root.has-shape: VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 16px;
+                shape: root.shape;
+                colour: root.main ? #09090b : Look.ink;
+            }
+        }
+        Words {
+            text: root.text;
+            color: root.main ? #09090b : Look.ink;
+        }
     }
 }
 
@@ -95,9 +106,12 @@ component Choices inherits HorizontalLayout {
     in property <int> first;
     in property <int> chosen;
     in property <string> what;
+    /// One for each text, or none.
+    in property <[Shape]> shapes;
     spacing: 6px;
     for text[i] in root.texts: Choice {
         text: text;
+        shape: i < root.shapes.length ? root.shapes[i] : { lines: "", solid: "" };
         chosen: root.chosen == root.first + i;
         pressed => { Editing.press(root.what, root.first + i); }
     }
@@ -263,8 +277,8 @@ component PictureEditor inherits Rectangle {
                 Choices { texts: ["Free", "Original", "1:1"]; what: "choice"; chosen: root.editor.choice; }
                 Choices { texts: ["4:3", "16:9", "9:16"]; what: "choice"; first: 3; chosen: root.editor.choice; }
                 Quiet { text: "Turn and flip"; }
-                Choices { texts: ["Left", "Right"]; what: "turn"; chosen: -1; }
-                Choices { texts: ["Mirror", "Upside down"]; what: "turn"; first: 2; chosen: -1; }
+                Choices { texts: ["Left", "Right"]; shapes: [Icons.turn-left, Icons.rotate]; what: "turn"; chosen: -1; }
+                Choices { texts: ["Mirror", "Upside down"]; shapes: [Icons.mirror, Icons.flip]; what: "turn"; first: 2; chosen: -1; }
                 Quiet { text: "Size"; }
                 Field { label: "Width"; value: root.editor.first; what: "first"; alignment: start; }
                 Field { label: "Height"; value: root.editor.second; what: "second"; alignment: start; }
@@ -314,6 +328,7 @@ component PictureEditor inherits Rectangle {
             spacing: 8px;
             Choice {
                 text: root.editor.busy ? "Working…" : "Save a copy";
+                shape: Icons.save;
                 main: true;
                 enabled: !root.editor.busy;
                 pressed => { Editing.press("go", 0); }
@@ -328,6 +343,9 @@ component PictureEditor inherits Rectangle {
 
 component TrimEditor inherits Rectangle {
     in property <Editor> editor;
+    /// A narrow window has no room for icons beside the words.
+    property <bool> icons: root.width >= 800px;
+    property <Shape> none: { lines: "", solid: "" };
     TouchArea {
         y: 0;
         height: parent.height - panel.height;
@@ -413,16 +431,19 @@ component TrimEditor inherits Rectangle {
                 spacing: 8px;
                 Choice {
                     text: "Play the part";
+                    shape: root.icons ? Icons.play : root.none;
                     pressed => { Editing.press("play", 0); }
                 }
                 if !root.editor.sound-only: Choices {
                     texts: ["Picture and sound", "Sound only", "No sound"];
+                    shapes: root.icons ? [Icons.video, Icons.music, Icons.muted] : [];
                     what: "choice";
                     chosen: root.editor.choice;
                 }
                 Rectangle { horizontal-stretch: 1; }
                 Choice {
                     text: root.editor.busy ? "Working…" : "Save a copy";
+                    shape: root.icons ? Icons.save : root.none;
                     main: true;
                     enabled: !root.editor.busy;
                     pressed => { Editing.press("go", 0); }
@@ -470,11 +491,11 @@ component ConvertEditor inherits Rectangle {
                 }
                 Quiet { text: root.editor.title; }
                 if !root.editor.sound-only: Quiet { text: "Video (AV1 and Opus, slow)"; }
-                if !root.editor.sound-only: Choices { texts: ["MP4", "WebM", "MKV"]; what: "choice"; chosen: root.editor.choice; }
+                if !root.editor.sound-only: Choices { texts: ["MP4", "WebM", "MKV"]; shapes: [Icons.video, Icons.video, Icons.video]; what: "choice"; chosen: root.editor.choice; }
                 if !root.editor.sound-only: Quiet { text: "Moving picture (30 s at most)"; }
-                if !root.editor.sound-only: Choices { texts: ["GIF"]; what: "choice"; first: 3; chosen: root.editor.choice; alignment: start; }
+                if !root.editor.sound-only: Choices { texts: ["GIF"]; shapes: [Icons.picture]; what: "choice"; first: 3; chosen: root.editor.choice; alignment: start; }
                 Quiet { text: "Sound only"; }
-                Choices { texts: ["MP3", "Opus", "FLAC", "WAV"]; what: "choice"; first: 4; chosen: root.editor.choice; }
+                Choices { texts: ["MP3", "Opus", "FLAC", "WAV"]; shapes: [Icons.music, Icons.music, Icons.music, Icons.music]; what: "choice"; first: 4; chosen: root.editor.choice; }
                 Quiet { text: "Part"; }
                 HorizontalLayout {
                     spacing: 16px;
@@ -504,10 +525,12 @@ component ConvertEditor inherits Rectangle {
                     }
                     Choice {
                         text: root.running ? "Stop" : "Cancel";
+                        shape: root.running ? Icons.stop : Icons.close;
                         pressed => { Editing.press(root.running ? "stop" : "close", 0); }
                     }
                     Choice {
                         text: "Convert";
+                        shape: Icons.convert;
                         main: true;
                         enabled: !root.running;
                         pressed => { Editing.press("go", 0); }

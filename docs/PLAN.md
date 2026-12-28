@@ -120,7 +120,7 @@ prototypes/   Phase 0 experiments, not reused
 
 ## 4. Interface
 
-- **Content first:** the window is the video or picture; controls float and fade. No permanent sidebar or ribbon.
+- **Content first:** the window is the video or picture; controls are a floating bar, at most 880 wide, that fades. No permanent sidebar or ribbon.
 - **One window that adapts:** video gets a seek bar with thumbnails, music cover art, waveform and queue, pictures a filmstrip and zoom.
 - **Native:** Mica on Windows 11, vibrancy on macOS, plain surfaces on Linux; system accent, light and dark.
 - **Two levels of settings.** Motion under 200 ms that never delays an action and respects reduced motion.

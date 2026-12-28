@@ -216,10 +216,12 @@ component Start {
         }
         PlainButton {
             command: "Private mode";
+            shape: Icons.private;
             label: root.private-mode ? "End private mode" : "Private mode";
         }
         if root.has-history: PlainButton {
             command: "Clear history";
+            shape: Icons.trash;
             label: root.confirms-clear ? "Click again to clear" : "Clear history";
         }
         if !root.private-mode && root.width >= 480px: PlainButton {
@@ -297,28 +299,69 @@ component Controls {
     callback set-volume(volume: float);
     callback zoom(part: float);
 
-    property <length> margin: root.width < 640px ? 16px : 32px;
+    // A bar that floats above the content.
+    property <length> edge: root.width < 640px ? 8px : 20px;
+    property <length> inset: root.width < 640px ? 8px : 12px;
+    property <length> dock-width: min(880px, root.width - 2 * root.edge);
+    property <length> dock-height: (root.can-seek ? 108px : 72px);
+    property <length> left: (root.width - root.dock-width) / 2 + root.inset;
+    property <length> inner: root.dock-width - 2 * root.inset;
 
-    if root.can-seek: Slider {
-        x: root.margin;
-        y: root.height - 104px;
-        width: root.width - 2 * root.margin;
-        value: root.progress;
-        marks: root.chapters;
-        bookmarks: root.bookmarks;
-        label: "Position";
-        value-text: root.position + " of " + root.duration;
-        colour: Look.accent;
-        shows-time: true;
-        changed(part, step) => { root.seek(part, step); }
-        preview: root.preview;
-        hovered(part) => { root.point-at(part); }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 20px;
+        width: root.dock-width;
+        height: root.dock-height;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Look.line;
+        background: Look.dock;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000059;
+        // Clicks between the buttons don't reach the content.
+        TouchArea { }
+    }
+
+    if root.can-seek: HorizontalLayout {
+        x: root.left;
+        y: root.height - 116px;
+        width: root.inner;
+        height: 28px;
+        spacing: 12px;
+        if root.width >= 420px: Text {
+            width: 64px;
+            text: root.position;
+            color: Look.ink;
+            font-size: Look.small;
+            vertical-alignment: center;
+        }
+        Slider {
+            horizontal-stretch: 1;
+            value: root.progress;
+            marks: root.chapters;
+            bookmarks: root.bookmarks;
+            label: "Position";
+            value-text: root.position + " of " + root.duration;
+            colour: Look.accent;
+            shows-time: true;
+            changed(part, step) => { root.seek(part, step); }
+            preview: root.preview;
+            hovered(part) => { root.point-at(part); }
+        }
+        if root.width >= 420px: Text {
+            width: 64px;
+            text: root.duration;
+            color: Look.quiet;
+            font-size: Look.small;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
     }
 
     HorizontalLayout {
-        x: root.margin;
-        y: root.height - 68px;
-        width: root.width - 2 * root.margin;
+        x: root.left;
+        y: root.height - 80px;
+        width: root.inner;
         height: 48px;
         spacing: 4px;
 
@@ -351,26 +394,10 @@ component Controls {
                 vertical-alignment: center;
             }
         }
-        if root.is-picture && root.width >= 960px: HorizontalLayout {
+        if root.is-picture && root.width >= 880px: HorizontalLayout {
             padding-left: 12px;
             Text {
                 text: root.size;
-                color: Look.quiet;
-                font-size: Look.body;
-                vertical-alignment: center;
-            }
-        }
-        if root.can-seek && root.width >= 420px: HorizontalLayout {
-            padding-left: 16px;
-            spacing: 5px;
-            Text {
-                text: root.position;
-                color: Look.ink;
-                font-size: Look.body;
-                vertical-alignment: center;
-            }
-            if root.width >= 560px: Text {
-                text: "of " + root.duration;
                 color: Look.quiet;
                 font-size: Look.body;
                 vertical-alignment: center;
@@ -466,7 +493,7 @@ component Controls {
         if root.width >= 480px: Centred {
             IconButton { command: "Open file"; shape: Icons.folder; }
         }
-        if root.width >= 960px: Centred {
+        if root.width >= 880px: Centred {
             IconButton { command: "Settings"; shape: Icons.settings; }
         }
         Centred {
@@ -636,7 +663,7 @@ export component Main inherits Window {
     // With lyrics, they show the name above them.
     if root.page == Page.sound && !root.lyrics.shown: Heading {
         x: root.width * 7.5%;
-        y: (root.height - 104px - self.height) / 2;
+        y: (root.height - 128px - self.height) / 2;
         width: root.has-queue ? root.width * 45% : root.width * 85%;
         text: root.name;
     }
@@ -646,15 +673,6 @@ export component Main inherits Window {
         background: black;
         opacity: root.faded ? 1 : 0;
         animate opacity { duration: Look.fade; }
-    }
-
-    // The shade behind the controls. Subtitles lie over it, but under everything that takes clicks.
-    if root.over-picture && !root.editing: Rectangle {
-        y: parent.height - self.height;
-        height: min(root.has-strip ? 260px : 220px, parent.height);
-        opacity: root.awake ? 1 : 0;
-        animate opacity { duration: Look.fade; }
-        background: @linear-gradient(0deg, Look.shade 0%, transparent 100%);
     }
 
     if root.page == Page.video: Subtitles {
@@ -759,11 +777,20 @@ export component Main inherits Window {
             set-volume(volume) => { root.set-volume(volume); }
         }
         // After the buttons, which the keyboard reaches first.
+        if root.has-strip: Rectangle {
+            x: (root.width - self.width) / 2;
+            y: root.height - 180px;
+            width: min(880px, root.width - (root.width < 640px ? 16px : 40px));
+            height: 80px;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Look.line;
+            background: Look.dock;
+        }
         if root.has-strip: Filmstrip {
-            property <length> margin: root.width < 640px ? 16px : 32px;
-            x: self.margin;
-            y: root.height - 176px;
-            width: root.width - 2 * self.margin;
+            x: (root.width - self.width) / 2;
+            y: root.height - 178px;
+            width: min(872px, root.width - (root.width < 640px ? 24px : 48px));
             height: 76px;
             // Hidden, it leaves the wheel to the picture.
             enabled: root.awake;
@@ -794,7 +821,7 @@ export component Main inherits Window {
         x: root.width * 7.5%;
         y: root.queue-top;
         width: root.has-queue ? root.width * 45% : root.width * 85%;
-        height: max(0px, root.height - self.y - 120px);
+        height: max(0px, root.height - self.y - 140px);
         title: root.name;
         lines: root.lyrics;
     }

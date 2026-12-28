@@ -39,11 +39,13 @@ fn click(drawing: &Drawing, x: f64, y: f64) -> Vec<Action> {
 }
 
 /// The middle of the row of buttons.
-const ROW: f64 = SIZE.1 as f64 - 44.0;
-/// The middle of the seek bar, and its left edge.
-const BAR: f64 = SIZE.1 as f64 - 90.0;
-const LEFT: f64 = 32.0;
-const BAR_WIDTH: f64 = SIZE.0 as f64 - 2.0 * LEFT;
+const ROW: f64 = SIZE.1 as f64 - 56.0;
+/// The left edge of what the floating bar holds: 880 wide in the middle, with 12 inside.
+const LEFT: f64 = (SIZE.0 as f64 - 880.0) / 2.0 + 12.0;
+/// The middle of the seek bar, and its left edge, after the time.
+const BAR: f64 = SIZE.1 as f64 - 102.0;
+const BAR_LEFT: f64 = LEFT + 64.0 + 12.0;
+const BAR_WIDTH: f64 = SIZE.0 as f64 - 2.0 * BAR_LEFT;
 
 #[test]
 fn buttons_run_their_commands() {
@@ -165,7 +167,7 @@ fn the_keyboard_reaches_the_window_buttons_last() {
 fn the_seek_bar_follows_the_pointer() {
     let drawing = open(&VIDEO);
     let point = |pointer| drawing.interface.point(pointer);
-    let at = |part: f64| LEFT + BAR_WIDTH * part;
+    let at = |part: f64| BAR_LEFT + BAR_WIDTH * part;
     point(Pointer::Moved(at(0.25), BAR));
     point(Pointer::Pressed(at(0.25), BAR));
     point(Pointer::Moved(at(0.5), BAR));
@@ -683,7 +685,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
     // The whole picture is visible, so it can't get smaller.
     drawing.interface.show(&PICTURE, &LOOK);
     let mut found = Vec::new();
-    for x in (SIZE.0 / 2..SIZE.0).step_by(20) {
+    for x in (SIZE.0 / 4..SIZE.0).step_by(20) {
         found.extend(click(&drawing, x.into(), ROW));
     }
     let has = |action: &Action| found.contains(action);
@@ -698,7 +700,7 @@ fn a_picture_can_be_zoomed_moved_and_turned() {
 }
 
 /// The middle of the strip of pictures, and of its places beside the open one.
-const STRIP: f64 = SIZE.1 as f64 - 138.0;
+const STRIP: f64 = SIZE.1 as f64 - 140.0;
 
 fn place(slot: i32) -> f64 {
     SIZE.0 as f64 / 2.0 + 92.0 * f64::from(slot) + 14.0 * f64::from(slot.signum())
@@ -707,8 +709,8 @@ fn place(slot: i32) -> f64 {
 #[test]
 fn a_click_on_a_thumbnail_opens_its_file() {
     let drawing = open(&PICTURE);
-    // The seventh of 48 is open, and has five on each side.
-    for (slot, number) in [(-5, 2), (-1, 6), (1, 8), (5, 12)] {
+    // The seventh of 48 is open, and has four on each side.
+    for (slot, number) in [(-4, 3), (-1, 6), (1, 8), (4, 11)] {
         let found = click(&drawing, place(slot), STRIP);
         assert_eq!(found, [Action::Run(Command::PlayEntry(number))], "{slot}");
     }
@@ -727,12 +729,12 @@ fn a_click_on_a_thumbnail_opens_its_file() {
 
 #[test]
 fn places_without_a_file_do_nothing() {
-    let first = strip(2, 48, 5);
+    let first = strip(2, 48, 4);
     let drawing = open(&View {
         strip: &first,
         ..PICTURE.clone()
     });
-    for slot in [-5, -2] {
+    for slot in [-4, -2] {
         assert_eq!(click(&drawing, place(slot), STRIP), []);
     }
     let found = click(&drawing, place(-1), STRIP);
@@ -755,7 +757,7 @@ fn the_wheel_scrolls_the_strip_and_zooms_elsewhere() {
         drawing.interface.point(Pointer::Wheel(x, y, -1.0));
         drawing.interface.take_actions()
     };
-    for x in [place(0), place(3), place(3) + 46.0, 40.0] {
+    for x in [place(0), place(3), place(3) + 46.0, 220.0] {
         assert_eq!(wheel(x, STRIP), [Action::Scroll(-1.0)], "{x}");
     }
     assert_eq!(wheel(640.0, 300.0), [Action::Wheel(-1.0)]);
@@ -782,7 +784,7 @@ fn the_keyboard_reaches_the_thumbnails_and_stays_with_the_file() {
     // After the buttons. A picture that fits can't get smaller, so there are nine.
     let buttons: Vec<_> = (0..9).flat_map(|_| next()).collect();
     assert_eq!(buttons.last(), Some(&Action::Run(Command::FullScreen)));
-    for number in 2..=6 {
+    for number in 3..=6 {
         assert_eq!(next(), play(number));
     }
     assert_eq!(next(), [], "the open one");
@@ -790,7 +792,7 @@ fn the_keyboard_reaches_the_thumbnails_and_stays_with_the_file() {
     assert_eq!(next(), play(9));
     // That file opens, and the strip moves along. The keyboard stays on it, so pressing it again
     // does nothing, and the next one is the one after it.
-    let moved = strip(9, 48, 5);
+    let moved = strip(9, 48, 4);
     drawing.interface.show(
         &View {
             strip: &moved,
@@ -802,7 +804,7 @@ fn the_keyboard_reaches_the_thumbnails_and_stays_with_the_file() {
     assert_eq!(drawing.interface.take_actions(), []);
     assert_eq!(next(), play(10));
     // And back the other way, with the same file under the keyboard.
-    let moved = strip(7, 48, 5);
+    let moved = strip(7, 48, 4);
     drawing.interface.show(
         &View {
             strip: &moved,

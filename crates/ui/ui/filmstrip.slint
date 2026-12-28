@@ -75,7 +75,7 @@ export component Filmstrip inherits TouchArea {
         x: root.width / 2 - self.width / 2 + self.slot * 92px
             + (!root.has-current || self.slot == root.current ? 0px : self.slot < root.current ? -14px : 14px);
         y: (root.height - self.height) / 2;
-        visible: !tile.is-empty;
+        visible: !tile.is-empty && self.x >= 0 && self.x + self.width <= root.width;
         tile: tile;
     }
 }

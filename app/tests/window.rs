@@ -226,7 +226,7 @@ fn a_strip_shows_the_files_beside_a_picture() {
     std::fs::write(folder.join("4.png"), b"\x89PNG\r\n\x1A\n and then nothing").unwrap();
     let first = folder.join("1.png");
     // The video has no thumbnail, and the broken file keeps a plain place.
-    let all = "11 places, 4 files from 1, 2 pictures, ";
+    let all = "9 places, 4 files from 1, 2 pictures, ";
     for commands in [&[][..], &["Play entry=2"], &["Thumbnails", "Thumbnails"]] {
         let text = browse(&first, commands);
         let strip = value(&text, "filmstrip");
