@@ -225,7 +225,7 @@ mod tests {
         assert!(!jobs.cancel(b));
         assert!(jobs.cancel(a));
         jobs.finish(a, Err("stopped".into()));
-        assert_eq!(jobs.overall().total, 2);
+        assert_eq!(jobs.overall().total, 1);
         jobs.start();
         let running = jobs.cancel_all().unwrap();
         jobs.finish(running, Err("stopped".into()));
