@@ -1713,3 +1713,55 @@ fn says_which_codec_cant_be_played_and_plays_the_rest() {
     assert!(problems.contains("unknown codec (ZZZZ)"), "{problems}");
     assert!(assert_clean(&output).contains("page: Problem"));
 }
+
+#[test]
+fn bookmarks_are_kept_followed_by_the_keys_and_cleared_with_the_history() {
+    let (history, folder) = history_folder("bookmarks", &[("long.mp4", &test_media::LONG)]);
+    let bookmarks = folder.join("bookmarks.txt");
+    let _ = std::fs::remove_file(&bookmarks);
+    let film = folder.join("long.mp4");
+    let film = film.to_str().unwrap();
+    let run = |commands: &[(&str, &str)], options: &[&str]| {
+        let mut arguments = vec![film, "--exit-after", "3"];
+        arguments.extend(commands.iter().flat_map(|(at, what)| ["--at", at, what]));
+        arguments.extend(options);
+        recall(&history, &arguments)
+    };
+    let mark = [
+        ("0.5", "Play or pause"),
+        ("0.6", "Go to=100"),
+        ("1.0", "Bookmark"),
+        ("1.2", "Go to=200"),
+        ("1.6", "Bookmark"),
+    ];
+    // Nothing is recorded in private mode or without history.
+    for option in [&["--private"][..], &["--set", "history=off"]] {
+        assert_eq!(value(&run(&mark, option), "bookmarks"), "-");
+        assert!(!bookmarks.exists(), "{option:?}");
+    }
+    assert_eq!(value(&run(&mark, &[]), "bookmarks"), "100.000, 200.000");
+    let go = [
+        ("0.5", "Play or pause"),
+        ("0.6", "Go to=0"),
+        ("1.0", "Next chapter"),
+        ("1.4", "Next chapter"),
+    ];
+    let text = run(&go, &[]);
+    assert_eq!(value(&text, "bookmarks"), "100.000, 200.000");
+    assert!((number(&text, "position") - 200.0).abs() < 1.0);
+    // The same command removes the one there.
+    let remove = [
+        ("0.5", "Play or pause"),
+        ("0.6", "Go to=101"),
+        ("1.0", "Bookmark"),
+    ];
+    assert_eq!(value(&run(&remove, &[]), "bookmarks"), "200.000");
+    // A new name keeps them.
+    let renamed = run(&[("0.5", "Rename to=other")], &[]);
+    assert_eq!(value(&renamed, "bookmarks"), "200.000");
+    assert!(kept(&bookmarks).contains("other.mp4\t200.000"));
+    std::fs::rename(folder.join("other.mp4"), film).unwrap();
+    let clear = [("0.5", "Clear history"), ("0.6", "Clear history")];
+    run(&clear, &[]);
+    assert_eq!(kept(&bookmarks), "bookmarks 1\n");
+}

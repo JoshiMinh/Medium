@@ -55,6 +55,8 @@ pub struct State {
     pub duration: Option<f64>,
     /// Where each chapter starts, in seconds.
     pub chapters: Vec<f64>,
+    /// The places that the user marked, in seconds from the start.
+    pub bookmarks: Vec<f64>,
     /// The picture at the place under the pointer on the seek bar.
     pub preview: Option<Arc<Preview>>,
     /// The open panel.
@@ -533,6 +535,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             position: state.held.unwrap_or(position - state.start),
             duration: state.duration,
             chapters: &state.chapters,
+            bookmarks: &state.bookmarks,
             preview: state.preview.as_deref(),
             editor: editor.as_ref(),
             speed: state.speed,

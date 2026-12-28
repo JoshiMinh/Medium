@@ -369,6 +369,7 @@ impl App {
         match job {
             Job::Recycle(path) => {
                 self.forget_file(&path);
+                self.bookmarks.set_aside(&path);
                 self.list_again(&path);
                 let (name, key) = (file_name(&path), Os::PRIMARY_KEY);
                 self.note(format!(
@@ -378,10 +379,14 @@ impl App {
             }
             Job::Restore { path, .. } => {
                 self.note(format!("{} is back", file_name(&path)));
+                self.bookmarks.put_back(&path);
                 self.open_file(path, None);
             }
             Job::Move { from, to, undoes } => {
                 self.forget_file(&from);
+                if self.remembers() {
+                    self.bookmarks.moved(&from, &to);
+                }
                 let is_rename = from.parent() == to.parent();
                 if is_rename {
                     self.queue.replace(&from, &to);

@@ -91,6 +91,8 @@ impl App {
         if !self.remembers() {
             return;
         }
+        // Another window may have marked places in it.
+        self.bookmarks.refresh();
         let (Some(current), Some(file)) = (&mut self.current, &self.file) else {
             return;
         };
@@ -195,6 +197,7 @@ impl App {
         }
         self.history.note(Change::Clear);
         self.history.save();
+        self.bookmarks.clear();
         if let Some(current) = &mut self.current {
             current.kept = false;
         }
@@ -220,7 +223,7 @@ impl App {
             cards: RECENT.map(card),
             private: self.private,
             on: self.settings.is_on(Id::History),
-            any: !self.history.known().is_empty(),
+            any: !self.history.known().is_empty() || !self.bookmarks.is_empty(),
             confirms_clear: self.confirm_clear.is_some(),
         }
     }

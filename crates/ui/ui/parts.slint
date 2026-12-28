@@ -260,6 +260,8 @@ export component Slider {
     in property <float> value;
     /// Places on the line to mark, from 0 to 1.
     in property <[float]> marks;
+    /// Places that the user marked, from 0 to 1. Shown as dots above the line.
+    in property <[float]> bookmarks;
     in property <string> label;
     /// What a screen reader says for the value.
     in property <string> value-text;
@@ -301,6 +303,15 @@ export component Slider {
         width: 2px;
         height: 10px;
         background: Look.ink;
+    }
+
+    for bookmark in root.bookmarks: Rectangle {
+        x: root.width * clamp(bookmark, 0, 1) - self.width / 2;
+        y: root.height / 2 - 13px;
+        width: 7px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Look.bookmark;
     }
 
     Rectangle {

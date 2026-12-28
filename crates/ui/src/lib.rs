@@ -88,6 +88,8 @@ pub struct View<'a> {
     pub duration: Option<f64>,
     /// Where each chapter starts, in seconds. The seek bar marks them.
     pub chapters: &'a [f64],
+    /// The places that the user marked, in seconds. The seek bar shows them too.
+    pub bookmarks: &'a [f64],
     /// The open panel, if one trims, edits or converts.
     pub editor: Option<&'a Editor>,
     /// The picture at the place under the pointer on the seek bar.
@@ -259,6 +261,7 @@ pub struct Interface {
     duration: Rc<Cell<f64>>,
     /// The marks on the seek bar, as parts of the duration.
     chapters: RefCell<Vec<f32>>,
+    bookmarks: RefCell<Vec<f32>>,
     editor: editor::Shown,
     details: details::Shown,
     /// The number of the preview that the seek bar has, or zero.
@@ -352,6 +355,7 @@ impl Interface {
             actions,
             duration,
             chapters: RefCell::default(),
+            bookmarks: RefCell::default(),
             preview: Cell::default(),
             editor: editor::Shown::default(),
             details: details::Shown::default(),
@@ -496,6 +500,12 @@ impl Interface {
             if *self.chapters.borrow() != marks {
                 main.set_chapters(Rc::new(slint::VecModel::from(marks.clone())).into());
                 *self.chapters.borrow_mut() = marks;
+            }
+            let places = view.bookmarks.iter().map(|at| (at / duration) as f32);
+            let places: Vec<f32> = places.filter(|at| (0.0..=1.0).contains(at)).collect();
+            if *self.bookmarks.borrow() != places {
+                main.set_bookmarks(Rc::new(slint::VecModel::from(places.clone())).into());
+                *self.bookmarks.borrow_mut() = places;
             }
         }
     }

@@ -2,6 +2,7 @@
 
 //! Facts and state shared by the whole app. Depends on no other crate of ours.
 
+pub mod bookmarks;
 pub mod clock;
 pub mod commands;
 pub mod folder;

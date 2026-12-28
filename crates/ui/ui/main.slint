@@ -278,6 +278,7 @@ component Controls {
     in property <string> speed;
     in property <float> volume;
     in property <[float]> chapters;
+    in property <[float]> bookmarks;
     in property <bool> muted;
     in property <bool> fills-screen;
     in property <string> sound-track;
@@ -304,6 +305,7 @@ component Controls {
         width: root.width - 2 * root.margin;
         value: root.progress;
         marks: root.chapters;
+        bookmarks: root.bookmarks;
         label: "Position";
         value-text: root.position + " of " + root.duration;
         colour: Look.accent;
@@ -494,6 +496,7 @@ export component Main inherits Window {
     in property <string> speed;
     in property <float> volume: 1;
     in property <[float]> chapters;
+    in property <[float]> bookmarks;
     in property <bool> muted;
     in property <bool> fills-screen;
     /// Our own title bar, if there is one: its height, and the width of its buttons.
@@ -736,6 +739,7 @@ export component Main inherits Window {
             speed: root.speed;
             volume: root.volume;
             chapters: root.chapters;
+            bookmarks: root.bookmarks;
             muted: root.muted;
             fills-screen: root.fills-screen;
             sound-track: root.sound-track;
