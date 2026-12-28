@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod languages;
 pub mod naming;
 pub mod playlist;
+pub mod presets;
 pub mod queue;
 pub mod settings;
 pub mod text;

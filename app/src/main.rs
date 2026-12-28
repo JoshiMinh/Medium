@@ -5,6 +5,7 @@
 
 mod adjusting;
 mod art;
+mod batching;
 mod bookmarking;
 mod browsing;
 mod comparing;
@@ -61,6 +62,7 @@ use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
 use medium_core::history::{Card, Change};
 use medium_core::playlist::{self, Entry, Playlist};
+use medium_core::presets::Preset;
 use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
 use medium_images::Image;
@@ -154,6 +156,9 @@ enum Event {
     /// For the panel with this number.
     Panel(u64, panels::Message),
     Converting(converting::Message),
+    /// Files for the page that converts many, or none if the user chose none.
+    Picked(Option<Vec<PathBuf>>),
+    OutputFolder(Option<PathBuf>),
     /// What the picture with this number says about itself.
     Details(u32, Arc<[Row]>),
     /// The picture to show beside the open one, or why it can't be.
@@ -269,6 +274,8 @@ struct App {
     panels: panels::Panels,
     /// Goes on whatever is open.
     converter: converting::Converter,
+    /// Saved choices for converting many files.
+    presets: Vec<Preset>,
     /// The pictures above the seek bar.
     previews: previews::Previews,
     arts: art::Arts,
@@ -369,7 +376,7 @@ impl App {
         }
         if matches!(
             command,
-            Command::Slideshow | Command::Edit | Command::Convert
+            Command::Slideshow | Command::Edit | Command::Convert | Command::ConvertMany
         ) {
             self.end_compare();
         }
@@ -379,6 +386,7 @@ impl App {
             Command::Slideshow => self.toggle_slideshow(),
             Command::Edit => self.toggle_panel(false),
             Command::Convert => self.toggle_panel(true),
+            Command::ConvertMany => self.toggle_batch(),
             Command::Details => self.toggle_details(),
             Command::Open(path) if formats::is_subtitles(&path) && self.has_video() => {
                 self.add_subtitles(path);
@@ -1777,6 +1785,18 @@ impl ApplicationHandler<Event> for App {
             Event::Art(song, art) => self.arts.take(song, art),
             Event::Panel(session, message) => self.panel_message(session, message),
             Event::Converting(message) => self.converting_message(message),
+            Event::Picked(files) => {
+                self.choosing = false;
+                if let Some(files) = files {
+                    self.add_batch_files(files);
+                }
+            }
+            Event::OutputFolder(folder) => {
+                self.choosing = false;
+                if let Some(folder) = folder {
+                    self.set_output_folder(folder);
+                }
+            }
             Event::Details(number, rows) => self.take_details(number, rows),
             Event::Compare(number, image) => self.take_compared(number, image),
             Event::Folder(path, folder) => {
@@ -1808,7 +1828,10 @@ impl ApplicationHandler<Event> for App {
             WindowEvent::HoveredFileCancelled => self.dropping = false,
             WindowEvent::DroppedFile(path) => {
                 self.dropping = false;
-                self.run(events, Command::Open(path));
+                match self.panels.is_batch() {
+                    true => self.drop_into_batch(path),
+                    false => self.run(events, Command::Open(path)),
+                }
             }
             WindowEvent::Resized(size) => {
                 self.stage.resize(size.into());
@@ -1996,6 +2019,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         let _ = proxy.send_event(Event::History(problem));
     };
     let (history, history_problem) = history::Store::open(file, report);
+    let presets = memory.presets();
     let remembers = settings.is_on(Id::Remember);
     let remembered = |id| remembers && settings.is_on(id);
     let mut app = App {
@@ -2024,6 +2048,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         before_mini: None,
         panels: Default::default(),
         converter: Default::default(),
+        presets,
         details: Default::default(),
         slideshow: Default::default(),
         compare: None,

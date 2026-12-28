@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use medium_core::clock;
 use medium_core::i18n::{tr, trf};
 use medium_core::jobs::{Jobs, State};
+use medium_edit::{Change, Output, Picture, USUAL_QUALITY};
 use medium_media::Encoding;
 use medium_ui::{QueueRow, QueueView};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
@@ -21,7 +22,15 @@ use crate::{App, Event, panels, tools};
 /// How long the program asks again before it quits and drops what is left.
 const ASKS: Duration = Duration::from_secs(5);
 
-/// One file to convert. The new one gets a free name beside it.
+/// Where a job of a batch puts its file, and under which name without extension.
+#[derive(Clone, Debug)]
+pub struct Naming {
+    /// Without one, beside the original.
+    pub folder: Option<PathBuf>,
+    pub stem: String,
+}
+
+/// One file to convert. Without a naming, the new one gets a free name beside it.
 #[derive(Clone, Debug)]
 pub struct Job {
     pub input: PathBuf,
@@ -30,6 +39,9 @@ pub struct Job {
     pub from: Option<f64>,
     pub to: Option<f64>,
     pub encoding: Encoding,
+    pub naming: Option<Naming>,
+    /// A picture, rather than video or sound.
+    pub picture: bool,
 }
 
 /// What the thread of a job tells.
@@ -99,8 +111,10 @@ impl Drop for Converter {
 }
 
 impl Converter {
-    pub fn add(&mut self, job: Job, events: &EventLoopProxy<Event>) {
-        self.jobs.add(job);
+    pub fn add(&mut self, jobs: Vec<Job>, events: &EventLoopProxy<Event>) {
+        for job in jobs {
+            self.jobs.add(job);
+        }
         self.start_next(events);
     }
 
@@ -250,7 +264,17 @@ fn run(job: &Job, control: &Control, report: &dyn Fn(f64)) -> Result<String, Str
     if !control.go_on() {
         return Err("stopped".into());
     }
-    let output = panels::free_name(&job.input, "converted", job.format);
+    let output = match &job.naming {
+        None => panels::free_name(&job.input, "converted", job.format),
+        Some(naming) => {
+            let folder = naming.folder.as_deref();
+            let folder = folder
+                .or_else(|| job.input.parent())
+                .unwrap_or(Path::new(""));
+            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+            numbered(folder, &naming.stem, job.format)
+        }
+    };
     let mut told = Instant::now();
     let mut progress = |part: f64| {
         if told.elapsed() > Duration::from_millis(100) {
@@ -264,16 +288,49 @@ fn run(job: &Job, control: &Control, report: &dyn Fn(f64)) -> Result<String, Str
     Ok(name.to_string_lossy().into_owned())
 }
 
+/// The name in `folder`, with a number if it is taken.
+fn numbered(folder: &Path, stem: &str, extension: &str) -> PathBuf {
+    let mut path = folder.join(format!("{stem}.{extension}"));
+    let mut count = 2;
+    while path.symlink_metadata().is_ok() {
+        path = folder.join(format!("{stem} ({count}).{extension}"));
+        count += 1;
+    }
+    path
+}
+
 fn convert(job: &Job, to: &Path, progress: &mut dyn FnMut(f64) -> bool) -> Result<(), String> {
+    if job.picture {
+        return convert_picture(job, to, progress);
+    }
     match job.format {
         "gif" => tools::write_gif(&job.input, to, job.from, job.to, progress).map(drop),
         _ => medium_media::convert(&job.input, to, job.from, job.to, job.encoding, progress),
     }
 }
 
+/// A picture is done in one step, so that pause and cancel only come between the steps.
+fn convert_picture(
+    job: &Job,
+    to: &Path,
+    progress: &mut dyn FnMut(f64) -> bool,
+) -> Result<(), String> {
+    let kind = Output::of(to)?;
+    let mut picture = Picture::open(&job.input)?;
+    if let Some(side) = job.encoding.largest {
+        picture.change(Change::Largest(side))?;
+    }
+    if !progress(0.5) {
+        return Err("stopped".into());
+    }
+    let file = std::fs::File::create_new(to).map_err(|e| e.to_string())?;
+    let quality = job.encoding.quality.unwrap_or(USUAL_QUALITY);
+    picture.save(file, kind, quality)
+}
+
 impl App {
-    pub fn add_conversion(&mut self, job: Job) {
-        self.converter.add(job, &self.events);
+    pub fn add_conversions(&mut self, jobs: Vec<Job>) {
+        self.converter.add(jobs, &self.events);
         self.show_queue();
     }
 

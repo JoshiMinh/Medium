@@ -128,6 +128,7 @@ impl App {
             // These edit or change files.
             Command::Edit
             | Command::Convert
+            | Command::ConvertMany
             | Command::Delete
             | Command::Rename
             | Command::RenameTo(_)

@@ -6,7 +6,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{
+    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 
 use crate::generated::{self, Drag, Editing, EditorKind, Main, QueueEntry};
 use crate::{Action, Preview, Step};
@@ -17,6 +19,8 @@ pub enum Panel {
     Picture,
     Trim,
     Convert,
+    /// Converts many files.
+    Batch,
 }
 
 /// One job of the queue of conversions.
@@ -63,6 +67,16 @@ pub struct Editor {
     pub second: String,
     pub sound_only: bool,
     pub queue: QueueView,
+    /// The files of a batch, by name.
+    pub files: Vec<String>,
+    /// The formats and sizes that a batch can take. Without any, there is nothing to choose.
+    pub formats: Vec<String>,
+    pub sizes: Vec<String>,
+    /// Empty if the format has no quality.
+    pub quality_text: String,
+    pub folder: String,
+    pub presets: Vec<String>,
+    pub preset: Option<usize>,
     pub busy: bool,
 }
 
@@ -88,6 +102,22 @@ pub enum Edit {
     /// Cancels the job of this number.
     Cancel(u64),
     CancelAll,
+    /// Goes to the page that converts many files.
+    Many,
+    AddFiles,
+    AddFolder,
+    RemoveFile(usize),
+    ClearFiles,
+    /// The size of this place in the list.
+    Size(usize),
+    UsualQuality,
+    ChooseFolder,
+    /// New files go beside the originals.
+    Beside,
+    Preset(usize),
+    SavePreset,
+    RenamePreset,
+    RemovePreset,
     Play,
     /// The pointer on the picture or the strip, at these parts of its width and height.
     Point(Step, f64, f64),
@@ -119,6 +149,19 @@ pub(crate) fn connect(main: &Main, actions: &Rc<RefCell<Vec<Action>>>) {
                 "pause" => Edit::Pause,
                 "cancel" => Edit::Cancel(place as u64),
                 "cancel-all" => Edit::CancelAll,
+                "many" => Edit::Many,
+                "add-files" => Edit::AddFiles,
+                "add-folder" => Edit::AddFolder,
+                "remove-file" => Edit::RemoveFile(place),
+                "clear" => Edit::ClearFiles,
+                "size" => Edit::Size(place),
+                "usual" => Edit::UsualQuality,
+                "folder" => Edit::ChooseFolder,
+                "beside" => Edit::Beside,
+                "preset" => Edit::Preset(place),
+                "preset-save" => Edit::SavePreset,
+                "preset-rename" => Edit::RenamePreset,
+                "preset-remove" => Edit::RemovePreset,
                 "play" => Edit::Play,
                 _ => return,
             });
@@ -152,6 +195,11 @@ fn image(preview: &Preview) -> Image {
         preview.width,
         preview.height,
     ))
+}
+
+fn words(texts: &[String]) -> ModelRc<SharedString> {
+    let texts: Vec<SharedString> = texts.iter().map(|text| text.as_str().into()).collect();
+    ModelRc::new(VecModel::from(texts))
 }
 
 /// What Slint has, so that pictures are not handed over again every time.
@@ -188,6 +236,7 @@ impl Shown {
                 Panel::Picture => EditorKind::Picture,
                 Panel::Trim => EditorKind::Trim,
                 Panel::Convert => EditorKind::Convert,
+                Panel::Batch => EditorKind::Batch,
             },
             title: editor.title.as_str().into(),
             picture: picture.map(image).unwrap_or_default(),
@@ -216,6 +265,13 @@ impl Shown {
             progress: editor.queue.progress as f32,
             paused: editor.queue.paused,
             running: editor.queue.running,
+            files: words(&editor.files),
+            formats: words(&editor.formats),
+            sizes: words(&editor.sizes),
+            quality_text: editor.quality_text.as_str().into(),
+            folder: editor.folder.as_str().into(),
+            presets: words(&editor.presets),
+            preset: editor.preset.map_or(-1, |place| place as i32),
             busy: editor.busy,
         });
     }

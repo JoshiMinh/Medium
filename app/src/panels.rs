@@ -19,6 +19,7 @@ use medium_platform::{Clip, Os, Platform};
 use medium_ui::{Edit, Editor, Page, Panel, Preview, QueueView, Step};
 use winit::event_loop::EventLoopProxy;
 
+use crate::batching::Batch;
 use crate::converting::Job;
 use crate::repeating;
 use crate::{App, Event, copies, tools};
@@ -382,6 +383,7 @@ enum Work {
     Picture(Box<Editing>),
     Trim(Trimming),
     Convert(Converting),
+    Batch(Box<Batch>),
 }
 
 struct Open {
@@ -393,6 +395,8 @@ struct Open {
 impl Open {
     fn refresh(&mut self) {
         match &self.work {
+            // The app fills it in, which knows the presets.
+            Work::Batch(_) => {}
             Work::Picture(editing) => editing.show(&mut self.view),
             Work::Trim(trimming) => trimming.show(&mut self.view),
             Work::Convert(_) => {
@@ -471,9 +475,37 @@ impl Panels {
         }
     }
 
+    pub fn open_batch(&mut self, batch: Batch, queue: QueueView) {
+        self.session += 1;
+        self.open = Some(Open {
+            path: PathBuf::new(),
+            view: Editor {
+                panel: Panel::Batch,
+                queue,
+                ..Editor::default()
+            },
+            work: Work::Batch(Box::new(batch)),
+        });
+    }
+
+    /// The page for many files and what it shows, while it is open.
+    pub fn batch_view(&mut self) -> Option<(&mut Batch, &mut Editor)> {
+        let open = self.open.as_mut()?;
+        match &mut open.work {
+            Work::Batch(batch) => Some((batch, &mut open.view)),
+            _ => None,
+        }
+    }
+
+    pub fn is_batch(&self) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| matches!(open.work, Work::Batch(_)))
+    }
+
     pub fn show_queue(&mut self, queue: QueueView) {
         if let Some(open) = &mut self.open
-            && matches!(open.work, Work::Convert(_))
+            && matches!(open.work, Work::Convert(_) | Work::Batch(_))
         {
             open.view.queue = queue;
         }
@@ -497,6 +529,7 @@ pub fn allows(command: &Command) -> bool {
             | Command::OpenRecent(_)
             | Command::Edit
             | Command::Convert
+            | Command::ConvertMany
             | Command::PlayOrPause
             | Command::Mute
             | Command::SetVolume(_)
@@ -517,6 +550,13 @@ impl App {
         }
         if self.are_settings_open() {
             return;
+        }
+        // With no video or music to convert, the page for many files does it.
+        if converts && matches!(self.shown.page, Some(Page::Start | Page::Picture)) {
+            let picture = self.shown.page == Some(Page::Picture);
+            let current = self.current.as_ref().filter(|_| picture);
+            let first = current.map(|current| current.path.clone());
+            return self.open_batch(first);
         }
         let Some(path) = self.current.as_ref().map(|current| current.path.clone()) else {
             return;
@@ -634,12 +674,27 @@ impl App {
         self.panels.close();
     }
 
+    /// Opens the page for many files, or closes it if it is open.
+    pub fn toggle_batch(&mut self) {
+        if self.panels.is_batch() {
+            return self.dismiss_panel();
+        }
+        if self.are_settings_open() {
+            return;
+        }
+        let first = self.current.as_ref().map(|current| current.path.clone());
+        self.dismiss_panel();
+        self.open_batch(first);
+    }
+
     pub fn panel_edit(&mut self, edit: Edit) {
         match edit {
             Edit::Close => return self.dismiss_panel(),
             Edit::Pause => return self.pause_conversions(),
             Edit::Cancel(id) => return self.cancel_conversion(id),
             Edit::CancelAll => return self.cancel_conversions(),
+            Edit::Many => return self.toggle_batch(),
+            edit if self.panels.is_batch() => return self.batch_edit(edit),
             Edit::Go => return self.save_panel(false),
             Edit::Copy => return self.save_panel(true),
             Edit::Play => return self.play_part(),
@@ -914,10 +969,14 @@ impl App {
                     from: Some(start + from).filter(|time| *time > 0.0),
                     to: (to < length || start > 0.0).then_some(start + to),
                     encoding: Default::default(),
+                    naming: None,
+                    picture: false,
                 };
                 open.refresh();
-                return self.add_conversion(job);
+                return self.add_conversions(vec![job]);
             }
+            // Its own page starts it.
+            Work::Batch(_) => return,
         };
         if !started {
             self.note(tr("The file could not be saved").into());

@@ -31,3 +31,20 @@ pub fn choose_folder(window: &Window, answer: impl FnOnce(Option<PathBuf>) + Sen
         answer(folder.map(|folder| folder.path().into()));
     });
 }
+
+/// The same for any number of files. `answer` gets none if the user chose none.
+pub fn choose_files(
+    window: &Window,
+    filters: &[(String, Vec<&str>)],
+    answer: impl FnOnce(Vec<PathBuf>) + Send + 'static,
+) {
+    let mut dialog = rfd::AsyncFileDialog::new().set_parent(window);
+    for (name, extensions) in filters {
+        dialog = dialog.add_filter(name, extensions);
+    }
+    let chosen = dialog.pick_files();
+    std::thread::spawn(move || {
+        let files = pollster::block_on(chosen).unwrap_or_default();
+        answer(files.iter().map(|file| file.path().into()).collect());
+    });
+}

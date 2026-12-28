@@ -34,7 +34,7 @@ pub use macos::Os;
 pub use windows::Os;
 
 pub use clipboard::Clip;
-pub use dialog::{choose_file, choose_folder};
+pub use dialog::{choose_file, choose_files, choose_folder};
 pub use files::{move_file, recycle, restore};
 pub use interrupt::{ignore_interrupt, interrupted, watch_interrupt};
 #[cfg(not(target_os = "windows"))]

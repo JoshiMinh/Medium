@@ -1,6 +1,6 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. Sessions 1 and 3 are written; they still have to be tried by hand on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Sessions 1 and 3 are written; they still have to be tried by hand on Windows. Session 2 is written but not built. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 
@@ -18,10 +18,10 @@ The panels follow the design of session 1.
 
 ### Where the code stands
 
-- **Many files** work only on the command line (`app/src/tools/batch.rs`): one change, one output folder, the same name or a new extension.
+- **Many files** work on their own page (`app/src/batching.rs`), with presets (`crates/core/src/presets.rs`), and on the command line (`app/src/tools/batch.rs`).
 - **The panels** never save over a file. Pictures and trimmed copies are saved one at a time; conversions wait in a queue (`app/src/converting.rs`) that goes on when the panel closes.
-- **Quality and size** of video and sound can be set on the command line (`Encoding` in `crates/media/src/encode.rs`). The size is that of the shorter side, so an upright video at 720 is 720 wide. The panel does not offer them yet.
-- **Clipboard:** text, and since step 1 pictures and files (`Platform::copy`). Steps 1 to 3 are written, not built or tested.
+- **Quality and size** of video and sound can be set on the command line (`Encoding` in `crates/media/src/encode.rs`). The size is that of the shorter side, so an upright video at 720 is 720 wide. The page for many files offers them; the Convert panel of one file does not.
+- **Clipboard:** text, and since step 1 pictures and files (`Platform::copy`). All five steps are written, not built or tested.
 
 ### Order
 
