@@ -97,6 +97,8 @@ pub enum Command {
     Maximise,
     /// Shows the pictures of the folder or playlist one after another, or stops that.
     Slideshow,
+    /// Shows another picture beside the open one, or only the open one again.
+    Compare,
     /// Shows what the file of a picture says about it, or hides that.
     Details,
     /// Opens or closes the settings.
@@ -541,6 +543,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Details",
         shortcuts: &[plain(Key::Letter('i'))],
         make: Make::Plain(|| Command::Details),
+    },
+    Entry {
+        name: "Compare",
+        shortcuts: &[plain(Key::Letter('v'))],
+        make: Make::Plain(|| Command::Compare),
     },
     Entry {
         name: "Slideshow",

@@ -6,6 +6,7 @@
 mod adjusting;
 mod bookmarking;
 mod browsing;
+mod comparing;
 mod controls;
 mod details;
 mod files;
@@ -56,6 +57,7 @@ use medium_core::history::{Card, Change};
 use medium_core::playlist::{self, Entry, Playlist};
 use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
+use medium_images::Image;
 use medium_images::details::Row;
 use medium_media::Size;
 use medium_platform::{MediaButton, MediaControls, Os, Place, Platform, TitleBar, choose_file};
@@ -142,6 +144,8 @@ enum Event {
     Panel(u64, panels::Message),
     /// What the picture with this number says about itself.
     Details(u32, Arc<[Row]>),
+    /// The picture to show beside the open one, or why it can't be.
+    Compare(u32, Result<Image, String>),
     /// The folder dialog for this file has closed, with a folder or without.
     Folder(PathBuf, Option<PathBuf>),
     /// A delete, rename or move has ended.
@@ -252,6 +256,9 @@ struct App {
     /// The panel about the open file.
     details: details::Panel,
     slideshow: slideshow::Slideshow,
+    compare: Option<comparing::Compared>,
+    /// Counts the pictures that were asked for to compare with.
+    compares: u32,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
@@ -324,7 +331,15 @@ impl App {
         if self.slideshow_takes(&command) {
             return;
         }
+        if matches!(
+            command,
+            Command::Slideshow | Command::Edit | Command::Convert
+        ) {
+            self.end_compare();
+        }
         match command {
+            Command::Compare => self.toggle_compare(),
+            Command::LeaveFullScreen if self.compare.is_some() => self.end_compare(),
             Command::Slideshow => self.toggle_slideshow(),
             Command::Edit => self.toggle_panel(false),
             Command::Convert => self.toggle_panel(true),
@@ -482,7 +497,7 @@ impl App {
         // A minimised window has no size.
         (window.width > 0 && window.height > 0).then(|| Room {
             shape,
-            window: window.into(),
+            window: (self.picture_width(window.width), window.height),
         })
     }
 
@@ -555,6 +570,7 @@ impl App {
     }
 
     fn begin(&mut self, current: Current) {
+        self.end_compare();
         self.organising.renaming = None;
         self.current = Some(current);
         self.previews.close();
@@ -1106,6 +1122,7 @@ impl App {
     fn recover(&mut self, problem: String) {
         warn(format_args!("the GPU stopped working: {problem}"));
         self.rendering = None;
+        self.end_compare();
         self.file = None;
         self.controls.close();
         self.subtitles.close();
@@ -1291,7 +1308,7 @@ impl App {
     /// Changes the volume, or the size of a picture.
     fn turn_wheel(&mut self, steps: f64) {
         self.controls.wake();
-        let at = self.pointer.map(|at| [at.x, at.y]);
+        let at = self.pointer.map(|at| self.in_half([at.x, at.y]));
         // Ctrl and the wheel zoom a video, whose wheel otherwise changes the volume.
         if self.has_video() && Os::primary_key(self.keys) {
             self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
@@ -1591,6 +1608,7 @@ impl ApplicationHandler<Event> for App {
             Event::Preview(file, picture) => self.previews.take(file, picture),
             Event::Panel(session, message) => self.panel_message(session, message),
             Event::Details(number, rows) => self.take_details(number, rows),
+            Event::Compare(number, image) => self.take_compared(number, image),
             Event::Folder(path, folder) => {
                 self.choosing = false;
                 if let Some(folder) = folder {
@@ -1828,6 +1846,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         panels: Default::default(),
         details: Default::default(),
         slideshow: Default::default(),
+        compare: None,
+        compares: 0,
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,

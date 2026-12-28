@@ -9,7 +9,7 @@ use wgpu::{TextureAspect, TextureFormat};
 use crate::Layer;
 use crate::color;
 use crate::gpu::{Gpu, import};
-use crate::lens::{Cut, Lens, Orientation, Room, Shape};
+use crate::lens::{Cut, Lens, Orientation, Room, Shape, half_width};
 
 /// What can be shown.
 pub enum Content {
@@ -48,6 +48,8 @@ pub struct Compositor {
     /// The same for overlays. Moving ones change with every picture, and so does their size, so
     /// this can be larger.
     uploaded_overlay: Option<wgpu::Texture>,
+    /// An image that is shown to the right of the picture, to compare the two.
+    beside: Option<Picture>,
     /// The parameters of an image that fills the target.
     whole: wgpu::Buffer,
 }
@@ -220,6 +222,7 @@ impl Compositor {
             uploads: Vec::new(),
             uploaded_image: None,
             uploaded_overlay: None,
+            beside: None,
         }
     }
 
@@ -369,6 +372,50 @@ impl Compositor {
             frame: None,
             queue: self.queue.clone(),
         }
+    }
+
+    /// Sets the image to show beside the picture, or none.
+    pub fn compare(&mut self, image: Option<Image>) {
+        // Its texture must not take the place of the one of the picture.
+        let kept = self.uploaded_image.take();
+        self.beside = image.map(|image| self.prepare_image(image));
+        self.uploaded_image = kept;
+    }
+
+    /// Draws one picture as the lens shows it, in a part of the target that starts `left` pixels
+    /// from its left edge.
+    fn draw_picture(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        picture: &Picture,
+        lens: &Lens,
+        window: (u32, u32),
+        left: u32,
+    ) -> Room {
+        let room = Room {
+            shape: picture.shape,
+            window,
+        };
+        let Cut {
+            target,
+            start,
+            across,
+            down,
+        } = lens.cut(&room, picture.orientation);
+        let params = Params {
+            start,
+            across,
+            down,
+            ..picture.params
+        };
+        self.queue
+            .write_buffer(&picture.buffer, 0, bytemuck::bytes_of(&params));
+        let [x, y, width, height] = target;
+        pass.set_viewport(x + left as f32, y, width, height, 0.0, 1.0);
+        pass.set_pipeline(&picture.pipeline);
+        pass.set_bind_group(0, &picture.bind, &[]);
+        pass.draw(0..3, 0..1);
+        room
     }
 
     /// Makes an overlay drawable. It replaces the one before it.
@@ -536,30 +583,15 @@ impl Compositor {
     ) {
         let mut pass = begin(encoder, target);
         if let Some((picture, lens)) = picture {
-            let room = Room {
-                shape: picture.shape,
-                window: size,
+            let window = match self.beside {
+                Some(_) => (half_width(size.0), size.1),
+                None => size,
             };
-            let Cut {
-                target,
-                start,
-                across,
-                down,
-            } = lens.cut(&room, picture.orientation);
-            let params = Params {
-                start,
-                across,
-                down,
-                ..picture.params
-            };
-            self.queue
-                .write_buffer(&picture.buffer, 0, bytemuck::bytes_of(&params));
-            let [x, y, width, height] = target;
-            pass.set_viewport(x, y, width, height, 0.0, 1.0);
-            pass.set_pipeline(&picture.pipeline);
-            pass.set_bind_group(0, &picture.bind, &[]);
-            pass.draw(0..3, 0..1);
-            if let Some(overlay) = overlay {
+            let room = self.draw_picture(&mut pass, picture, lens, window, 0);
+            if let Some(beside) = &self.beside {
+                let left = size.0.saturating_sub(window.0);
+                self.draw_picture(&mut pass, beside, lens, window, left);
+            } else if let Some(overlay) = overlay {
                 let [x, y, width, height] = lens.place(&room, overlay.place);
                 pass.set_viewport(x, y, width, height, 0.0, 1.0);
                 pass.set_pipeline(&self.layer);

@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use medium_images::Image;
 use wgpu::CurrentSurfaceTexture;
 
 use crate::Layer;
@@ -96,6 +97,11 @@ impl Screen {
             None => None,
         };
         Ok(())
+    }
+
+    /// Sets the image to show beside the picture, or none.
+    pub fn compare(&mut self, image: Option<Image>) {
+        self.compositor.compare(image);
     }
 
     /// Sets how the picture is looked at.

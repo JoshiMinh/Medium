@@ -97,6 +97,7 @@ fn run(
                 resize,
                 clear,
                 cover,
+                beside,
                 lens,
                 overlay,
                 frame,
@@ -107,6 +108,9 @@ fn run(
                 }
                 if let Some(cover) = cover {
                     screen.cover(cover.as_ref());
+                }
+                if let Some(beside) = beside {
+                    screen.compare(beside);
                 }
                 if let Some(lens) = lens {
                     screen.look(lens);

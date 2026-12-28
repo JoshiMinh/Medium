@@ -1,6 +1,6 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. Of session 3, steps 1, 2, 4 and 5 are written, but not built or tried on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Of session 3, steps 1, 2, 4, 5 and 6 are written, but not built or tried on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 

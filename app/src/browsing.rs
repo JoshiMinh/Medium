@@ -47,6 +47,9 @@ impl App {
 
     /// Opens the next or previous file of the folder or playlist.
     pub fn browse(&mut self, forward: bool) {
+        if self.compare.is_some() {
+            return self.step_compare(forward);
+        }
         if let Some(entry) = self.queue.step(forward).cloned() {
             self.forward = forward;
             self.play(entry, true);
