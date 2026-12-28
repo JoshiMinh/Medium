@@ -11,6 +11,7 @@ mod filmstrip;
 mod history;
 mod holding;
 mod keys;
+mod lyrics;
 mod memory;
 mod messages;
 mod names;
@@ -108,6 +109,8 @@ enum Event {
     Found(u32, Vec<Choice>),
     /// What a subtitle file that the user opened contains, for the video with this number.
     Added(u32, PathBuf, Vec<Choice>),
+    /// The words of the music with this number, if there are any.
+    Lyrics(u32, Option<Arc<medium_subtitles::Lyrics>>),
     /// More subtitles were read, or why they can't be.
     Subtitles(Result<(), String>),
     Rendering(Report),
@@ -280,6 +283,7 @@ struct App {
     /// The name of the sound track that the user chose last. Also counts for the next files.
     sound_track: Option<String>,
     subtitles: Subtitles,
+    lyrics: lyrics::Shown,
     /// What a command just did, and until when to show it.
     note: Option<(String, Instant)>,
     turns: Arc<Turns>,
@@ -405,6 +409,7 @@ impl App {
                 self.note(format!("Night mode: {}", if on { "on" } else { "off" }));
             }
             Command::NextSubtitles => self.next_subtitles(),
+            Command::Lyrics => self.toggle_lyrics(),
             Command::ShiftSubtitles(seconds) => self.shift_subtitles(seconds),
             Command::SizeSubtitles(size) => self.size_subtitles(size),
             Command::GrowSubtitles(change) => {
@@ -536,6 +541,7 @@ impl App {
         self.dragging = None;
         self.part = repeating::Part::default();
         self.subtitles.close();
+        self.lyrics.close();
         self.stage.set_paused(false);
         self.open();
     }
@@ -939,12 +945,20 @@ impl App {
                 Ok(Some(file)) if file.page() == Page::Video => Some(file.subtitles()),
                 _ => None,
             };
+            let tags = match &result {
+                Ok(Some(file)) => file.lyrics_tags(),
+                _ => None,
+            };
             report_if_gone(result.is_err());
             if let Some(result) = result.transpose() {
                 let _ = events.send_event(Event::Opened(number, result));
             }
             if !is_current() {
                 return;
+            }
+            if let Some(tags) = tags {
+                let found = lyrics::find(&path, &tags);
+                let _ = events.send_event(Event::Lyrics(number, found));
             }
             if let Some(inside) = video {
                 let found = subtitles::find(&path, &inside, &added);
@@ -1064,6 +1078,7 @@ impl App {
             has_subtitles: self.subtitles.has_any(),
             subtitles_name: self.subtitles.name().unwrap_or_default().into(),
             subtitles: self.subtitles.track(),
+            lyrics: self.lyrics.visible(),
             video_size: shown.video_size,
             zoom: self.zoom(),
             strip: self.filmstrip.tiles(),
@@ -1482,6 +1497,11 @@ impl ApplicationHandler<Event> for App {
                     self.subtitles.name().unwrap_or("off")
                 ));
             }
+            Event::Lyrics(number, found) => {
+                if self.turns.is_current(number) {
+                    self.lyrics.offer(found);
+                }
+            }
             Event::Subtitles(Ok(())) => self.controls.refresh(),
             Event::Subtitles(Err(problem)) => {
                 self.subtitles.give_up();
@@ -1822,6 +1842,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         settings_page: None,
         sound_track: None,
         subtitles,
+        lyrics: lyrics::Shown::default(),
         note: None,
         turns: Arc::default(),
         stage,

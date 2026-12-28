@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use medium_audio::Volume;
+use medium_core::formats;
 use medium_media::{Error, Input, Reader, Size, Stream, StreamDetails, VideoDecoder};
 use medium_render::Gpu;
 
@@ -47,6 +48,8 @@ pub struct Player {
     pub chapters: Vec<(f64, String)>,
     /// The subtitles inside the file.
     pub subtitles: Vec<StreamDetails>,
+    /// The words of the song that the tags of the file hold.
+    pub lyrics: Vec<String>,
     sounds: Vec<SoundTrack>,
     /// Which of them is used.
     sound: usize,
@@ -92,6 +95,7 @@ impl Player {
         let (time, duration) = (settings.time, input.duration());
         let subtitles = input.subtitles();
         let chapters = input.chapters();
+        let lyrics = input.tags(formats::is_lyrics_tag, medium_subtitles::MOST_LYRICS_BYTES);
         let seek = stage.open(time, video.is_some(), sound.is_some());
         let mut player = Self {
             reader: Arc::new(Reader::start(input, watched, heard, &others)),
@@ -103,6 +107,7 @@ impl Player {
             size: video.as_ref().and_then(|stream| stream.size()),
             chapters,
             subtitles,
+            lyrics,
             sounds,
             sound: chosen,
             threads: Vec::new(),

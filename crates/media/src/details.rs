@@ -35,6 +35,35 @@ impl Input {
         chapters
     }
 
+    /// The values of the tags that the caller wants, of the file and then of its sound tracks.
+    /// Only the first few, and of a very long one only the start.
+    pub fn tags(&self, wanted: impl Fn(&str) -> bool, most_bytes: usize) -> Vec<String> {
+        const MOST: usize = 4;
+        let mut found = Vec::new();
+        // Ogg and Opus keep their tags with the stream.
+        let streams = (0..self.count()).filter_map(|index| unsafe {
+            let stream = &*self.source(index);
+            let kind = (*stream.codecpar).codec_type;
+            (kind == ff::AVMEDIA_TYPE_AUDIO).then_some(stream.metadata)
+        });
+        for dictionary in std::iter::once(unsafe { (*self.context()).metadata }).chain(streams) {
+            let mut entry = std::ptr::null();
+            while found.len() < MOST {
+                entry = unsafe { ff::av_dict_iterate(dictionary, entry) };
+                let Some(tag) = (unsafe { entry.as_ref() }) else {
+                    break;
+                };
+                let (name, value) = unsafe { (CStr::from_ptr(tag.key), CStr::from_ptr(tag.value)) };
+                if wanted(&name.to_string_lossy()) {
+                    let value = value.to_bytes();
+                    let value = &value[..value.len().min(most_bytes)];
+                    found.push(String::from_utf8_lossy(value).into_owned());
+                }
+            }
+        }
+        found
+    }
+
     /// The subtitles that this file contains and FFmpeg can read.
     pub fn subtitles(&self) -> Vec<StreamDetails> {
         self.details(ff::AVMEDIA_TYPE_SUBTITLE)

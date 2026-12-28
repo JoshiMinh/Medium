@@ -152,6 +152,14 @@ impl Opened {
         }
     }
 
+    /// The words that the tags of music hold. Nothing for a video or picture.
+    pub fn lyrics_tags(&self) -> Option<Vec<String>> {
+        match self {
+            Self::Media(player) if !player.has_video => Some(player.lyrics.clone()),
+            _ => None,
+        }
+    }
+
     /// The name of the sound track in use, if there are others too.
     pub fn sound_track(&self) -> Option<&str> {
         match self {

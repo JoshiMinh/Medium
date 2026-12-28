@@ -8,6 +8,7 @@
 
 mod ass;
 mod cues;
+mod lyrics;
 mod markup;
 mod sami;
 mod timed;
@@ -17,6 +18,7 @@ use medium_core::text;
 
 pub use ass::Styles;
 pub use cues::{Cue, Cues};
+pub use lyrics::{Line, Lyrics, MOST_LYRICS_BYTES};
 
 /// Larger files are not subtitles.
 pub const MOST_BYTES: u64 = 64 << 20;

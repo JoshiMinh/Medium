@@ -1,0 +1,93 @@
+// Copyright © 2026 StackBase Inc. All rights reserved.
+
+import { Look } from "look.slint";
+
+/// The words of a song around the line that is sung.
+export struct LyricsLines {
+    shown: bool,
+    /// They follow the song. Otherwise all of them are in `after`.
+    timed: bool,
+    before: [string],
+    /// Lines that are sung now.
+    current: [string],
+    after: [string],
+}
+
+component Line inherits Text {
+    color: Look.quiet;
+    font-size: Look.large;
+    wrap: word-wrap;
+}
+
+/// The name of the song, and below it its words.
+export component LyricsView inherits VerticalLayout {
+    in property <string> title;
+    in property <LyricsLines> lines;
+    spacing: 24px;
+
+    Text {
+        text: root.title;
+        color: Look.ink;
+        font-size: Look.title;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+
+    // The line that is sung stays in the middle.
+    if root.lines.timed: VerticalLayout {
+        vertical-stretch: 1;
+        spacing: 12px;
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 0;
+            preferred-height: 0;
+            clip: true;
+            VerticalLayout {
+                y: parent.height - self.preferred-height;
+                width: parent.width;
+                height: self.preferred-height;
+                spacing: 12px;
+                for line in root.lines.before: Line { text: line; }
+            }
+        }
+        for line in root.lines.current: Line {
+            text: line;
+            color: Look.ink;
+            font-size: Look.heading;
+            font-weight: 600;
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 0;
+            preferred-height: 0;
+            clip: true;
+            VerticalLayout {
+                y: 0;
+                width: parent.width;
+                height: self.preferred-height;
+                spacing: 12px;
+                for line in root.lines.after: Line { text: line; }
+            }
+        }
+    }
+
+    if !root.lines.timed: Flickable {
+        vertical-stretch: 1;
+        min-height: 0;
+        preferred-height: 0;
+        content-height: words.preferred-height;
+        // Another song starts at its top.
+        property <[string]> shown: root.lines.after;
+        changed shown => { self.content-y = 0px; }
+        words := VerticalLayout {
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            spacing: 6px;
+            for line in root.lines.after: Line {
+                text: line;
+                color: Look.ink;
+            }
+        }
+    }
+}

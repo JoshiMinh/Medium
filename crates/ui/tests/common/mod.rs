@@ -11,7 +11,7 @@ use medium_core::playlist::{Entry, Playlist};
 use medium_core::queue::Queue;
 use medium_core::settings::{Id, Settings, Value};
 use medium_render::{Gpu, GpuChoice, Layer};
-use medium_subtitles::{Content, Image, Place, Side, Span, Style, Text};
+use medium_subtitles::{Content, Image, Lyrics, Place, Side, Span, Style, Text};
 use medium_ui::{Interface, Page, Recent, Tile, View, Zoom};
 
 pub const SIZE: (u32, u32) = (1280, 720);
@@ -76,6 +76,8 @@ pub const VIDEO: View = View {
     has_subtitles: false,
     subtitles_name: "",
     subtitles: &[],
+    lyrics: None,
+    lyrics_time: 0.0,
     subtitle_size: 1.0,
     shape: 16.0 / 9.0,
     zoom: None,
@@ -119,6 +121,25 @@ pub fn album(count: usize) -> Queue {
     queue.go_to(2);
     queue
 }
+
+/// Lyrics with times, one line every five seconds.
+pub static SUNG: LazyLock<Arc<Lyrics>> = LazyLock::new(|| {
+    let lines = (0..20).map(|i| {
+        let time = i * 5;
+        format!(
+            "[{:02}:{:02}]Line {i}: we leave when the tide does\n",
+            time / 60,
+            time % 60
+        )
+    });
+    Arc::new(Lyrics::parse(&lines.collect::<String>()).expect("there are words"))
+});
+
+/// Lyrics without times.
+pub static WRITTEN: LazyLock<Arc<Lyrics>> = LazyLock::new(|| {
+    let words = "We leave when the tide does,\nand not before.\n\n".repeat(20);
+    Arc::new(Lyrics::parse(&words).expect("there are words"))
+});
 
 /// Some as usual and some not.
 pub static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
@@ -281,6 +302,21 @@ pub fn views() -> Vec<View<'static>> {
             name: "A much longer name of a song, number 599.flac",
             sound_track: "German",
             queue: Some(&MANY_SONGS),
+            ..VIDEO
+        },
+        // Music with lyrics that follow it, and with plain ones.
+        View {
+            page: Page::Sound,
+            name: "Slack Water",
+            queue: Some(&ALBUM),
+            lyrics: Some(&SUNG),
+            lyrics_time: 12.0,
+            ..VIDEO
+        },
+        View {
+            page: Page::Sound,
+            name: "Slack Water",
+            lyrics: Some(&WRITTEN),
             ..VIDEO
         },
         PICTURE.clone(),

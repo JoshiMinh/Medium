@@ -254,6 +254,18 @@ fn is_one_of(path: &Path, extensions: &[&str]) -> bool {
     extension.is_some_and(|e| extensions.iter().any(|other| other.eq_ignore_ascii_case(e)))
 }
 
+/// Files with the words of a song. They lie beside it, with its name.
+pub const LYRICS: &[&str] = &["lrc"];
+
+/// Whether a tag of a file holds the words of a song, by its name as FFmpeg reports it: from ID3,
+/// MP4, Vorbis comments, APE and Windows Media.
+pub fn is_lyrics_tag(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    // ID3 adds the language, as in `lyrics-eng`.
+    name.starts_with("lyrics-")
+        || ["lyrics", "unsyncedlyrics", "unsynced lyrics", "wm/lyrics"].contains(&&*name)
+}
+
 /// Lists of files to play one after the other.
 pub const PLAYLISTS: &[&str] = &["m3u", "m3u8", "pls", "xspf", "cue", "wpl", "asx", "zpl"];
 
@@ -350,6 +362,14 @@ mod tests {
         assert_eq!(SUBTITLES.iter().copied().collect::<BTreeSet<_>>(), promised);
         assert!(DRAWN_SUBTITLES.iter().all(|e| SUBTITLES.contains(e)));
 
+        // Section 2 has a row of the same name.
+        let list = plan.lines().find_map(|l| {
+            let row = l.strip_prefix("| Lyrics | ")?;
+            row.strip_suffix(", embedded tags |")
+        });
+        let list = list.unwrap();
+        assert_eq!(list.split(", ").collect::<Vec<_>>(), LYRICS);
+
         let line = plan.lines().find_map(|l| l.strip_prefix("| Playlists | "));
         let list = line
             .unwrap()
@@ -368,6 +388,22 @@ mod tests {
         let others: Vec<_> = SUBTITLES.iter().chain(PLAYLISTS).collect();
         for extension in FORMATS.iter().flat_map(Format::extensions) {
             assert!(!others.contains(&&extension), "{extension}");
+        }
+    }
+
+    #[test]
+    fn knows_the_tags_with_lyrics() {
+        for name in [
+            "lyrics",
+            "LYRICS",
+            "lyrics-eng",
+            "UNSYNCEDLYRICS",
+            "WM/Lyrics",
+        ] {
+            assert!(is_lyrics_tag(name), "{name}");
+        }
+        for name in ["", "title", "lyricist", "lyrics_by", "comment"] {
+            assert!(!is_lyrics_tag(name), "{name}");
         }
     }
 
