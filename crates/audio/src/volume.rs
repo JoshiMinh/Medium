@@ -8,6 +8,7 @@ pub struct Volume {
     /// The bits of the factor for each sample.
     factor: AtomicU32,
     night: AtomicBool,
+    exclusive: AtomicBool,
 }
 
 /// Going from silence to full volume takes this many seconds. A sudden change would click.
@@ -20,6 +21,7 @@ impl Volume {
         let volume = Self {
             factor: AtomicU32::new(0),
             night: AtomicBool::new(false),
+            exclusive: AtomicBool::new(false),
         };
         volume.set(level);
         volume
@@ -41,6 +43,15 @@ impl Volume {
 
     pub(crate) fn is_night(&self) -> bool {
         self.night.load(Ordering::Relaxed)
+    }
+
+    /// Whether outputs hold the device alone.
+    pub fn set_exclusive(&self, on: bool) {
+        self.exclusive.store(on, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_exclusive(&self) -> bool {
+        self.exclusive.load(Ordering::Relaxed)
     }
 
     fn factor(&self) -> f32 {

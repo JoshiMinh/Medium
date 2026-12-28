@@ -29,6 +29,7 @@ pub enum Id {
     Shuffle,
     RepeatAll,
     NightMode,
+    ExclusiveSound,
     WindowWidth,
     WindowHeight,
     WindowLeft,
@@ -236,6 +237,15 @@ pub const SETTINGS: &[Entry] = &[
         detail: "Quiet speech gets louder and loud effects softer. N turns it on or off.",
         section: SOUND,
         level: Level::Short,
+        kind: Kind::Switch { usual: false },
+    },
+    Entry {
+        id: Id::ExclusiveSound,
+        key: "exclusive-sound",
+        title: "Exclusive mode",
+        detail: "Windows only. Sound goes to the device unmixed, at the file's own rate. Other programs are silent while it plays.",
+        section: SOUND,
+        level: Level::Advanced,
         kind: Kind::Switch { usual: false },
     },
     Entry {

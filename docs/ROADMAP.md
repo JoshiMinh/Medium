@@ -1,6 +1,6 @@
 # Medium: roadmap
 
-The only planned work, in four sessions. The code of session 1 is written; it still has to be tried by hand on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
+The only planned work, in four sessions. Sessions 1 and 3 are written; they still have to be tried by hand on Windows. What is built, the rules and the targets are in the [plan](PLAN.md). Date: 2026-12-28. Owner: StackBase Inc.
 
 Ideas that were in earlier plans and are not listed here are dropped.
 
@@ -12,18 +12,40 @@ Ideas that were in earlier plans and are not listed here are dropped.
 
 The panels follow the design of session 1.
 
-- Convert many files at once: format, quality, size, names and output folder.
+- Convert many files at once in the app: format, quality, size, names and output folder. The command line does this already.
 - Conversion presets and a queue with progress, pause and cancel.
 - Editing offers both **Copy** (the result goes to the clipboard) and **Save as new file**. The original is never overwritten.
 
-## Session 3: Sound, HDR and Windows
+## Session 3: Sound and Windows
 
 - Better Windows sound output (native WASAPI).
-- HDR video: HDR10 and HLG in, HDR output, and tone mapping on other displays. Needs an HDR display to check.
 - Media keys and taskbar controls.
 - Quick preview from Explorer.
 - Portable version.
 - Side-by-side compare.
+
+### Where the code stands
+
+- **Sound** already uses WASAPI: cpal opens it shared, event driven, with Windows converting the sample rate, and follows the default device. Native WASAPI has to add something to that.
+
+### Order
+
+Each step is one or more commits that leave the app working.
+
+| Step | Work | Where | Done when |
+|---|---|---|---|
+| 1. Portable | A marker file beside the program keeps settings, history and bookmarks in a folder there. The release also makes a zip | `platform`, `packaging/windows`, `release.yml` | A test shows that nothing goes to `%APPDATA%` with the marker; the zip starts on a clean machine |
+| 2. WASAPI | Volume, night mode and timing in one mixer for all outputs. Our own WASAPI output for exclusive mode, a setting that is off; cpal stays for shared sound, which it already does with WASAPI | `audio`, `platform` | Sound and picture stay within 20 ms; unplugging and Bluetooth still recover |
+| 3. Media keys, taskbar | System media controls (keys, also without focus, and the Windows overlay); thumbnail buttons and progress | `platform`, `app` | Keys work with another window in front; tried by hand |
+| 4. Compare | Two pictures side by side with shared zoom and position | `render`, `app`, `ui` | Off-screen tests of both halves |
+| 5. Quick preview | "Quick preview" in Explorer's menu opens a small window that Escape closes | `app`, `packaging/windows` | The menu entry of an installed Medium opens it; tried by hand |
+
+Portable is first because it is small and independent.
+
+### Checking
+
+- All of it is Windows work. GitHub's runners have no GPU and no sound device, so steps 2, 3 and 5 need a Windows computer.
+- A changed shader needs `cargo run -p medium-ui --example record-shaders` on Windows.
 
 ## Session 4: Release
 

@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 cpal = "0.18"
+medium-platform.workspace = true
 signalsmith-stretch = "0.1.3"
 
 [lints]

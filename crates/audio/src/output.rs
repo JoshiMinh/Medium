@@ -1,27 +1,76 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
-//! The system's default sound device.
+//! The system's default sound device, shared with other programs, or on Windows held alone.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 
-use crate::night::Night;
-use crate::timeline::{Reading, Timeline};
-use crate::volume::{Fader, Volume};
+use medium_platform::{ExclusiveSound, SoundFill};
+
+use crate::mixer::Mixer;
+use crate::timeline::Timeline;
+use crate::volume::Volume;
 
 /// An open device. It plays what is written to its timeline until it is dropped.
 pub struct Output {
     timeline: Arc<Timeline>,
     lost: Arc<AtomicBool>,
-    stream: cpal::Stream,
+    stream: Stream,
+    volume: Arc<Volume>,
+    /// Whether exclusive mode was wanted when it opened.
+    asked_exclusive: bool,
+    /// Why it is shared although exclusive mode was wanted.
+    refused: Option<String>,
+}
+
+enum Stream {
+    Shared(cpal::Stream),
+    Exclusive(ExclusiveSound),
 }
 
 impl Output {
-    pub fn open(volume: Arc<Volume>) -> Result<Self, String> {
+    /// Opens the default device. In exclusive mode it gets the rate and number of channels of the
+    /// file, if it takes them. Shared, it keeps its own.
+    pub fn open(volume: Arc<Volume>, rate: u32, channels: usize) -> Result<Self, String> {
+        let asked = volume.is_exclusive();
+        let mut refused = None;
+        if asked {
+            match Self::open_exclusive(&volume, rate, channels) {
+                Ok(output) => return Ok(output),
+                Err(problem) => refused = Some(problem),
+            }
+        }
+        let mut output = Self::open_shared(volume)?;
+        (output.asked_exclusive, output.refused) = (asked, refused);
+        Ok(output)
+    }
+
+    fn open_exclusive(volume: &Arc<Volume>, rate: u32, channels: usize) -> Result<Self, String> {
+        let (made, timeline) = std::sync::mpsc::channel();
+        let shared = volume.clone();
+        let device = ExclusiveSound::open(rate, channels, move |rate, channels| -> SoundFill {
+            let timeline = Arc::new(Timeline::new(rate, channels));
+            let _ = made.send(timeline.clone());
+            let mut mixer = Mixer::new(timeline, shared);
+            Box::new(move |out: &mut [f32], delay: Duration| {
+                mixer.fill(out.len(), delay, |i, value| out[i] = value);
+            })
+        })?;
+        Ok(Self {
+            timeline: timeline.recv().map_err(|_| "the sound thread ended")?,
+            lost: Arc::default(),
+            stream: Stream::Exclusive(device),
+            volume: volume.clone(),
+            asked_exclusive: true,
+            refused: None,
+        })
+    }
+
+    fn open_shared(volume: Arc<Volume>) -> Result<Self, String> {
         let device = cpal::default_host().default_output_device();
         let device = device.ok_or("there is no sound device")?;
         Self::open_device(&device, &volume).or_else(|problem| {
@@ -56,29 +105,13 @@ impl Output {
         let channels = config.channels as usize;
         let timeline = Arc::new(Timeline::new(config.sample_rate, channels));
         let lost = Arc::new(AtomicBool::new(false));
-        let mut fader = Fader::new(&volume, config.sample_rate);
-        let mut factor = 0.0;
-        let samples = config.sample_rate.saturating_mul(channels as u32);
-        let mut night = Night::new(samples, volume.is_night());
-        let mut reading = Reading::default();
+        let mut mixer = Mixer::new(timeline.clone(), volume.clone());
         let stream = device.build_output_stream::<T, _, _>(
             config,
-            {
-                let timeline = timeline.clone();
-                move |out, info| {
-                    let times = info.timestamp();
-                    let delay = times.playback.saturating_duration_since(times.callback);
-                    let count = out.len();
-                    let give = |i: usize, value: f32| {
-                        if i.is_multiple_of(channels) {
-                            factor = fader.next(&volume);
-                        }
-                        // A louder sound must not leave the range of the device.
-                        let value = night.next(value, volume.is_night());
-                        out[i] = T::from_sample((value * factor).clamp(-1.0, 1.0));
-                    };
-                    timeline.read(&mut reading, Instant::now(), delay, give, count);
-                }
+            move |out, info| {
+                let times = info.timestamp();
+                let delay = times.playback.saturating_duration_since(times.callback);
+                mixer.fill(out.len(), delay, |i, value| out[i] = T::from_sample(value));
             },
             {
                 let lost = lost.clone();
@@ -102,7 +135,10 @@ impl Output {
         Ok(Self {
             timeline,
             lost,
-            stream,
+            stream: Stream::Shared(stream),
+            volume,
+            asked_exclusive: false,
+            refused: None,
         })
     }
 
@@ -110,11 +146,25 @@ impl Output {
         &self.timeline
     }
 
+    /// Whether it holds the device alone.
+    pub fn is_exclusive(&self) -> bool {
+        matches!(self.stream, Stream::Exclusive(_))
+    }
+
+    /// Why it is shared although exclusive mode was wanted.
+    pub fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
+    }
+
     /// Lets the device rest while there is nothing to play, or wakes it.
     pub fn set_running(&self, running: bool) {
+        let stream = match &self.stream {
+            Stream::Shared(stream) => stream,
+            Stream::Exclusive(device) => return device.set_running(running),
+        };
         let result = match running {
-            true => self.stream.play(),
-            false => self.stream.pause(),
+            true => stream.play(),
+            false => stream.pause(),
         };
         // Some devices can't rest, and then play silence. All must wake.
         if running && result.is_err() {
@@ -122,15 +172,20 @@ impl Output {
         }
     }
 
-    /// Whether the device is gone, for example unplugged. Open another one.
+    /// Whether the device is gone, for example unplugged, or the user changed how to open it.
+    /// Open another one.
     pub fn is_lost(&self) -> bool {
-        self.lost.load(Ordering::Acquire)
+        let is_gone = match &self.stream {
+            Stream::Shared(_) => self.lost.load(Ordering::Acquire),
+            Stream::Exclusive(device) => device.is_lost(),
+        };
+        is_gone || self.asked_exclusive != self.volume.is_exclusive()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::Instant;
 
     use super::*;
 

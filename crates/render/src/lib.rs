@@ -10,7 +10,7 @@ mod screen;
 
 pub use compositor::{Compositor, Content, Overlay, Picture, PreparedLayer};
 pub use gpu::{Gpu, GpuChoice, compiled_shaders};
-pub use lens::{Lens, Room, Shape};
+pub use lens::{Lens, Room, Shape, half_width};
 pub use screen::Screen;
 /// Something that lies over the picture and covers the whole window, such as the interface. Its
 /// colours are already multiplied by their opacity.

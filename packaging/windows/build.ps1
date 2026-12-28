@@ -1,6 +1,6 @@
 # Copyright © 2026 StackBase Inc. All rights reserved.
 #
-# Builds the Windows installer and leaves it in target\package.
+# Builds the Windows installer and the portable zip, and leaves them in target\package.
 # Needs what the README lists for running the app, and Inno Setup 6.3 or later.
 
 #Requires -Version 7
@@ -29,7 +29,7 @@ $inno = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $inno) { throw 'Inno Setup is missing: winget install JRSoftware.InnoSetup' }
 
-cargo build --release -p medium -p medium-thumbnails
+cargo build --release -p medium -p medium-thumbnails -p medium-launcher
 
 $package = "$root\target\package"
 $folder = "$package\Medium"
@@ -37,6 +37,8 @@ if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
 New-Item -ItemType Directory -Force "$folder\licences" | Out-Null
 
 Copy-Item target\release\medium.exe, target\release\medium_thumbnails.dll, assets\medium-file.ico $folder
+# Terminals find a .com before an .exe, and wait for it (crates\launcher).
+Copy-Item target\release\medium-launcher.exe "$folder\medium.com"
 
 # FFmpeg: only the libraries that the app loads (crates\media\build.rs).
 foreach ($name in 'avutil', 'swresample', 'swscale', 'avcodec', 'avformat') {
@@ -88,5 +90,21 @@ $appVersion = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).p
 
 & $inno /Qp "/DVersion=$appVersion" "/DFolder=$folder" "/DTypes=$types" "$PSScriptRoot\medium.iss"
 
-$setup = Get-Item "$package\Medium-$appVersion-setup.exe"
-'{0} ({1:N1} MB)' -f $setup.FullName, ($setup.Length / 1MB)
+# The portable version: the same program with the file that makes it keep its data beside itself
+# (crates\platform\src\lib.rs). What only the installer registers with Explorer is left out.
+$portable = "$package\portable\Medium"
+if (Test-Path "$package\portable") { Remove-Item -Recurse -Force "$package\portable" }
+New-Item -ItemType Directory -Force "$package\portable" | Out-Null
+Copy-Item -Recurse $folder $portable
+Remove-Item "$portable\medium_thumbnails.dll", "$portable\medium-file.ico"
+Set-Content "$portable\portable.txt" -Encoding utf8 @'
+While this file is beside medium.exe, Medium keeps its settings, history and bookmarks in the
+"data" folder here. To update, unpack a newer zip over this folder.
+'@
+$zip = "$package\Medium-$appVersion-portable.zip"
+Compress-Archive -Path $portable -DestinationPath $zip -CompressionLevel Optimal -Force
+
+foreach ($made in "$package\Medium-$appVersion-setup.exe", $zip) {
+    $file = Get-Item $made
+    '{0} ({1:N1} MB)' -f $file.FullName, ($file.Length / 1MB)
+}

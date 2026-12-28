@@ -1,5 +1,7 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
+pub mod media;
+pub mod sound;
 mod title_bar;
 
 use std::ffi::c_void;

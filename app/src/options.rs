@@ -5,13 +5,16 @@
 //! ```text
 //! medium [FILE] [--gpu NAME] [--mute] [--stats] [--set NAME=VALUE]... [--settings FILE]
 //!        [--history FILE] [--private] [--at SECONDS COMMAND]... [--background]
-//!        [--exit-after SECONDS] [--exit-at-end]
+//!        [--exit-after SECONDS] [--exit-at-end] [--preview]
 //! ```
 //!
 //! `--set` changes a setting for this run, for example `--set theme=light`. `--settings` and
 //! `--history` name other files for the settings and for what was opened. In the background there is
 //! none unless these name one, so that tests don't change what the user has set or see what the user
 //! has opened. `--private` starts in private mode.
+//!
+//! `--preview` opens a small window for a quick look, which Escape closes. It keeps nothing of
+//! what it showed, and leaves the place of the usual window as it was.
 //!
 //! `--at` runs a command from the registry some time after the window became visible, for example
 //! `--at 2 "Go to=60"`.
@@ -47,6 +50,8 @@ pub struct Options {
     pub history_file: Option<PathBuf>,
     /// Start in private mode.
     pub private: bool,
+    /// A small window for a quick look at a file.
+    pub preview: bool,
 }
 
 impl Options {
@@ -64,6 +69,7 @@ impl Options {
             settings_file: None,
             history_file: None,
             private: false,
+            preview: false,
         };
         let mut arguments = arguments.into_iter();
         while let Some(argument) = arguments.next() {
@@ -91,6 +97,7 @@ impl Options {
                     options.history_file = Some(file.into());
                 }
                 Some("--private") => options.private = true,
+                Some("--preview") => options.preview = true,
                 Some("--exit-after") => {
                     let time = seconds(arguments.next());
                     options.exit_after =
@@ -146,6 +153,7 @@ mod tests {
             settings_file: Some("my settings.toml".into()),
             history_file: Some("my history.txt".into()),
             private: true,
+            preview: true,
         };
         let parsed = parse(&[
             "--exit-after",
@@ -166,6 +174,7 @@ mod tests {
             "--history",
             "my history.txt",
             "--private",
+            "--preview",
             "--at",
             "1",
             "Play or pause",

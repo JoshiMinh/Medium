@@ -2,6 +2,7 @@
 
 //! Sound output, and the clock it gives to everything else.
 
+mod mixer;
 mod night;
 mod output;
 mod stretch;

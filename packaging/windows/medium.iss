@@ -35,6 +35,18 @@ Source: "{#Folder}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{autoprograms}\Medium"; Filename: "{app}\medium.exe"
 
+[Registry]
+; "Quick preview" in the menu of videos, music and pictures: a small window that Escape closes.
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\video\shell\Medium.Preview"; ValueType: string; ValueData: "Quick preview"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\video\shell\Medium.Preview"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\medium.exe"
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\video\shell\Medium.Preview\command"; ValueType: string; ValueData: """{app}\medium.exe"" --preview ""%1"""
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\audio\shell\Medium.Preview"; ValueType: string; ValueData: "Quick preview"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\audio\shell\Medium.Preview"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\medium.exe"
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\audio\shell\Medium.Preview\command"; ValueType: string; ValueData: """{app}\medium.exe"" --preview ""%1"""
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\image\shell\Medium.Preview"; ValueType: string; ValueData: "Quick preview"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\image\shell\Medium.Preview"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\medium.exe"
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\image\shell\Medium.Preview\command"; ValueType: string; ValueData: """{app}\medium.exe"" --preview ""%1"""
+
 [Run]
 ; Only the user can choose a default app, so this opens the page of Windows for it.
 Filename: "ms-settings:defaultapps?registeredAppUser=Medium"; Description: "Choose the files that Medium opens"; Flags: shellexec postinstall skipifsilent unchecked

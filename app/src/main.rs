@@ -7,6 +7,7 @@ mod adjusting;
 mod art;
 mod bookmarking;
 mod browsing;
+mod comparing;
 mod controls;
 mod details;
 mod files;
@@ -15,6 +16,7 @@ mod history;
 mod holding;
 mod keys;
 mod lyrics;
+mod media_controls;
 mod media_details;
 mod memory;
 mod menus;
@@ -59,9 +61,10 @@ use medium_core::history::{Card, Change};
 use medium_core::playlist::{self, Entry, Playlist};
 use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
+use medium_images::Image;
 use medium_images::details::Row;
 use medium_media::Size;
-use medium_platform::{Os, Place, Platform, TitleBar, choose_file};
+use medium_platform::{MediaButton, MediaControls, Os, Place, Platform, TitleBar, choose_file};
 use medium_render::{Gpu, Lens, Room, Shape, compiled_shaders};
 use medium_ui::{Action, Cursor, Page, Recent, Step, Zoom};
 use winit::application::ApplicationHandler;
@@ -83,6 +86,9 @@ use preloads::Preloads;
 use rendering::{Rendering, Report};
 use stage::Stage;
 use subtitles::{Choice, Subtitles};
+
+/// The size of the window for a quick look.
+const PREVIEW_SIZE: (f64, f64) = (640.0, 420.0);
 
 /// How often the GPU may be lost with one file before we stop trying.
 const MOST_GPU_LOSSES: u32 = 3;
@@ -128,6 +134,8 @@ enum Event {
     Chosen(Option<PathBuf>),
     /// Why the history can't be saved.
     History(String),
+    /// A media key, or a button of the taskbar or of the system's overlay.
+    Media(MediaButton),
     /// A file on a card of the start page is not there.
     Missing(PathBuf),
     /// A file that could not be opened was moved or deleted.
@@ -145,6 +153,8 @@ enum Event {
     Panel(u64, panels::Message),
     /// What the picture with this number says about itself.
     Details(u32, Arc<[Row]>),
+    /// The picture to show beside the open one, or why it can't be.
+    Compare(u32, Result<Image, String>),
     /// The folder dialog for this file has closed, with a folder or without.
     Folder(PathBuf, Option<PathBuf>),
     /// A delete, rename or move has ended.
@@ -260,6 +270,9 @@ struct App {
     /// The panel about the open file.
     details: details::Panel,
     slideshow: slideshow::Slideshow,
+    compare: Option<comparing::Compared>,
+    /// Counts the pictures that were asked for to compare with.
+    compares: u32,
     shown: Shown,
     /// How often the GPU was lost since the last file was asked for.
     gpu_losses: u32,
@@ -324,6 +337,8 @@ struct App {
     rendering: Option<Rendering>,
     file: Option<Opened>,
     controls: Controls,
+    /// None in the background, and where the system has nothing of this.
+    media: Option<MediaControls>,
     gpu: Arc<GpuPlace>,
     window: Option<Arc<Window>>,
 }
@@ -347,7 +362,15 @@ impl App {
         if self.slideshow_takes(&command) {
             return;
         }
+        if matches!(
+            command,
+            Command::Slideshow | Command::Edit | Command::Convert
+        ) {
+            self.end_compare();
+        }
         match command {
+            Command::Compare => self.toggle_compare(),
+            Command::LeaveFullScreen if self.compare.is_some() => self.end_compare(),
             Command::Slideshow => self.toggle_slideshow(),
             Command::Edit => self.toggle_panel(false),
             Command::Convert => self.toggle_panel(true),
@@ -494,7 +517,9 @@ impl App {
                 self.fill_screen(!self.full_screen);
             }
             Command::LeaveFullScreen if self.full_screen => self.fill_screen(false),
-            Command::LeaveFullScreen => self.leave_mini(),
+            Command::LeaveFullScreen if self.mini => self.leave_mini(),
+            Command::LeaveFullScreen if self.options.preview => events.exit(),
+            Command::LeaveFullScreen => {}
             Command::Minimise => self.minimise(),
             Command::Maximise => {
                 self.leave_mini();
@@ -544,7 +569,7 @@ impl App {
         // A minimised window has no size.
         (window.width > 0 && window.height > 0).then(|| Room {
             shape,
-            window: window.into(),
+            window: (self.picture_width(window.width), window.height),
         })
     }
 
@@ -630,6 +655,7 @@ impl App {
     fn begin(&mut self, current: Current) {
         self.palette = None;
         self.menu = None;
+        self.end_compare();
         self.organising.renaming = None;
         self.current = Some(current);
         self.previews.close();
@@ -1207,6 +1233,7 @@ impl App {
     fn recover(&mut self, problem: String) {
         warn(format_args!("the GPU stopped working: {problem}"));
         self.rendering = None;
+        self.end_compare();
         self.file = None;
         self.controls.close();
         self.subtitles.close();
@@ -1393,7 +1420,7 @@ impl App {
     /// Changes the volume, or the size of a picture.
     fn turn_wheel(&mut self, steps: f64) {
         self.controls.wake();
-        let at = self.pointer.map(|at| [at.x, at.y]);
+        let at = self.pointer.map(|at| self.in_half([at.x, at.y]));
         // Ctrl and the wheel zoom a video, whose wheel otherwise changes the volume.
         if self.has_video() && Os::primary_key(self.keys) {
             self.look(|lens, room| lens.zoom_by(room, ZOOM_STEP.powf(steps), at));
@@ -1543,6 +1570,9 @@ impl ApplicationHandler<Event> for App {
             .with_theme(self.theme())
             .with_visible(false);
         let attributes = match self.options.place {
+            _ if self.options.preview => {
+                attributes.with_inner_size(LogicalSize::new(PREVIEW_SIZE.0, PREVIEW_SIZE.1))
+            }
             Place::Desktop => placing::restore(&self.settings, events, attributes),
             Place::Background => attributes,
         };
@@ -1555,6 +1585,7 @@ impl ApplicationHandler<Event> for App {
                     search: (medium_ui::SEARCH_WIDTH, medium_ui::SEARCH_LEAST_WIDTH),
                 };
                 Os::add_title_bar(&window, bar);
+                self.add_media_controls(&window);
                 self.maximised = window.is_maximized();
                 self.window = Some(Arc::new(window));
             }
@@ -1580,8 +1611,10 @@ impl ApplicationHandler<Event> for App {
             }
             Event::Opened(_, Ok(file)) => {
                 let is_first = matches!(self.shown.page, None | Some(Page::Start));
-                self.wants_full_screen =
-                    is_first && file.page() == Page::Video && self.settings.is_on(Id::FullScreen);
+                self.wants_full_screen = is_first
+                    && !self.options.preview
+                    && file.page() == Page::Video
+                    && self.settings.is_on(Id::FullScreen);
                 let current = self.current.as_ref();
                 self.shown = Shown {
                     page: Some(file.page()),
@@ -1710,6 +1743,7 @@ impl ApplicationHandler<Event> for App {
                     self.look(|lens, room| lens.move_by(room, [x * scale, y * scale]));
                 }
             },
+            Event::Media(button) => self.press_media(events, button),
             Event::Chosen(path) => {
                 self.choosing = false;
                 if let Some(path) = path {
@@ -1736,6 +1770,7 @@ impl ApplicationHandler<Event> for App {
             Event::Art(song, art) => self.arts.take(song, art),
             Event::Panel(session, message) => self.panel_message(session, message),
             Event::Details(number, rows) => self.take_details(number, rows),
+            Event::Compare(number, image) => self.take_compared(number, image),
             Event::Folder(path, folder) => {
                 self.choosing = false;
                 if let Some(folder) = folder {
@@ -1881,6 +1916,7 @@ impl ApplicationHandler<Event> for App {
             self.follow_songs(now),
             self.follow_slideshow(now),
             self.follow_details(now),
+            self.follow_media(now),
         ];
         self.follow_strip();
         self.stage.reserve(self.side());
@@ -1927,7 +1963,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let subtitles = Subtitles::new(stage.clone(), move |result| {
         let _ = proxy.send_event(Event::Subtitles(result));
     });
-    let usual_file = || Some(Os::settings_folder()?.join("settings.toml"));
+    let usual_file = || Some(medium_platform::settings_folder()?.join("settings.toml"));
     let file = match options.place {
         Place::Desktop => options.settings_file.take().or_else(usual_file),
         Place::Background => options.settings_file.take(),
@@ -1936,10 +1972,11 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     for (id, value) in options.settings.drain(..) {
         settings.set(id, value);
     }
-    let usual_file = || Some(Os::history_folder()?.join("history.txt"));
+    let usual_file = || Some(medium_platform::history_folder()?.join("history.txt"));
+    // A quick look is not something that was watched.
     let file = match options.place {
-        Place::Desktop => options.history_file.take().or_else(usual_file),
-        Place::Background => options.history_file.take(),
+        Place::Desktop if !options.preview => options.history_file.take().or_else(usual_file),
+        _ => options.history_file.take(),
     };
     let (bookmarks, bookmarks_problem) =
         bookmarking::Bookmarking::open(file.as_deref(), events.create_proxy());
@@ -1977,6 +2014,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         panels: Default::default(),
         details: Default::default(),
         slideshow: Default::default(),
+        compare: None,
+        compares: 0,
         shown: Shown::default(),
         gpu_losses: 0,
         dragging: None,
@@ -2020,11 +2059,14 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         rendering: None,
         file: None,
         controls: Controls::default(),
+        media: None,
         gpu: Arc::default(),
         window: None,
     };
     app.set_volume(app.level, app.options.muted);
     app.volume.set_night(app.settings.is_on(Id::NightMode));
+    let exclusive = app.settings.is_on(Id::ExclusiveSound);
+    app.volume.set_exclusive(exclusive);
     app.prefer_subtitles();
     let problems = [problem, history_problem, bookmarks_problem];
     for problem in problems.into_iter().flatten() {
@@ -2057,9 +2099,7 @@ fn main() -> ExitCode {
     let done = match tools::is_asked_for(&arguments) {
         true => {
             Os::use_console();
-            tools::Tool::parse(&arguments)
-                .and_then(|tool| tool.run())
-                .map(say)
+            tools::run(&arguments)
         }
         false => Options::parse(arguments).and_then(|options| start(started, options)),
     };

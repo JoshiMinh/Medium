@@ -16,6 +16,17 @@ pub enum Matrix {
     Rgb,
 }
 
+/// How red, green and blue stand for light.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Transfer {
+    /// As ordinary video, shown as it is.
+    Sdr,
+    /// HDR10 and Dolby Vision with its base layer (SMPTE ST 2084).
+    Pq,
+    /// ARIB STD-B67.
+    Hlg,
+}
+
 /// Where the two colour components are.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Chroma {
@@ -44,6 +55,11 @@ pub struct Layout {
     pub matrix: Matrix,
     /// Black is 0 rather than 16 of 255.
     pub full_range: bool,
+    pub transfer: Transfer,
+    /// HDR with the primaries of BT.2020, which are wider than those of a usual display.
+    pub wide: bool,
+    /// The brightest the HDR picture gets, in cd/m². 0 for SDR.
+    pub peak: f32,
 }
 
 pub struct Plane<'a> {
@@ -180,6 +196,35 @@ fn storage(format: &ff::AVPixFmtDescriptor) -> Option<(Chroma, u32, u32, u32)> {
     Some((chroma, depth, bytes, shift))
 }
 
+/// The brightest an HDR picture gets, as far as the file says.
+fn peak(frame: &ff::AVFrame, transfer: Transfer) -> f32 {
+    match transfer {
+        Transfer::Sdr => return 0.0,
+        // HLG is made for a display of this brightness.
+        Transfer::Hlg => return 1000.0,
+        Transfer::Pq => {}
+    }
+    let side = |kind| {
+        // FFmpeg keeps side data as long as the frame, and in the layout of its type.
+        unsafe {
+            let data = ff::av_frame_get_side_data(frame, kind).as_ref()?;
+            (!data.data.is_null()).then_some(data.data)
+        }
+    };
+    let content = side(ff::AV_FRAME_DATA_CONTENT_LIGHT_LEVEL)
+        .map(|data| unsafe { (*data.cast::<ff::AVContentLightMetadata>()).MaxCLL as f32 });
+    let mastering = side(ff::AV_FRAME_DATA_MASTERING_DISPLAY_METADATA).and_then(|data| {
+        let display = unsafe { &*data.cast::<ff::AVMasteringDisplayMetadata>() };
+        let light = display.max_luminance;
+        let is_known = display.has_luminance != 0 && light.den != 0;
+        is_known.then(|| light.num as f32 / light.den as f32)
+    });
+    let said = content.filter(|nits| *nits > 0.0).or(mastering);
+    said.filter(|nits| *nits > 0.0)
+        .unwrap_or(1000.0)
+        .clamp(203.0, 10_000.0)
+}
+
 /// The closest format `storage` accepts.
 fn replacement(format: &ff::AVPixFmtDescriptor) -> ff::AVPixelFormat {
     let deep = format.comp[0].depth > 8;
@@ -248,6 +293,17 @@ impl Frame {
             ff::AVCOL_RANGE_MPEG => false,
             _ => is_rgb,
         };
+        let transfer = match picture.color_trc {
+            ff::AVCOL_TRC_SMPTE2084 => Transfer::Pq,
+            ff::AVCOL_TRC_ARIB_STD_B67 => Transfer::Hlg,
+            _ => Transfer::Sdr,
+        };
+        // HDR that doesn't say has the primaries of BT.2020.
+        let wide = transfer != Transfer::Sdr
+            && matches!(
+                picture.color_primaries,
+                ff::AVCOL_PRI_BT2020 | ff::AVCOL_PRI_UNSPECIFIED
+            );
         let layout = Layout {
             width: picture.width as u32,
             height: picture.height as u32,
@@ -259,6 +315,9 @@ impl Frame {
             chroma,
             matrix,
             full_range,
+            transfer,
+            wide,
+            peak: peak(picture, transfer),
         };
         Ok(Self { raw, time, layout })
     }
@@ -309,6 +368,7 @@ impl Frame {
             };
             pixels.extend_from_slice(row);
         }
+        crate::tone::map(&mut pixels, &self.layout);
         Ok(pixels)
     }
 

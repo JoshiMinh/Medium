@@ -20,6 +20,7 @@ mod pictures;
 mod reader;
 mod shots;
 mod subtitles;
+mod tone;
 mod video;
 mod waveform;
 
@@ -30,7 +31,7 @@ pub use copy::{Copied, Cut, Keep, copy};
 pub use details::StreamDetails;
 pub use encode::convert;
 pub use error::Error;
-pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane};
+pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane, Transfer};
 pub use gpu::{GpuDevice, GpuTexture, check_libraries};
 pub use input::{Input, Packet, Size, Stream};
 pub use pictures::{Picture, Pictures};

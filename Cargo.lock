@@ -2836,6 +2836,7 @@ name = "medium-audio"
 version = "0.8.0"
 dependencies = [
  "cpal",
+ "medium-platform",
  "signalsmith-stretch",
 ]
 
@@ -2873,6 +2874,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "medium-launcher"
+version = "0.8.0"
+dependencies = [
+ "medium-core",
+ "medium-platform",
+]
+
+[[package]]
 name = "medium-media"
 version = "0.8.0"
 dependencies = [
@@ -2887,6 +2896,7 @@ dependencies = [
 name = "medium-platform"
 version = "0.8.0"
 dependencies = [
+ "libc",
  "medium-core",
  "pollster",
  "rfd",

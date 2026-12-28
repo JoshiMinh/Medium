@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use medium_audio::{Output, Timeline};
 use medium_core::clock::Clock;
+use medium_images::Image;
 use medium_media::Seek;
 use medium_render::{Content, Layer, Lens, Overlay};
 
@@ -129,6 +130,8 @@ struct State {
     timeline: Option<Arc<Timeline>>,
     /// What lies over the picture from now on, if that changed.
     cover: Option<Option<Layer>>,
+    /// The image to show beside the picture from now on, if that changed.
+    beside: Option<Option<Image>>,
     /// How the user looks at the picture of the open file.
     lens: Lens,
     /// The render thread doesn't know the lens yet.
@@ -162,6 +165,8 @@ pub enum Task {
         /// Remove the picture of the last file.
         clear: bool,
         cover: Option<Option<Layer>>,
+        /// What to show beside the picture from now on, if that changed.
+        beside: Option<Option<Image>>,
         /// How to look at the picture from now on, if that may have changed.
         lens: Option<Lens>,
         side: u32,
@@ -300,6 +305,12 @@ impl Stage {
     pub fn is_seeking(&self) -> bool {
         let state = self.state();
         state.video == Part::Preparing || state.sound == Part::Preparing
+    }
+
+    /// Shows an image beside the picture, or none.
+    pub fn compare(&self, image: Option<Image>) {
+        self.state().beside = Some(image);
+        self.task.notify_one();
     }
 
     /// Changes how the user looks at the picture.
@@ -617,6 +628,7 @@ impl Stage {
             let clear = std::mem::take(&mut state.clear);
             let looks = std::mem::take(&mut state.lens_changed) || frame.is_some();
             let mut has_task = looks || resize.is_some() || redraw || clear;
+            has_task |= state.beside.is_some();
             let has_cover = state.cover.is_some() || state.overlays.has_news();
             has_task |= has_cover && !state.is_picture_soon();
             if has_task {
@@ -629,6 +641,7 @@ impl Stage {
                     resize,
                     clear,
                     cover: state.cover.take(),
+                    beside: state.beside.take(),
                     lens: looks.then_some(state.lens),
                     side: state.side,
                     overlay,

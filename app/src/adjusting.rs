@@ -92,6 +92,7 @@ impl App {
         match id {
             Id::NightMode => self.volume.set_night(self.settings.is_on(id)),
             Id::Language => self.choose_language(),
+            Id::ExclusiveSound => self.volume.set_exclusive(self.settings.is_on(id)),
             Id::Theme => {
                 if let Some(window) = &self.window {
                     window.set_theme(self.theme());

@@ -44,6 +44,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Y | Show or hide the lyrics of music, from an `.lrc` file beside it or from its tags |
 | G, H | Subtitles 0.1 seconds earlier or later |
 | Ctrl+Up, Ctrl+Down | Larger or smaller subtitles |
+| V | Compare the picture with another one beside it, or stop. Both are zoomed and moved together, and the keys for the next and previous file change the one on the right |
 | F5 | Start or stop a slideshow of the pictures in the folder or playlist. Each stays five seconds, or as long as the settings say |
 | F, F11, double click | Full screen. On the title bar, a double click maximises the window |
 | Escape | Stop the slideshow, otherwise leave full screen |
@@ -51,11 +52,13 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Ctrl+P | Private mode: nothing is remembered |
 | Tab, Enter | Move between buttons and press one |
 
-In the app, the panels behind E and C crop, turn, resize, trim and convert, and always save a new file. Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. `medium convert` also makes MP4, MKV, WebM (all with AV1 and Opus), GIF, MP3, Opus, FLAC and WAV files from video and music. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
+In the app, the panels behind E and C crop, turn, resize, trim and convert, and always save a new file. Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. `medium convert` also makes MP4, MKV, WebM (all with AV1 and Opus), GIF, MP3, Opus, FLAC and WAV files from video and music. `medium info` says what a file is made of, with `--json` for scripts, and `medium help` lists every tool. With `--out-dir` in place of `-o`, one command changes many files. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
 
 The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
 
-What you opened, and where you stopped, is in `history.txt`, in `%LOCALAPPDATA%\Medium` on Windows and beside the settings elsewhere. It never leaves your computer. Bookmarks are in `bookmarks.txt` beside it, and follow a file that Medium renames or moves; at most 200 files have them, 200 each. "Clear history" on the start or settings page empties both, and the setting "Remember what I opened" turns both off.
+A file named `portable.txt` beside the program makes it portable: settings, history and bookmarks are then in a `data` folder beside it. The history holds full paths, so on a drive whose letter changes it does not find the files again. Windows and drivers may still keep traces of their own.
+
+Otherwise, what you opened, and where you stopped, is in `history.txt`, in `%LOCALAPPDATA%\Medium` on Windows and beside the settings elsewhere. It never leaves your computer. Bookmarks are in `bookmarks.txt` beside it, and follow a file that Medium renames or moves; at most 200 files have them, 200 each. "Clear history" on the start or settings page empties both, and the setting "Remember what I opened" turns both off.
 
 Phase 0 results, on Windows:
 
@@ -169,9 +172,9 @@ It downloads FFmpeg's source, checks that it is the pinned file, and leaves the 
 
 It takes the FFmpeg of `target\ffmpeg` if there is one, and `FFMPEG_DIR` otherwise.
 
-On GitHub, publishing a release does this and adds the installer to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.8.0`.
+On GitHub, publishing a release does this and adds the installer and the zip to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.8.0`.
 
-It leaves the installer and the collected program in `target\package`. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Windows lets only the user choose the default app, under Settings, Default apps.
+It leaves the installer, a portable zip and the collected program in `target\package`. The zip holds the program with `portable.txt`, without what the installer registers with Explorer. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Videos, music and pictures also get "Quick preview" in their menu (on Windows 11 under "Show more options"): a small window that Escape closes, which keeps nothing in the history. Windows lets only the user choose the default app, under Settings, Default apps.
 
 It is not ready to give to others: it is not signed, the Slint notice is missing, and the legal questions of the [plan](docs/PLAN.md) are open.
 

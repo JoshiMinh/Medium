@@ -60,6 +60,7 @@ impl App {
     pub fn note_window(&mut self) {
         let Some(window) = &self.window else { return };
         if self.options.place != Place::Desktop
+            || self.options.preview
             || self.full_screen
             // Small only for now.
             || self.mini

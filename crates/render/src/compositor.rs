@@ -3,13 +3,13 @@
 //! Turns decoded pictures into red, green and blue, and fits them into a target.
 
 use medium_images::Image;
-use medium_media::{Chroma, Frame, Layout, Pixels, Plane};
+use medium_media::{Chroma, Frame, Layout, Pixels, Plane, Transfer};
 use wgpu::{TextureAspect, TextureFormat};
 
 use crate::Layer;
 use crate::color;
 use crate::gpu::{Gpu, import};
-use crate::lens::{Cut, Lens, Orientation, Room, Shape};
+use crate::lens::{Cut, Lens, Orientation, Room, Shape, half_width};
 
 /// What can be shown.
 pub enum Content {
@@ -32,6 +32,8 @@ pub struct Compositor {
     device: wgpu::Device,
     queue: wgpu::Queue,
     video: wgpu::RenderPipeline,
+    /// The same for HDR, which it maps to SDR. SDR video does not pay for it.
+    hdr: wgpu::RenderPipeline,
     image: wgpu::RenderPipeline,
     /// Draws an image over what is there.
     layer: wgpu::RenderPipeline,
@@ -46,6 +48,8 @@ pub struct Compositor {
     /// The same for overlays. Moving ones change with every picture, and so does their size, so
     /// this can be larger.
     uploaded_overlay: Option<wgpu::Texture>,
+    /// An image that is shown to the right of the picture, to compare the two.
+    beside: Option<Picture>,
     /// The parameters of an image that fills the target.
     whole: wgpu::Buffer,
 }
@@ -98,10 +102,15 @@ struct Params {
     used: [f32; 2],
     pixel: [f32; 2],
     together: f32,
-    unused: f32,
+    /// 1 for HLG, 0 for PQ. Only HDR reads this and what follows `down`.
+    hlg: f32,
     start: [f32; 2],
     across: [f32; 2],
     down: [f32; 2],
+    peak: f32,
+    wide: f32,
+    /// The shader's size is a multiple of 16.
+    end: [f32; 2],
 }
 
 impl Params {
@@ -111,10 +120,13 @@ impl Params {
         used: [1.0; 2],
         pixel: [0.0; 2],
         together: 0.0,
-        unused: 0.0,
+        hlg: 0.0,
         start: [0.0; 2],
         across: [1.0, 0.0],
         down: [0.0, 1.0],
+        peak: 0.0,
+        wide: 0.0,
+        end: [0.0; 2],
     };
 }
 
@@ -183,6 +195,7 @@ impl Compositor {
         };
         let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         let video = pipeline("video", target, None);
+        let hdr = pipeline("hdr", target, None);
         let image = pipeline("image", target, None);
         let layer = pipeline("image", target, over);
         let reduce = pipeline("image", IMAGE_FORMAT, None);
@@ -200,6 +213,7 @@ impl Compositor {
             whole,
             device,
             video,
+            hdr,
             image,
             layer,
             reduce,
@@ -208,6 +222,7 @@ impl Compositor {
             uploads: Vec::new(),
             uploaded_image: None,
             uploaded_overlay: None,
+            beside: None,
         }
     }
 
@@ -265,6 +280,9 @@ impl Compositor {
             ],
             pixel: [1.0 / size[0], 1.0 / size[1]],
             together: (layout.chroma == Chroma::Together) as u32 as f32,
+            hlg: (layout.transfer == Transfer::Hlg) as u32 as f32,
+            peak: layout.peak,
+            wide: layout.wide as u32 as f32,
             ..Params::WHOLE
         };
         let buffer = params_buffer(&self.device);
@@ -279,7 +297,10 @@ impl Compositor {
         };
         Ok(Picture {
             bind: self.bind(&buffer, &views),
-            pipeline: self.video.clone(),
+            pipeline: match layout.transfer {
+                Transfer::Sdr => self.video.clone(),
+                Transfer::Pq | Transfer::Hlg => self.hdr.clone(),
+            },
             shape: Shape {
                 width,
                 height,
@@ -351,6 +372,50 @@ impl Compositor {
             frame: None,
             queue: self.queue.clone(),
         }
+    }
+
+    /// Sets the image to show beside the picture, or none.
+    pub fn compare(&mut self, image: Option<Image>) {
+        // Its texture must not take the place of the one of the picture.
+        let kept = self.uploaded_image.take();
+        self.beside = image.map(|image| self.prepare_image(image));
+        self.uploaded_image = kept;
+    }
+
+    /// Draws one picture as the lens shows it, in a part of the target that starts `left` pixels
+    /// from its left edge.
+    fn draw_picture(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        picture: &Picture,
+        lens: &Lens,
+        window: (u32, u32),
+        left: u32,
+    ) -> Room {
+        let room = Room {
+            shape: picture.shape,
+            window,
+        };
+        let Cut {
+            target,
+            start,
+            across,
+            down,
+        } = lens.cut(&room, picture.orientation);
+        let params = Params {
+            start,
+            across,
+            down,
+            ..picture.params
+        };
+        self.queue
+            .write_buffer(&picture.buffer, 0, bytemuck::bytes_of(&params));
+        let [x, y, width, height] = target;
+        pass.set_viewport(x + left as f32, y, width, height, 0.0, 1.0);
+        pass.set_pipeline(&picture.pipeline);
+        pass.set_bind_group(0, &picture.bind, &[]);
+        pass.draw(0..3, 0..1);
+        room
     }
 
     /// Makes an overlay drawable. It replaces the one before it.
@@ -518,30 +583,15 @@ impl Compositor {
     ) {
         let mut pass = begin(encoder, target);
         if let Some((picture, lens)) = picture {
-            let room = Room {
-                shape: picture.shape,
-                window: size,
+            let window = match self.beside {
+                Some(_) => (half_width(size.0), size.1),
+                None => size,
             };
-            let Cut {
-                target,
-                start,
-                across,
-                down,
-            } = lens.cut(&room, picture.orientation);
-            let params = Params {
-                start,
-                across,
-                down,
-                ..picture.params
-            };
-            self.queue
-                .write_buffer(&picture.buffer, 0, bytemuck::bytes_of(&params));
-            let [x, y, width, height] = target;
-            pass.set_viewport(x, y, width, height, 0.0, 1.0);
-            pass.set_pipeline(&picture.pipeline);
-            pass.set_bind_group(0, &picture.bind, &[]);
-            pass.draw(0..3, 0..1);
-            if let Some(overlay) = overlay {
+            let room = self.draw_picture(&mut pass, picture, lens, window, 0);
+            if let Some(beside) = &self.beside {
+                let left = size.0.saturating_sub(window.0);
+                self.draw_picture(&mut pass, beside, lens, window, left);
+            } else if let Some(overlay) = overlay {
                 let [x, y, width, height] = lens.place(&room, overlay.place);
                 pass.set_viewport(x, y, width, height, 0.0, 1.0);
                 pass.set_pipeline(&self.layer);

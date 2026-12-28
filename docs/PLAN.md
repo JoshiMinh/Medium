@@ -39,7 +39,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 
 | Area | What works | Known limits |
 |---|---|---|
-| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, night mode, zoom and turn, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; no HDR tone mapping |
+| Playback | Video and sound in sync, hardware decoding with fallback to software, exact seeking, resume, speed 0.25x to 4x with pitch kept, night mode, zoom and turn, frame by frame both ways, repeating a part between two points, no video decoding while minimised | Seek bar dragging is slow in long 4K videos; a step back decodes again from the last keyframe; bare streams (`.h264`, `.hevc`) have no picture times, so no step back or repeat; moving pictures still decode while minimised; minimising a real window is not covered by tests; HDR10 and HLG are mapped to SDR on every display, not yet tried by hand |
 | Keys | A and D jump, hold D for 2x, Shift+A and Shift+D change speed, comma and period step one picture, P marks a part to repeat | Keys can't be changed |
 | Pictures | All core formats and the extended ones but HEIC (which add 0.44 MB to the installer), zoom to 32x, turning, filmstrip, neighbours decoded in advance | Turning is not saved; no colour profiles; no RAW or HEIC; above about 50 MP nothing is prepared. EXR and HDR are clipped at white; of a DDS file only the first picture, and a few old kinds of pixel are refused |
 | Slideshow | F5 goes round the pictures of the folder or playlist, 1 to 60 s each (usually 5), with a short fade through black unless animations are off; Escape, editing, changing files or opening a video or music stops it | No crossfade; does not keep the display awake; not tried on Windows |
@@ -47,6 +47,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Picture details | I shows a panel, beside the picture in windows from 880 wide, with camera, lens, exposure, date, place as GPS numbers, size and file size, from Exif in JPEG, TIFF, PNG and WebP | None from AVIF and JPEG XL; not tried on Windows |
 | Chapters, sound | Marks on the seek bar and keys for chapters, sound delay up to 2 s, volume up to 200% | Not tried on Windows; chapters have no list |
 | Editing from the command line | Crop, resize, turn, flip and convert pictures; cut, extract sound and remove sound without encoding | Only the colour profile is kept of a picture's details; muxers added to the trimmed FFmpeg, installer size not measured again; not tried on Windows |
+| Command line | `help`, `info` (also as JSON), progress and Ctrl+C that leaves nothing behind, many files at once with `--out-dir`; on Windows `medium.com` lets a terminal wait and see failure | `medium.com` not tried in a real terminal; the installer does not add its folder to `PATH` |
 | Converting | Video to AV1 and Opus (MP4, MKV, WebM) and GIF; sound to MP3, Opus, FLAC, WAV; command line and panel | Progress only in the panel; CPU only; one sound track, no subtitles; encoders added to the trimmed FFmpeg, not yet built on Windows and installer size not measured |
 | Seek bar pictures | A picture of the keyframe under the pointer, decoded on its own thread on the CPU | Not stored; may come late for 4K video; not tried on Windows |
 | Panels | Crop, turn, resize, adjust colours and save a picture; trim without encoding; convert with progress and Stop | Not tried on Windows; fields take no clipboard; cue songs not tried |
@@ -64,8 +65,11 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | First and error screens | A box to drop a file into and up to four recent ones; the error screen copies its details | The clipboard is not tried on Windows; elsewhere it needs `wl-copy` or `xclip` |
 | Track menus | Subtitles and sound tracks are picked from a list; S and B still go on to the next one | |
 | Languages | English and Vietnamese, after the system or the setting. One gettext file for each language (`crates/ui/lang`), read by the interface and by Rust | Messages from FFmpeg and Windows, and the command line, stay English |
+| Quick preview | "Quick preview" in the Explorer menu opens a small window that Escape closes | Installer only; on Windows 11 under "Show more options" |
+| Compare | Two pictures side by side, zoomed and moved together | Pictures only |
+| Media keys, taskbar | Media keys also without focus, the Windows media overlay, taskbar buttons and progress | Windows only; not yet tried by hand |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
-| Packaging | Windows installer and Explorer thumbnail DLL | Not signed, Slint notice missing |
+| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program | Not signed, Slint notice missing; zip not tried yet |
 
 ### In progress
 
@@ -83,7 +87,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | AV1 and AVIF | dav1d | BSD-2 |
 | GPU | wgpu 30 (pinned until Slint moves), our own shaders | MIT/Apache-2.0 |
 | Interface | Slint (iced is the fallback) | Royalty-free, attribution required |
-| Sound | cpal; native WASAPI later | Apache-2.0 |
+| Sound | cpal; on Windows our own WASAPI for exclusive mode | Apache-2.0 |
 | Speed without pitch change | Signalsmith Stretch | MIT |
 | Styled subtitles | libass, dynamic because of FriBidi | ISC / LGPL |
 | Pictures | `image`, `jxl`, `resvg`; `image_dds`, `hayro-jpeg2000`, `pcx`; LibRaw (dynamic) for RAW | MIT/Apache, BSD-3, LGPL or CDDL |
@@ -240,7 +244,7 @@ Not legal advice. **Blocker** means needed before public release.
 | Video conversion in 1.0 | Trim without re-encoding in 1.0, conversion after | settled: the roadmap has conversion |
 | Source licence | Proprietary freeware, per StackBase policy | before the repository is public |
 | Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Session 4 |
-| Test hardware | A Mac, a Linux machine with AMD or Intel graphics, an HDR display | Sessions 3 and 4 |
+| Test hardware | A Mac, a Linux machine with AMD or Intel graphics | Session 4 |
 | Product name | Working name for now | before release |
 
 Checked 2026-12-22: [FFmpeg legal checklist](https://ffmpeg.org/legal.html), [Slint licence](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), [HEVC Advance overview](https://accessadvance.com/wp-content/uploads/2025/07/HEVC-Advance-Program-Overview-July-2026.pdf), [MEDIUM trademark](https://trademark.justia.com/858/93/medium-85893084.html), [Microsoft's codec list](https://support.microsoft.com/en-au/windows/codecs-in-media-player-d5c2cdcd-83a2-4805-abb0-c6888138e456).

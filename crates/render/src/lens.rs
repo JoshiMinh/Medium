@@ -6,6 +6,11 @@
 /// The most a picture can be enlarged.
 const MOST: f64 = 32.0;
 
+/// The width of each of two pictures side by side in a window, with a thin black line between.
+pub fn half_width(window: u32) -> u32 {
+    (window.saturating_sub(2) / 2).max(1)
+}
+
 /// The size of a picture as its file means it, and how it may be shown.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
