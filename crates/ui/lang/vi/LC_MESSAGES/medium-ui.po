@@ -71,6 +71,9 @@ msgstr "Tăng chất lượng"
 msgid "Working…"
 msgstr "Đang xử lý…"
 
+msgid "Copy"
+msgstr "Sao chép"
+
 msgid "Save as new file"
 msgstr "Lưu thành tệp mới"
 

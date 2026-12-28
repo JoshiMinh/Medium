@@ -9,6 +9,7 @@ mod bookmarking;
 mod browsing;
 mod comparing;
 mod controls;
+mod copies;
 mod details;
 mod files;
 mod filmstrip;
@@ -728,18 +729,20 @@ impl App {
         self.note_subtitles();
     }
 
+    /// Puts something on the clipboard and returns whether that worked. The clipboard of the user
+    /// stays as it is while a window in the background works.
+    fn put_on_clipboard(&self, put: impl FnOnce(&Window) -> bool) -> bool {
+        let window = self.window.as_deref();
+        self.options.place == Place::Desktop && window.is_some_and(put)
+    }
+
     /// Copies why the file can't be opened.
     fn copy_problem(&mut self) {
         if self.shown.problem.is_empty() {
             return;
         }
         let text = format!("{}: {}", self.shown.name, self.shown.problem);
-        // The clipboard of the user stays as it is while a window in the background works.
-        let copied = self.options.place == Place::Desktop
-            && self
-                .window
-                .as_ref()
-                .is_some_and(|window| Os::copy_text(window, &text));
+        let copied = self.put_on_clipboard(|window| Os::copy_text(window, &text));
         self.note(match copied {
             true => tr("Copied").into(),
             false => tr("Couldn't copy").into(),
@@ -1956,6 +1959,9 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let hurried = Os::hurry_start();
     let mut builder = EventLoop::with_user_event();
     Os::prepare(&mut builder, options.place);
+    if options.place == Place::Desktop {
+        copies::clean_up();
+    }
     let events = builder.build().map_err(|e| e.to_string())?;
     let command = options.command.take();
     let stage = Arc::<Stage>::default();

@@ -1,7 +1,8 @@
 // Copyright © 2026 StackBase Inc. All rights reserved.
 
 //! The panels that edit a picture, trim a file and convert it. None of them changes the file that
-//! is open: each saves a new one beside it. Slow work runs on threads of its own.
+//! is open: each saves a new one beside it, and the first two can copy the result instead. Slow
+//! work runs on threads of its own.
 
 use medium_core::i18n::{tr, trf};
 use std::path::{Path, PathBuf};
@@ -15,11 +16,12 @@ use medium_core::clock;
 use medium_core::commands::Command;
 use medium_edit::{Adjustments, Change, Output, Picture, USUAL_QUALITY};
 use medium_media::{Cut, Keep, Shots};
+use medium_platform::{Clip, Os, Platform};
 use medium_ui::{Edit, Editor, Page, Panel, Preview, Step};
 use winit::event_loop::EventLoopProxy;
 
 use crate::repeating;
-use crate::{App, Event, tools};
+use crate::{App, Event, copies, tools};
 
 /// The longer side of the copy of a picture that the panel shows.
 const PREVIEW: u32 = 1280;
@@ -45,8 +47,15 @@ pub enum Message {
     /// Where the picture of a trimmed copy would start.
     Keyframe(f64),
     Progress(f64),
-    /// The name of the new file.
-    Done(Result<String, String>),
+    Done(Result<Made, String>),
+}
+
+/// What the work on a thread made.
+pub enum Made {
+    /// A new file of this name.
+    File(String),
+    /// What goes on the clipboard, which only the thread of the window can do.
+    Clip(Clip),
 }
 
 fn number() -> u64 {
@@ -455,7 +464,7 @@ impl Panels {
     fn work(
         &mut self,
         events: EventLoopProxy<Event>,
-        save: impl FnOnce(&AtomicBool, &dyn Fn(f64)) -> Result<String, String> + Send + 'static,
+        save: impl FnOnce(&AtomicBool, &dyn Fn(f64)) -> Result<Made, String> + Send + 'static,
     ) -> bool {
         let stop = Arc::new(AtomicBool::new(false));
         let (session, asked) = (self.session, stop.clone());
@@ -636,7 +645,8 @@ impl App {
         match edit {
             Edit::Close => return self.dismiss_panel(),
             Edit::Stop => return self.stop_saving(),
-            Edit::Go => return self.save_panel(),
+            Edit::Go => return self.save_panel(false),
+            Edit::Copy => return self.save_panel(true),
             Edit::Play => return self.play_part(),
             _ => {}
         }
@@ -648,6 +658,8 @@ impl App {
         match (&mut open.work, edit) {
             (Work::Picture(editing), edit) if editing.picture.is_some() => {
                 let view = &mut open.view;
+                // What was said about the picture as it was.
+                view.note.clear();
                 match edit {
                     Edit::Choose(ratio) => {
                         editing.ratio = ratio;
@@ -779,7 +791,8 @@ impl App {
         self.stage.set_paused(false);
     }
 
-    fn save_panel(&mut self) {
+    /// Saves what the panel shows as a new file, or makes it ready for the clipboard.
+    fn save_panel(&mut self, to_clipboard: bool) {
         if self.panels.is_busy() {
             return self.note(tr("Another file is still being saved").into());
         }
@@ -794,7 +807,7 @@ impl App {
                 let Some(mut picture) = editing.picture.clone() else {
                     return;
                 };
-                let output = free_name(&input, "edited", FORMATS[view.format]);
+                let format = FORMATS[view.format];
                 let (area, size) = (editing.area, editing.size());
                 let (resize, quality) = (editing.typed(), view.quality);
                 let adjust = editing.adjust;
@@ -813,12 +826,18 @@ impl App {
                         picture.change(resize)?;
                     }
                     picture.change(Change::Adjust(adjust))?;
+                    if to_clipboard {
+                        let png = picture.png()?;
+                        let (width, height, rgba) = picture.preview(u32::MAX);
+                        return Ok(Made::Clip(Clip::picture(width, height, &rgba, png)));
+                    }
+                    let output = free_name(&input, "edited", format);
                     let kind = Output::of(&output)?;
                     tools::new_file(&output, |to| {
                         let file = std::fs::File::create_new(to).map_err(|e| e.to_string())?;
                         picture.save(file, kind, quality)
                     })?;
-                    Ok(file_name(&output))
+                    Ok(Made::File(file_name(&output)))
                 })
             }
             Work::Trim(trimming) => {
@@ -848,13 +867,21 @@ impl App {
                 };
                 view.busy = true;
                 self.panels.work(events, move |_, _| {
+                    let temporary = match to_clipboard {
+                        true => Some(copies::new_folder()?),
+                        false => None,
+                    };
                     let mut problem = String::new();
                     for extension in extensions {
-                        let output = free_name(&input, "cut", &extension);
+                        let output = match &temporary {
+                            Some(folder) => copies::name(folder, &input, &extension),
+                            None => free_name(&input, "cut", &extension),
+                        };
                         let copied =
                             tools::new_file(&output, |to| medium_media::copy(&input, to, cut));
                         match copied {
-                            Ok(_) => return Ok(file_name(&output)),
+                            Ok(_) if to_clipboard => return Ok(Made::Clip(Clip::File(output))),
+                            Ok(_) => return Ok(Made::File(file_name(&output))),
                             Err(error) => problem = error,
                         }
                     }
@@ -862,7 +889,7 @@ impl App {
                 })
             }
             Work::Convert(converting) => {
-                if converting.since.is_some() {
+                if to_clipboard || converting.since.is_some() {
                     return;
                 }
                 let (Some(from), Some(to)) = (tools::time(&view.first), tools::time(&view.second))
@@ -905,7 +932,7 @@ impl App {
                             medium_media::convert(&input, to, from_time, to_time, &mut progress)
                         }
                     })?;
-                    Ok(file_name(&output))
+                    Ok(Made::File(file_name(&output)))
                 })
             }
         };
@@ -914,11 +941,31 @@ impl App {
         }
     }
 
+    /// Puts what was made on the clipboard and says how that went, in the panel if it is still
+    /// open.
+    fn copied(&mut self, session: u64, clip: &Clip) {
+        let text = match self.put_on_clipboard(|window| Os::copy(window, clip)) {
+            true => tr("Copied"),
+            false => tr("Couldn't copy"),
+        };
+        let current = session == self.panels.session;
+        let Some(open) = self.panels.open.as_mut().filter(|_| current) else {
+            return self.note(text.into());
+        };
+        open.view.busy = false;
+        open.refresh();
+        open.view.note = text.into();
+    }
+
     pub fn panel_message(&mut self, session: u64, message: Message) {
+        let message = match message {
+            Message::Done(Ok(Made::Clip(clip))) => return self.copied(session, &clip),
+            other => other,
+        };
         // A file that was saved is told about, even once its panel is gone.
         if session != self.panels.session {
             match message {
-                Message::Done(Ok(name)) => self.note(trf("Saved {}", &[&name])),
+                Message::Done(Ok(Made::File(name))) => self.note(trf("Saved {}", &[&name])),
                 Message::Done(Err(problem)) if problem != "stopped" => {
                     self.note(crate::sentence(&problem));
                 }
@@ -954,7 +1001,7 @@ impl App {
                     view.info = trf("About {} left", &[&clock::written(left)]);
                 }
             }
-            (_, Message::Done(Ok(name))) => {
+            (_, Message::Done(Ok(Made::File(name)))) => {
                 self.dismiss_panel();
                 return self.note(trf("Saved {}", &[&name]));
             }

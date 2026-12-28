@@ -332,12 +332,24 @@ component PictureEditor inherits Rectangle {
             padding: 16px;
             padding-top: 8px;
             spacing: 8px;
-            Choice {
-                text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
-                shape: Icons.save;
-                main: true;
-                enabled: !root.editor.busy;
-                pressed => { Editing.press("go", 0); }
+            HorizontalLayout {
+                spacing: 8px;
+                // A narrow panel has room for the icon alone.
+                Choice {
+                    text: root.side >= 300px ? @tr("Copy") : "";
+                    label: @tr("Copy");
+                    shape: Icons.copy;
+                    enabled: !root.editor.busy;
+                    pressed => { Editing.press("copy", 0); }
+                }
+                Choice {
+                    text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
+                    shape: Icons.save;
+                    main: true;
+                    enabled: !root.editor.busy;
+                    horizontal-stretch: 1;
+                    pressed => { Editing.press("go", 0); }
+                }
             }
             Quiet {
                 text: root.editor.note == "" ? @tr("The original is never changed.") : root.editor.note;
@@ -350,7 +362,7 @@ component PictureEditor inherits Rectangle {
 component TrimEditor inherits Rectangle {
     in property <Editor> editor;
     /// A narrow window has no room for icons beside the words.
-    property <bool> icons: root.width >= 830px;
+    property <bool> icons: root.width >= 930px;
     property <Shape> none: { lines: "", solid: "" };
     TouchArea {
         y: 0;
@@ -452,6 +464,13 @@ component TrimEditor inherits Rectangle {
                     chosen: root.editor.choice;
                 }
                 Rectangle { horizontal-stretch: 1; }
+                Choice {
+                    text: root.icons ? @tr("Copy") : "";
+                    label: @tr("Copy");
+                    shape: Icons.copy;
+                    enabled: !root.editor.busy;
+                    pressed => { Editing.press("copy", 0); }
+                }
                 Choice {
                     text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
                     shape: root.icons ? Icons.save : root.none;

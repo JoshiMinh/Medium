@@ -60,6 +60,8 @@ pub enum Edit {
     Adjust(usize, i32),
     /// Saves or converts.
     Go,
+    /// Puts the result on the clipboard instead.
+    Copy,
     Stop,
     Play,
     /// The pointer on the picture or the strip, at these parts of its width and height.
@@ -88,6 +90,7 @@ pub(crate) fn connect(main: &Main, actions: &Rc<RefCell<Vec<Action>>>) {
                 "contrast" => Edit::Adjust(1, index),
                 "saturation" => Edit::Adjust(2, index),
                 "go" => Edit::Go,
+                "copy" => Edit::Copy,
                 "stop" => Edit::Stop,
                 "play" => Edit::Play,
                 _ => return,

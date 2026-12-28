@@ -186,6 +186,23 @@ impl Picture {
         (smaller.width(), smaller.height(), smaller.into_raw())
     }
 
+    /// The picture as a PNG file in memory, for the clipboard.
+    pub fn png(&self) -> Result<Vec<u8>, String> {
+        let mut data = Vec::new();
+        let mut encoder = image::codecs::png::PngEncoder::new(&mut data);
+        if let Some(profile) = &self.profile {
+            let _ = encoder.set_icc_profile(profile.clone());
+        }
+        let pixels: DynamicImage = match self.image.color().has_alpha() {
+            true => self.image.to_rgba8().into(),
+            false => self.image.to_rgb8().into(),
+        };
+        pixels
+            .write_with_encoder(encoder)
+            .map_err(|e| e.to_string())?;
+        Ok(data)
+    }
+
     /// Contrast goes around the middle grey, then everything gets lighter or darker, and then
     /// colours move away from their grey. Opacity stays.
     fn adjust(&mut self, by: Adjustments) {
