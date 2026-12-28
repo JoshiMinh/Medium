@@ -82,7 +82,7 @@ medium extract-audio film.mp4 -o sound.m4a
 medium remove-audio film.mp4 -o silent.mp4
 ```
 
-Nothing is encoded again, so this is quick and loses no quality, but a part of a video can only start on a keyframe, which can be a few seconds before the time you give. Nothing is overwritten. On Windows, the terminal does not wait for the app: add `| Out-Host` to make it.
+Nothing is encoded again, so this is quick and loses no quality, but a part of a video can only start on a keyframe, which can be a few seconds before the time you give. Nothing is overwritten.
 
 ## Convert
 
@@ -93,6 +93,17 @@ medium convert film.mp4 --from 1:00 --to 1:05 -o moment.gif
 ```
 
 The new name says the kind of file. MP4, MKV and WebM get AV1 pictures, which takes a while, and Opus sound. Sound alone can be MP3, Opus, FLAC or WAV. A GIF is at most 30 seconds long and 480 pixels wide. Subtitles and all but the main sound track are left out. AAC, H.264 and HEVC are not offered.
+
+A conversion shows how far it is. <kbd>Ctrl</kbd>+<kbd>C</kbd> stops it and leaves no half-written file.
+
+## Ask about a file
+
+```powershell
+medium info film.mkv
+medium info film.mkv --json
+```
+
+This says the length, codecs, resolution and more, and for a photo what the camera noted. `--json` gives the same for a script. `medium help` lists every tool.
 
 ## Sound tracks
 

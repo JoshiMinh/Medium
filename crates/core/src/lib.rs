@@ -14,6 +14,7 @@ pub mod playlist;
 pub mod queue;
 pub mod settings;
 pub mod text;
+pub mod tools;
 
 /// The only place the product name is written. It may change before release.
 pub const PRODUCT_NAME: &str = "Medium";

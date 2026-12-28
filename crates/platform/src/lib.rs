@@ -12,6 +12,7 @@ use winit::window::{Theme, Window, WindowAttributes};
 
 mod dialog;
 mod files;
+mod interrupt;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -29,6 +30,7 @@ pub use windows::Os;
 
 pub use dialog::{choose_file, choose_folder};
 pub use files::{move_file, recycle, restore};
+pub use interrupt::{ignore_interrupt, interrupted, watch_interrupt};
 
 /// Where the window goes.
 #[derive(Clone, Copy, Debug, PartialEq)]

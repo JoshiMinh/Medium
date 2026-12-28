@@ -1894,9 +1894,7 @@ fn main() -> ExitCode {
     let done = match tools::is_asked_for(&arguments) {
         true => {
             Os::use_console();
-            tools::Tool::parse(&arguments)
-                .and_then(|tool| tool.run())
-                .map(say)
+            tools::run(&arguments)
         }
         false => Options::parse(arguments).and_then(|options| start(started, options)),
     };
