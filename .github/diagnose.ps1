@@ -7,16 +7,19 @@ New-Item -ItemType Directory -Force $media | Out-Null
 $ffmpeg = "$env:RUNNER_TEMP\$env:FFMPEG_TOOL\bin\ffmpeg.exe"
 & $ffmpeg -v error -y -f lavfi -i sine=duration=20 "$media\song.flac"
 
-function Edit($file, $old, $new) {
-    $text = Get-Content -Raw $file
+function Set-Part($file, $old, $new) {
+    $full = (Resolve-Path $file).Path
+    $text = [IO.File]::ReadAllText($full).Replace("`r`n", "`n")
+    $old = $old.Replace("`r`n", "`n")
+    $new = $new.Replace("`r`n", "`n")
     if (-not $text.Contains($old)) { throw "not in $file : $old" }
-    Set-Content -NoNewline $file $text.Replace($old, $new)
+    [IO.File]::WriteAllText($full, $text.Replace($old, $new))
 }
-$shadow = { Edit crates/ui/ui/main.slint 'drop-shadow-blur: 24px;' 'drop-shadow-blur: 0px;'
-            Edit crates/ui/ui/main.slint 'drop-shadow-color: #00000059;' 'drop-shadow-color: transparent;' }
-$round = { Edit crates/ui/ui/music.slint 'border-radius: self.width / 2;
+$shadow = { Set-Part crates/ui/ui/main.slint 'drop-shadow-blur: 24px;' 'drop-shadow-blur: 0px;'
+            Set-Part crates/ui/ui/main.slint 'drop-shadow-color: #00000059;' 'drop-shadow-color: transparent;' }
+$round = { Set-Part crates/ui/ui/music.slint 'border-radius: self.width / 2;
         background: (i' 'background: (i' }
-$bars = { Edit crates/ui/ui/music.slint 'for level[i] in root.levels: Rectangle {' 'for level[i] in []: Rectangle {
+$bars = { Set-Part crates/ui/ui/music.slint 'for level[i] in root.levels: Rectangle {' 'for level[i] in []: Rectangle {
         property <float> level;' }
 $variants = [ordered]@{ asis = @(); noshadow = @($shadow); squarebars = @($round); nobars = @($bars); neither = @($shadow, $round) }
 
@@ -25,7 +28,7 @@ foreach ($variant in $variants.Keys) {
     foreach ($change in $variants[$variant]) { & $change }
     $built = cargo build -q -p medium --locked 2>&1
     if ($LASTEXITCODE) { Write-Host "RESULT $variant does not build"; $built | ForEach-Object { Write-Host $_ }; continue }
-    foreach ($seconds in 1, 3) {
+    foreach ($seconds in 1) {
         $arguments = @('--background', '--stats', '--exit-after', "$seconds", "$media\song.flac")
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $run = Start-Process target\debug\medium.exe -ArgumentList $arguments -PassThru -NoNewWindow `
@@ -35,6 +38,7 @@ foreach ($variant in $variants.Keys) {
             if ($null -eq $printed -and (Get-Item "$media\out.txt").Length) { $printed = $clock.Elapsed.TotalSeconds }
         }
         if (-not $run.HasExited) { $run.Kill() }
+        Get-Content "$media\out.txt", "$media\err.txt" | Where-Object { $_ -match "interface|shaders|art|position|window|warn" } | ForEach-Object { Write-Host "    $variant | $_" }
         Write-Host ("RESULT {0} exit-after {1}: {2:N1} s, stats printed at {3:N1} s" -f $variant, $seconds, $clock.Elapsed.TotalSeconds, $printed)
     }
 }
