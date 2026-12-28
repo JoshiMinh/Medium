@@ -2,6 +2,7 @@
 
 //! Plays one file: a thread that reads it, and one each that decodes its video and its sound.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -150,19 +151,34 @@ impl Player {
             let captions = player.captions.clone();
             let task = Watching::new(decoder, index, seek, reader, stage, description, captions);
             let task = task.reporting_to(about.clone());
-            player.start("video", move || task.run())?;
+            let ends = player.stage.clone();
+            let file = seek.generation;
+            player.start("video", move || task.run(), move || ends.end_video(file))?;
         }
         if let Some(decoder) = sound {
             let (reader, stage) = (player.reader.clone(), player.stage.clone());
             let track = stage.interrupt_sound();
             let task = Sounding::new(decoder, about, seek, reader, stage, settings.volume, track);
-            player.start("sound", move || task.run())?;
+            let ends = player.stage.clone();
+            let file = seek.generation;
+            player.start("sound", move || task.run(), move || ends.end_sound(file))?;
         }
         Ok(player)
     }
 
-    fn start(&mut self, name: &str, work: impl FnOnce() + Send + 'static) -> Result<(), String> {
-        let thread = std::thread::Builder::new().name(name.into()).spawn(work);
+    /// With `failed`, a panic in the work ends its part of the file, so that the rest goes on.
+    fn start(
+        &mut self,
+        name: &str,
+        work: impl FnOnce() + Send + 'static,
+        failed: impl FnOnce() + Send + 'static,
+    ) -> Result<(), String> {
+        let guarded = move || {
+            if catch_unwind(AssertUnwindSafe(work)).is_err() {
+                failed();
+            }
+        };
+        let thread = std::thread::Builder::new().name(name.into()).spawn(guarded);
         self.threads.push(thread.map_err(|e| e.to_string())?);
         Ok(())
     }

@@ -3,9 +3,13 @@
 //! Runs the real program. The window stays off the desktop, and the program reports an error if
 //! it ever gets focus.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
 use std::process::{Command, Output};
 use std::sync::{Condvar, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use test_media::Recipe;
 use test_media::captions;
@@ -41,14 +45,63 @@ fn run_in(arguments: &[&str], libraries: Option<&Path>) -> Output {
     if let Some(folder) = libraries {
         program.env("PATH", folder);
     }
-    let output = program
+    let child = program
         // A later --exit-after replaces this one.
         .args(["--background", "--exit-after", "30"])
         .args(arguments)
-        .output();
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn();
+    let output = finish(child.expect("start the program"), arguments);
     *FREE.lock().unwrap() += 1;
     ONE_ENDED.notify_one();
-    output.expect("start the program")
+    output.unwrap_or_else(|problem| panic!("{problem}"))
+}
+
+/// No run takes this long unless it hangs.
+const MOST_TIME: Duration = Duration::from_secs(180);
+
+/// Waits for the program to end, and stops it if it takes too long.
+fn finish(mut child: Child, arguments: &[&str]) -> Result<Output, String> {
+    // Read on the side, or a program that says much would wait for room.
+    let out = read_all(child.stdout.take());
+    let errors = read_all(child.stderr.take());
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break Some(status);
+        }
+        if started.elapsed() > MOST_TIME {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let (stdout, stderr) = (out.join().unwrap(), errors.join().unwrap());
+    match status {
+        Some(status) => Ok(Output {
+            status,
+            stdout,
+            stderr,
+        }),
+        None => Err(format!(
+            "still running after {MOST_TIME:?} with {arguments:?}\n{}\n{}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        )),
+    }
+}
+
+fn read_all(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut all = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut all);
+        }
+        all
+    })
 }
 
 /// Plays a whole file and returns what the program printed.

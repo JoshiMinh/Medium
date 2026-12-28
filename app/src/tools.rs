@@ -374,7 +374,8 @@ pub fn new_file<T>(
     let mut unfinished = OsString::from(format!(".medium-{}-", std::process::id()));
     unfinished.push(name);
     let unfinished = output.with_file_name(unfinished);
-    let done = write(&unfinished).and_then(|done| {
+    // Also after a panic, nothing half-finished stays.
+    let done = crate::crashes::contained(|| write(&unfinished)).and_then(|done| {
         medium_platform::move_file(&unfinished, output).map_err(|e| e.to_string())?;
         Ok(done)
     });

@@ -132,7 +132,10 @@ impl Converter {
                     let tell = |message| {
                         let _ = events.send_event(Event::Converting(message));
                     };
-                    let done = run(&job, &asked, &|part| tell(Message::Progress(id, part)));
+                    // The queue hears of every end, or it would wait for ever.
+                    let done = crate::crashes::contained(|| {
+                        run(&job, &asked, &|part| tell(Message::Progress(id, part)))
+                    });
                     tell(Message::Done(id, done));
                 });
             match thread {

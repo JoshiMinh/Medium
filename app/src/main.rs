@@ -12,6 +12,7 @@ mod comparing;
 mod controls;
 mod converting;
 mod copies;
+mod crashes;
 mod details;
 mod files;
 mod filmstrip;
@@ -49,9 +50,9 @@ mod watching;
 
 use medium_core::i18n::{tr, trf};
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use medium_audio::Volume;
@@ -1247,6 +1248,7 @@ impl App {
     /// Opens the GPU again and continues where playback stopped.
     fn recover(&mut self, problem: String) {
         warn(format_args!("the GPU stopped working: {problem}"));
+        crashes::record("the GPU stopped working", &problem);
         self.rendering = None;
         self.end_compare();
         self.file = None;
@@ -1817,7 +1819,10 @@ impl ApplicationHandler<Event> for App {
                 self.end_entry();
             }
             Event::Rendering(Report::GpuLost(problem)) => self.recover(problem),
-            Event::Rendering(Report::Failed(problem)) => self.show_problem(&problem),
+            Event::Rendering(Report::Failed(problem)) => {
+                crashes::record("drawing failed", &problem);
+                self.show_problem(&problem);
+            }
         }
     }
 
@@ -2002,6 +2007,9 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         Place::Desktop => options.settings_file.take().or_else(usual_file),
         Place::Background => options.settings_file.take(),
     };
+    if let Some(folder) = file.as_deref().and_then(Path::parent) {
+        crashes::record_in(folder.join("crash.log"), options.private);
+    }
     let (memory, mut settings, keymap, problem) = Memory::open(file);
     for (id, value) in options.settings.drain(..) {
         settings.set(id, value);
@@ -2119,15 +2127,60 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         app.shown.page = Some(Page::Start);
     }
     events.run_app(&mut app).map_err(|e| e.to_string())?;
+    // In tests, says where a shutdown got stuck.
+    let watch = Watch::start(app.options.place == Place::Background);
     app.organising.finish();
+    watch.reached("the changes of files are done");
     app.keep_position();
     app.history.close();
+    watch.reached("the history is written");
     app.bookmarks.close();
     app.memory.save(&app.settings, &app.keyboard.keymap);
+    watch.reached("everything is saved");
     if app.options.stats {
         app.print_stats();
     }
-    app.problem.take().map_or(Ok(()), Err)
+    let done = app.problem.take().map_or(Ok(()), Err);
+    // In the order in which `drop` would do it.
+    watch.reached("stopping conversions and saving");
+    app.converter = Default::default();
+    app.panels = Default::default();
+    watch.reached("closing the drawing");
+    app.rendering = None;
+    watch.reached("closing the player");
+    app.file = None;
+    watch.reached("closing the interface");
+    app.controls.close();
+    watch.reached("closing the rest");
+    drop(app);
+    done
+}
+
+/// Ends a test run whose shutdown takes far too long, and says how far it came.
+struct Watch(Option<Arc<Mutex<&'static str>>>);
+
+impl Watch {
+    fn start(wanted: bool) -> Self {
+        let step = wanted.then(|| Arc::new(Mutex::new("the window closed")));
+        if let Some(step) = step.clone() {
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(60));
+                let step = step.lock().unwrap_or_else(PoisonError::into_inner);
+                warn(format_args!(
+                    "still shutting down after a minute; last: {}",
+                    *step
+                ));
+                std::process::exit(70);
+            });
+        }
+        Self(step)
+    }
+
+    fn reached(&self, what: &'static str) {
+        if let Some(step) = &self.0 {
+            *step.lock().unwrap_or_else(PoisonError::into_inner) = what;
+        }
+    }
 }
 
 fn main() -> ExitCode {

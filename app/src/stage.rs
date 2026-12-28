@@ -11,7 +11,7 @@ mod stepping;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use medium_audio::{Output, Timeline};
@@ -198,7 +198,7 @@ pub struct Stage {
 
 impl Stage {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap()
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Prepares for a file that starts at a time. Everything of an earlier generation is refused
@@ -365,7 +365,10 @@ impl Stage {
             if let Some(time) = state.overlays.wanted(coming) {
                 return Some((state.overlays.revision(), time));
             }
-            state = self.overlay.wait(state).unwrap();
+            state = self
+                .overlay
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -391,7 +394,10 @@ impl Stage {
     /// Waits for the first call to `cover`, so that the window never appears empty.
     pub fn first_cover(&self) -> Option<Layer> {
         let is_missing = |state: &mut State| state.cover.is_none() && !state.quit;
-        let mut state = self.task.wait_while(self.state(), is_missing).unwrap();
+        let mut state = self
+            .task
+            .wait_while(self.state(), is_missing)
+            .unwrap_or_else(PoisonError::into_inner);
         state.cover.take().flatten()
     }
 
@@ -419,7 +425,10 @@ impl Stage {
                 self.overlay.notify_all();
                 return true;
             }
-            state = self.room.wait(state).unwrap();
+            state = self
+                .room
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -494,19 +503,26 @@ impl Stage {
         if !self.follows.load(Ordering::Relaxed) || !is_wanted(&mut self.state()) {
             return Some(output);
         }
-        *self.spare.lock().unwrap() = Some(output);
+        *self.spare.lock().unwrap_or_else(PoisonError::into_inner) = Some(output);
         self.end_sound(generation);
         None
     }
 
     pub fn take_spare(&self) -> Option<Output> {
-        let spare = self.spare.lock().unwrap().take();
+        let spare = self
+            .spare
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         spare.filter(|output| !output.is_lost())
     }
 
     /// Closes a device that no song took.
     pub fn drop_spare(&self) {
-        self.spare.lock().unwrap().take();
+        self.spare
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
     }
 
     /// Waits, but not longer than the generation is wanted.
@@ -522,7 +538,7 @@ impl Stage {
         let waited = self
             .room
             .wait_timeout_while(self.state(), time, is_wanted)
-            .unwrap();
+            .unwrap_or_else(PoisonError::into_inner);
         waited.0.wants_sound(turn)
     }
 
@@ -555,13 +571,19 @@ impl Stage {
         let file = state.file;
         let is_coming =
             |state: &mut State| !state.quit && state.file == file && state.video == Part::Preparing;
-        let _state = self.room.wait_while(state, is_coming).unwrap();
+        let _state = self
+            .room
+            .wait_while(state, is_coming)
+            .unwrap_or_else(PoisonError::into_inner);
     }
 
     /// Waits while playback is paused. Returns whether the sound is still wanted.
     pub fn wait_for_play(&self, turn: Turn) -> bool {
         let is_paused = |state: &mut State| state.paused && state.wants_sound(turn);
-        let state = self.room.wait_while(self.state(), is_paused).unwrap();
+        let state = self
+            .room
+            .wait_while(self.state(), is_paused)
+            .unwrap_or_else(PoisonError::into_inner);
         state.wants_sound(turn)
     }
 
@@ -657,7 +679,10 @@ impl Stage {
             }
             let next = state.frames.front().map(|frame| frame.time);
             let Some(next) = next.filter(|_| state.is_running()) else {
-                state = self.task.wait(state).unwrap();
+                state = self
+                    .task
+                    .wait(state)
+                    .unwrap_or_else(PoisonError::into_inner);
                 continue;
             };
             let wait = (next - state.position(Instant::now())) / state.clock.speed();

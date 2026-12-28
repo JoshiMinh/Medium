@@ -7,7 +7,7 @@ The only planned work, in five sessions. What is built, the rules and the target
 | 1. Interface | ✅ Written, released in 0.8.0. Last part still to be tried by hand |
 | 2. File conversion and saving | ✅ Written, released in 0.9.0. Still to be tried by hand |
 | 3. Sound and Windows | ✅ Written, released in 0.8.0. Still to be tried by hand |
-| 4. Stability and speed | ⬜ Planned |
+| 4. Stability and speed | 🟡 Steps 2 and 3 written, step 1 in progress |
 | 5. Release | ⬜ Not started |
 
 Ideas that were in earlier plans and are not listed here are dropped.
@@ -101,6 +101,12 @@ Fewer crashes and glitches first, then speed. Nothing new is added.
 - **Long lists are built whole:** the page for many files makes one row for each file and job, and rebuilds them as progress arrives.
 - **Slow by design today:** dragging the seek bar in long 4K videos, and stepping back.
 - **Tests take over 40 minutes**, and a push to `main` does not run them.
+
+### Where the code stands
+
+- **Step 1:** a window test is now stopped after three minutes and shows what the program printed, and a test run that hangs while closing says at which step. The causes of the hang and the failure are **not found yet**: both tests passed 25 times in a row on Linux.
+- **Step 2:** panics and GPU failures go to `crash.log` beside the settings (`app/src/crashes.rs`). A forced panic has not been tried in the running app.
+- **Step 3:** a panic while converting or saving fails only that job, and one while decoding ends only that stream. 600 damaged video and sound files crashed nothing (`crates/media/tests/damaged.rs`).
 
 ### Order
 

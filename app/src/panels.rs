@@ -464,7 +464,10 @@ impl Panels {
         let thread = std::thread::Builder::new()
             .name("save".into())
             .spawn(move || {
-                let _ = events.send_event(Event::Panel(session, Message::Done(save())));
+                let _ = events.send_event(Event::Panel(
+                    session,
+                    Message::Done(crate::crashes::contained(save)),
+                ));
             });
         match thread {
             Ok(thread) => {
