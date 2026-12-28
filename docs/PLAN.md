@@ -57,6 +57,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can be changed and saved as m3u8, but cue parts can't; no internet entries; no gap between songs has not been checked by ear |
 | Settings and history | Settings page and TOML file, history, private mode | Panels have no thumbnails |
 | Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
+| Quick preview | "Quick preview" in the Explorer menu opens a small window that Escape closes | Installer only; on Windows 11 under "Show more options" |
 | Compare | Two pictures side by side, zoomed and moved together | Pictures only |
 | Media keys, taskbar | Media keys also without focus, the Windows media overlay, taskbar buttons and progress | Windows only; not yet built or tried |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |

@@ -83,6 +83,9 @@ use rendering::{Rendering, Report};
 use stage::Stage;
 use subtitles::{Choice, Subtitles};
 
+/// The size of the window for a quick look.
+const PREVIEW_SIZE: (f64, f64) = (640.0, 420.0);
+
 /// How often the GPU may be lost with one file before we stop trying.
 const MOST_GPU_LOSSES: u32 = 3;
 
@@ -471,6 +474,7 @@ impl App {
             }),
             Command::Thumbnails => self.toggle_thumbnails(),
             Command::FullScreen => self.fill_screen(!self.full_screen),
+            Command::LeaveFullScreen if self.options.preview && !self.full_screen => events.exit(),
             Command::LeaveFullScreen => self.fill_screen(false),
             Command::Minimise => self.minimise(),
             Command::Maximise => self.maximise(),
@@ -1413,6 +1417,9 @@ impl ApplicationHandler<Event> for App {
             .with_theme(self.theme())
             .with_visible(false);
         let attributes = match self.options.place {
+            _ if self.options.preview => {
+                attributes.with_inner_size(LogicalSize::new(PREVIEW_SIZE.0, PREVIEW_SIZE.1))
+            }
             Place::Desktop => placing::restore(&self.settings, events, attributes),
             Place::Background => attributes,
         };
@@ -1450,8 +1457,10 @@ impl ApplicationHandler<Event> for App {
             }
             Event::Opened(_, Ok(file)) => {
                 let is_first = matches!(self.shown.page, None | Some(Page::Start));
-                self.wants_full_screen =
-                    is_first && file.page() == Page::Video && self.settings.is_on(Id::FullScreen);
+                self.wants_full_screen = is_first
+                    && !self.options.preview
+                    && file.page() == Page::Video
+                    && self.settings.is_on(Id::FullScreen);
                 let current = self.current.as_ref();
                 self.shown = Shown {
                     page: Some(file.page()),
@@ -1810,9 +1819,10 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         settings.set(id, value);
     }
     let usual_file = || Some(medium_platform::history_folder()?.join("history.txt"));
+    // A quick look is not something that was watched.
     let file = match options.place {
-        Place::Desktop => options.history_file.take().or_else(usual_file),
-        Place::Background => options.history_file.take(),
+        Place::Desktop if !options.preview => options.history_file.take().or_else(usual_file),
+        _ => options.history_file.take(),
     };
     let (bookmarks, bookmarks_problem) =
         bookmarking::Bookmarking::open(file.as_deref(), events.create_proxy());
