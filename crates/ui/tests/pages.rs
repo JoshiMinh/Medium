@@ -623,7 +623,7 @@ fn the_settings_scroll_to_what_has_the_keyboard() {
     assert!(drawing.draw());
     let blue = |pixels: &[u8]| {
         // The frame around it has the colour of the accent, and nothing else down there does.
-        let rows = pixels.chunks(SIZE.0 as usize * 4).skip(640);
+        let rows = pixels.chunks(SIZE.0 as usize * 4).skip(664);
         rows.flat_map(|row| row.chunks(4))
             .filter(|pixel| pixel[0] < 110 && pixel[1] > 190 && pixel[2] > 240)
             .count()

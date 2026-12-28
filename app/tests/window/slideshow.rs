@@ -17,10 +17,11 @@ fn mixed(name: &str) -> PathBuf {
 #[test]
 fn a_slideshow_goes_round_the_pictures_of_a_folder() {
     let first = mixed("slideshow").join("1.png");
-    // Each picture stays for a second. The times leave room for a busy computer.
-    for (end, place) in [("2.9", "3 of 3"), ("4.1", "1 of 3")] {
+    // Each picture stays for three seconds. The program ends halfway through one, which leaves
+    // room for a busy computer or one that draws in software.
+    for (end, place) in [("5.7", "3 of 3"), ("9.2", "1 of 3")] {
         let mut options = vec![first.to_str().unwrap(), "--stats", "--exit-after", end];
-        options.extend(["--at", "1", "Set=slide-time=1", "--at", "1", "Slideshow"]);
+        options.extend(["--at", "1", "Set=slide-time=3", "--at", "1", "Slideshow"]);
         let text = assert_clean(&run(&options));
         assert_eq!(value(&text, "file"), place, "{end}");
         assert_eq!(value(&text, "page"), "Picture");

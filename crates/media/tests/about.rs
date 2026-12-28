@@ -84,6 +84,8 @@ fn names_a_codec_that_no_decoder_knows() {
     let video = input.video().unwrap().expect("a video stream");
     assert!(!video.has_decoder());
     assert_eq!(video.codec_name(), "an unknown codec (ZZZZ)");
+    // Windows does not remove a file that is still open.
+    drop(input);
     fs::remove_file(path).unwrap();
 }
 
