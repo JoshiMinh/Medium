@@ -31,7 +31,8 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | C | Convert the video or music |
 | N | Night mode: quiet speech louder, loud effects softer |
 | +, -, R | Enlarge, reduce or turn a video or picture (Ctrl and the wheel zoom a video) |
-| Ctrl+Left, Ctrl+Right | Previous or next chapter |
+| Ctrl+B | Bookmark this place in a video or music, or remove the bookmark within 2 seconds |
+| Ctrl+Left, Ctrl+Right | Previous or next chapter or bookmark |
 | Up, Down, mouse wheel | Volume, up to 200%. With a picture, the wheel enlarges at the pointer, and dragging moves the picture |
 | + and -, 0, 1 | Enlarge or reduce a picture, fit it to the window, show it at full size |
 | R, L | Turn a picture right or left |
@@ -53,7 +54,7 @@ In the app, the panels behind E and C crop, turn, resize, trim and convert, and 
 
 The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
 
-What you opened, and where you stopped, is in `history.txt`, in `%LOCALAPPDATA%\Medium` on Windows and beside the settings elsewhere. It never leaves your computer. "Clear history" on the start or settings page empties it, and the setting "Remember what I opened" turns it off.
+What you opened, and where you stopped, is in `history.txt`, in `%LOCALAPPDATA%\Medium` on Windows and beside the settings elsewhere. It never leaves your computer. Bookmarks are in `bookmarks.txt` beside it, and follow a file that Medium renames or moves; at most 200 files have them, 200 each. "Clear history" on the start or settings page empties both, and the setting "Remember what I opened" turns both off.
 
 Phase 0 results, on Windows:
 

@@ -206,11 +206,11 @@ pub enum Change {
     Clear,
 }
 
-/// What a file contains.
+/// What a file contains, also that of the bookmarks.
 #[derive(Debug, PartialEq)]
-pub enum Contents {
-    /// A history. The number says how many of its lines can't be read.
-    History(History, usize),
+pub enum Contents<T = History> {
+    /// What was looked for. The number says how much of it can't be read.
+    Read(T, usize),
     /// One that only a newer version understands.
     Newer,
     /// Something else, or a history that is damaged from the start.
@@ -311,7 +311,7 @@ impl History {
             .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
         let first = lines.next().unwrap_or_default();
         if bytes.is_empty() {
-            return Contents::History(Self::default(), 0);
+            return Contents::Read(Self::default(), 0);
         }
         if first != HEADER.as_bytes() {
             let version = std::str::from_utf8(first).ok();
@@ -329,7 +329,7 @@ impl History {
                 None => damaged += 1,
             }
         }
-        Contents::History(history, damaged)
+        Contents::Read(history, damaged)
     }
 
     pub fn write(&self) -> String {
@@ -408,13 +408,13 @@ mod tests {
         assert!(text.starts_with("history 1\n"));
         assert_eq!(
             History::read(text.as_bytes()),
-            Contents::History(history.clone(), 0)
+            Contents::Read(history.clone(), 0)
         );
         // Also after an editor changed the line ends.
         let windows = text.replace('\n', "\r\n");
         assert_eq!(
             History::read(windows.as_bytes()),
-            Contents::History(history, 0)
+            Contents::Read(history, 0)
         );
         // What the file can't hold is left out.
         let mut history = History::default();
@@ -431,13 +431,13 @@ mod tests {
         bytes.extend(b"picture\t2\t0\t0\t0\t0\t\xff\xfe\t\n");
         // Cut off in the middle.
         bytes.extend(b"music\t3\t0\t0");
-        let Contents::History(history, damaged) = History::read(&bytes) else {
+        let Contents::Read(history, damaged) = History::read(&bytes) else {
             panic!("not a history");
         };
         assert_eq!((history.records().len(), damaged), (1, 4));
         assert_eq!(history.records()[0].path, Path::new("film.mkv"));
 
-        assert_eq!(History::read(b""), Contents::History(History::default(), 0));
+        assert_eq!(History::read(b""), Contents::Read(History::default(), 0));
         assert_eq!(History::read(b"history 2\nwhatever"), Contents::Newer);
         for other in [&b"history"[..], b"history 0", b"\0\0\0\0", b"[settings]\n"] {
             assert_eq!(History::read(other), Contents::Unknown, "{other:?}");
@@ -459,7 +459,7 @@ mod tests {
                     _ => bytes.truncate(at.max(1)),
                 }
             }
-            if let Contents::History(found, _) = History::read(&bytes) {
+            if let Contents::Read(found, _) = History::read(&bytes) {
                 found.records().iter().for_each(|record| {
                     record.card();
                 });

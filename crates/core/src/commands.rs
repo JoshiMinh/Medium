@@ -52,8 +52,10 @@ pub enum Command {
     ChangeVolume(f64),
     /// Makes the sound come later by this many seconds, or earlier if below zero.
     ShiftSound(f64),
-    /// Goes to the next chapter, or back.
+    /// Goes to the next chapter or bookmark, or back.
     Chapter(bool),
+    /// Marks the place in a video or music, or removes the mark there.
+    Bookmark,
     /// Turns sound off or on.
     Mute,
     /// Plays the next sound track of the file, and the first one after the last.
@@ -422,6 +424,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Next chapter",
         shortcuts: &[primary(Key::Right)],
         make: Make::Plain(|| Command::Chapter(true)),
+    },
+    Entry {
+        name: "Bookmark",
+        shortcuts: &[primary(Key::Letter('b'))],
+        make: Make::Plain(|| Command::Bookmark),
     },
     Entry {
         name: "Edit",

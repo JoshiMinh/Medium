@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 
 mod adjusting;
+mod bookmarking;
 mod browsing;
 mod controls;
 mod details;
@@ -274,6 +275,7 @@ struct App {
     settings: Settings,
     memory: Memory,
     history: history::Store,
+    bookmarks: bookmarking::Bookmarking,
     /// Nothing is recorded and nothing of the past is shown.
     private: bool,
     /// Until when a second "Clear history" counts.
@@ -409,6 +411,7 @@ impl App {
             Command::Mute => self.set_volume(self.level, !self.muted),
             Command::ShiftSound(seconds) => self.shift_sound(seconds),
             Command::Chapter(forward) => self.go_to_chapter(forward),
+            Command::Bookmark => self.toggle_bookmark(),
             Command::NextSoundTrack => self.next_sound_track(),
             Command::NightMode => {
                 let on = !self.settings.is_on(Id::NightMode);
@@ -793,31 +796,6 @@ impl App {
         self.note(format!("Sound delay: {delay:+.1} s"));
     }
 
-    fn go_to_chapter(&mut self, forward: bool) {
-        let Some(Opened::Media(player)) = &self.file else {
-            return;
-        };
-        let position = self.position();
-        let found = match forward {
-            true => player
-                .chapters
-                .iter()
-                .find(|(start, _)| *start > position + 0.5),
-            // Soon after a chapter began, "back" means the one before it.
-            false => player
-                .chapters
-                .iter()
-                .rfind(|(start, _)| *start < position - 2.0)
-                .or(player.chapters.first()),
-        };
-        if let Some((start, title)) = found.cloned() {
-            self.seek(start);
-            if !title.is_empty() {
-                self.note(title);
-            }
-        }
-    }
-
     fn fill_screen(&mut self, full_screen: bool) {
         self.full_screen = full_screen;
         // A window that fills the screen can't stay in the background.
@@ -1064,6 +1042,7 @@ impl App {
                 }
                 _ => Vec::new(),
             },
+            bookmarks: self.bookmarks_shown(),
             editor: self.panels.view().map(Arc::new),
             preview: self.previews.picture(),
             speed: self.stage.pace().0,
@@ -1263,6 +1242,7 @@ impl App {
             ),
             ("subtitle text", text),
             ("part", self.describe_part()),
+            ("bookmarks", self.describe_bookmarks()),
             ("subtitle changes", stats.subtitle_changes.to_string()),
             (
                 "latest subtitle",
@@ -1798,6 +1778,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         Place::Desktop => options.history_file.take().or_else(usual_file),
         Place::Background => options.history_file.take(),
     };
+    let (bookmarks, bookmarks_problem) =
+        bookmarking::Bookmarking::open(file.as_deref(), events.create_proxy());
     let proxy = events.create_proxy();
     let report = move |problem| {
         let _ = proxy.send_event(Event::History(problem));
@@ -1850,6 +1832,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         settings,
         memory,
         history,
+        bookmarks,
         confirm_clear: None,
         missing: Vec::new(),
         list: None,
@@ -1870,7 +1853,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     app.set_volume(app.level, app.options.muted);
     app.volume.set_night(app.settings.is_on(Id::NightMode));
     app.prefer_subtitles();
-    for problem in [problem, history_problem].into_iter().flatten() {
+    let problems = [problem, history_problem, bookmarks_problem];
+    for problem in problems.into_iter().flatten() {
         warn(&problem);
         app.note(sentence(&problem));
     }
@@ -1885,6 +1869,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     app.organising.finish();
     app.keep_position();
     app.history.close();
+    app.bookmarks.close();
     app.memory.save(&app.settings);
     if app.options.stats {
         app.print_stats();

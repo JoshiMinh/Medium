@@ -54,6 +54,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |
 | Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can be changed and saved as m3u8, but cue parts can't; no internet entries; no gap between songs has not been checked by ear |
 | Settings and history | Settings page and TOML file, history, private mode | Panels have no thumbnails |
+| Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
 | Packaging | Windows installer and Explorer thumbnail DLL | Not signed, Slint notice missing |
 
@@ -289,7 +290,6 @@ Done when: saved files match references; no test can lose an original, also on a
 - Order as File Explorer shows it.
 - Music library with tag reading, only if users ask.
 - **New:** search the folder or playlist by name.
-- **New:** bookmarks in long videos and books.
 - **New:** star or rate files while browsing, and move the chosen ones together.
 
 ### I. Windows integration
