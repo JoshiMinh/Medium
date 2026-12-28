@@ -52,7 +52,7 @@ Open a file with the button, with Ctrl+O, or by dropping it on the window.
 | Ctrl+P | Private mode: nothing is remembered |
 | Tab, Enter | Move between buttons and press one |
 
-In the app, the panels behind E and C crop, turn, resize, trim and convert, and always save a new file. Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. `medium convert` also makes MP4, MKV, WebM (all with AV1 and Opus), GIF, MP3, Opus, FLAC and WAV files from video and music. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
+In the app, the panels behind E and C crop, turn, resize, trim and convert, and always save a new file. Without opening a window, `medium convert`, `crop`, `resize`, `rotate` and `flip` change pictures, and `medium cut`, `extract-audio` and `remove-audio` copy parts of videos and music without encoding them again. `medium convert` also makes MP4, MKV, WebM (all with AV1 and Opus), GIF, MP3, Opus, FLAC and WAV files from video and music. `medium info` says what a file is made of, with `--json` for scripts, and `medium help` lists every tool. With `--out-dir` in place of `-o`, one command changes many files. They never overwrite a file. See [pictures](web/src/content/docs/docs/pictures.md) and [video](web/src/content/docs/docs/video.md).
 
 The settings are in `settings.toml`, in `%APPDATA%\Medium` on Windows, `~/Library/Application Support/Medium` on macOS and `~/.config/medium` on Linux. You can also edit the file by hand while Medium is closed.
 

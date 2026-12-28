@@ -17,7 +17,7 @@ Ideas that were in earlier plans and are not listed here are dropped.
 
 The panels follow the design of session 1.
 
-- Convert many files at once: format, quality, size, names and output folder.
+- Convert many files at once in the app: format, quality, size, names and output folder. The command line does this already.
 - Conversion presets and a queue with progress, pause and cancel.
 - Editing offers both **Copy** (the result goes to the clipboard) and **Save as new file**. The original is never overwritten.
 

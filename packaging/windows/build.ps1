@@ -29,7 +29,7 @@ $inno = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $inno) { throw 'Inno Setup is missing: winget install JRSoftware.InnoSetup' }
 
-cargo build --release -p medium -p medium-thumbnails
+cargo build --release -p medium -p medium-thumbnails -p medium-launcher
 
 $package = "$root\target\package"
 $folder = "$package\Medium"
@@ -37,6 +37,8 @@ if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
 New-Item -ItemType Directory -Force "$folder\licences" | Out-Null
 
 Copy-Item target\release\medium.exe, target\release\medium_thumbnails.dll, assets\medium-file.ico $folder
+# Terminals find a .com before an .exe, and wait for it (crates\launcher).
+Copy-Item target\release\medium-launcher.exe "$folder\medium.com"
 
 # FFmpeg: only the libraries that the app loads (crates\media\build.rs).
 foreach ($name in 'avutil', 'swresample', 'swscale', 'avcodec', 'avformat') {

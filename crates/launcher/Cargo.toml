@@ -1,0 +1,13 @@
+[package]
+name = "medium-launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+medium-core.workspace = true
+medium-platform.workspace = true
+
+[lints]
+workspace = true

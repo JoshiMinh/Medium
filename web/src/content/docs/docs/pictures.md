@@ -48,4 +48,11 @@ medium flip photo.jpg horizontal -o mirrored.jpg
 medium adjust photo.jpg --brightness 10 --saturation -20 -o soft.jpg
 ```
 
+To change many files at once, give a folder with `--out-dir` in place of `-o`. `*` stands for any letters. A file that fails does not stop the others.
+
+```powershell
+medium convert *.png --to-format jpg --out-dir converted
+medium resize *.jpg --max 1600 --out-dir small
+```
+
 The new name says the format: JPEG, PNG, WebP (without loss), TIFF, BMP or ICO. Nothing is overwritten. The colour profile is kept, but other details, such as the camera and the place, are not. A JPEG that is saved again loses a little quality.

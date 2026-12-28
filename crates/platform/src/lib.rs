@@ -12,6 +12,7 @@ use winit::window::{Theme, Window, WindowAttributes};
 
 mod dialog;
 mod files;
+mod interrupt;
 #[cfg(not(target_os = "windows"))]
 mod no_exclusive;
 #[cfg(not(target_os = "windows"))]
@@ -33,6 +34,7 @@ pub use windows::Os;
 
 pub use dialog::{choose_file, choose_folder};
 pub use files::{move_file, recycle, restore};
+pub use interrupt::{ignore_interrupt, interrupted, watch_interrupt};
 #[cfg(not(target_os = "windows"))]
 pub use no_exclusive::ExclusiveSound;
 #[cfg(not(target_os = "windows"))]

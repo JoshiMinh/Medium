@@ -59,8 +59,8 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # Before FFmpeg is restored: after a cache that only partly matches, this empties `target`,
-      # also of what it did not put there.
+      # Before FFmpeg is put into target: after a change of Cargo.lock, this cleans that folder and
+      # would take files of FFmpeg with it.
       - uses: Swatinem/rust-cache@v2
         with:
           # The bindings are made from the headers of this FFmpeg.
@@ -173,6 +173,19 @@ jobs:
         with:
           path: target/media/*.*
           key: media-${{ env.FFMPEG_TOOL_SHA256 }}-${{ hashFiles('tools/test-media/src/**') }}
+
+      - name: Record the shaders
+        shell: pwsh
+        env:
+          MEDIUM_SOFTWARE_GPU: '1'
+        run: |
+          cargo run -p medium-ui --example record-shaders --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bytes = [IO.File]::ReadAllBytes('crates/render/src/gpu/shaders.bin')
+          $text = [Convert]::ToBase64String($bytes)
+          for ($i = 0; $i -lt $text.Length; $i += 4000) {
+            Write-Output ('SHADERS:' + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)))
+          }
 
       - name: Build
         run: cargo build --workspace --locked ${{ env.TESTING == 'true' && '--all-targets' || '' }}
