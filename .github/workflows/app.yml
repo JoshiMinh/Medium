@@ -59,6 +59,13 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
+      # Before FFmpeg is restored: after a cache that only partly matches, this empties `target`,
+      # also of what it did not put there.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The bindings are made from the headers of this FFmpeg.
+          key: ${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
+
       # The library that the app is built with, and that the installer ships.
       - name: Look for FFmpeg
         id: ffmpeg
@@ -159,11 +166,6 @@ jobs:
           "$ffmpeg\bin" >> $env:GITHUB_PATH
           "$env:RUNNER_TEMP\libass\x64-windows\bin" >> $env:GITHUB_PATH
           "$env:RUNNER_TEMP\$env:FFMPEG_TOOL\bin" >> $env:GITHUB_PATH
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          # The bindings are made from the headers of this FFmpeg.
-          key: ${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
 
       - name: Keep the test files
         if: env.TESTING == 'true'
