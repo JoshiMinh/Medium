@@ -172,7 +172,7 @@ It downloads FFmpeg's source, checks that it is the pinned file, and leaves the 
 
 It takes the FFmpeg of `target\ffmpeg` if there is one, and `FFMPEG_DIR` otherwise.
 
-On GitHub, publishing a release does this and adds the installer and the zip to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.8.0`.
+On GitHub, publishing a release does this and adds the installer and the zip to the release (`.github/workflows/release.yml`). The tag is the version in `Cargo.toml` with a `v` in front, such as `v0.9.0`.
 
 It leaves the installer, a portable zip and the collected program in `target\package`. The zip holds the program with `portable.txt`, without what the installer registers with Explorer. The installer is for the current user and offers Medium for the core extensions of the format registry. Files that Windows opens with Medium get the logo without its tile, and SVG files get thumbnails in Explorer from a small DLL (`crates/thumbnails`), because Windows has none for them. Videos, music and pictures also get "Quick preview" in their menu (on Windows 11 under "Show more options"): a small window that Escape closes, which keeps nothing in the history. Windows lets only the user choose the default app, under Settings, Default apps.
 

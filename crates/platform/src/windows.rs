@@ -5,6 +5,7 @@ pub mod sound;
 mod title_bar;
 
 use std::ffi::c_void;
+use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use medium_core::{Look, PRODUCT_NAME};
@@ -13,11 +14,11 @@ use windows::Win32::Foundation::{GlobalFree, HANDLE, HWND};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::System::Threading::{
     ABOVE_NORMAL_PRIORITY_CLASS, AvSetMmThreadCharacteristicsW, GetCurrentProcess,
     GetPriorityClass, NORMAL_PRIORITY_CLASS, SetPriorityClass,
@@ -28,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
-use windows::core::w;
+use windows::core::{PCWSTR, w};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
@@ -36,7 +37,8 @@ use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Icon, Theme, Window, WindowAttributes};
 
-use crate::{Place, Platform, TitleBar, folder};
+use crate::clipboard::drop_files;
+use crate::{Clip, Place, Platform, TitleBar, folder};
 
 pub struct Os;
 
@@ -52,6 +54,44 @@ fn handle(window: &Window) -> Option<HWND> {
         RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as *mut _)),
         _ => None,
     }
+}
+
+/// Replaces what is on the clipboard with these formats of one thing.
+#[allow(unsafe_code)] // Direct calls to Windows.
+fn set_clipboard(window: &Window, formats: &[(u32, &[u8])]) -> bool {
+    let Some(window) = handle(window) else {
+        return false;
+    };
+    // Another program may hold the clipboard just now.
+    if unsafe { OpenClipboard(Some(window)) }.is_err() {
+        return false;
+    }
+    let set = |format: u32, data: &[u8]| unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, data.len())?;
+        let at = GlobalLock(memory).cast::<u8>();
+        if at.is_null() {
+            let _ = GlobalFree(Some(memory));
+            return Err(windows::core::Error::from_thread());
+        }
+        std::ptr::copy_nonoverlapping(data.as_ptr(), at, data.len());
+        // Says that it is still locked by returning an error, which is none.
+        let _ = GlobalUnlock(memory);
+        // From now on it belongs to Windows, unless it refuses it.
+        if let Err(problem) = SetClipboardData(format, Some(HANDLE(memory.0))) {
+            let _ = GlobalFree(Some(memory));
+            return Err(problem);
+        }
+        Ok(())
+    };
+    let copy = || -> windows::core::Result<()> {
+        unsafe { EmptyClipboard()? };
+        formats
+            .iter()
+            .try_for_each(|(format, data)| set(*format, data))
+    };
+    let copied = copy();
+    let _ = unsafe { CloseClipboard() };
+    copied.is_ok()
 }
 
 impl Platform for Os {
@@ -121,39 +161,37 @@ impl Platform for Os {
         }
     }
 
-    #[allow(unsafe_code)] // Direct calls to Windows.
     fn copy_text(window: &Window, text: &str) -> bool {
-        let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
-            return false;
-        };
-        let window = HWND(handle.hwnd.get() as *mut c_void);
-        let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
-        // Another program may hold the clipboard just now.
-        if unsafe { OpenClipboard(Some(window)) }.is_err() {
-            return false;
+        let wide: Vec<u8> = text
+            .encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        set_clipboard(window, &[(CF_UNICODETEXT.0.into(), &wide)])
+    }
+
+    #[allow(unsafe_code)] // A direct call to Windows.
+    fn copy(window: &Window, clip: &Clip) -> bool {
+        let register = |name: PCWSTR| unsafe { RegisterClipboardFormatW(name) };
+        match clip {
+            Clip::Picture { png, dib } => {
+                let formats = [
+                    (register(w!("PNG")), png.as_slice()),
+                    (CF_DIB.0.into(), dib.as_slice()),
+                ];
+                set_clipboard(window, &formats)
+            }
+            Clip::File(path) => {
+                let path: Vec<u16> = path.as_os_str().encode_wide().collect();
+                // Pasting copies the file, and never moves it away.
+                let effect = 1u32.to_le_bytes();
+                let formats = [
+                    (CF_HDROP.0.into(), &drop_files(&path)[..]),
+                    (register(w!("Preferred DropEffect")), &effect[..]),
+                ];
+                set_clipboard(window, &formats)
+            }
         }
-        let copy = || unsafe {
-            EmptyClipboard()?;
-            let memory = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2)?;
-            let at = GlobalLock(memory).cast::<u16>();
-            if at.is_null() {
-                let _ = GlobalFree(Some(memory));
-                return Err(windows::core::Error::from_thread());
-            }
-            std::ptr::copy_nonoverlapping(wide.as_ptr(), at, wide.len());
-            // Says that it is still locked by returning an error, which is none.
-            let _ = GlobalUnlock(memory);
-            // From now on it belongs to Windows, unless it refuses it.
-            if let Err(problem) = SetClipboardData(CF_UNICODETEXT.0.into(), Some(HANDLE(memory.0)))
-            {
-                let _ = GlobalFree(Some(memory));
-                return Err(problem);
-            }
-            Ok(())
-        };
-        let copied: windows::core::Result<()> = copy();
-        let _ = unsafe { CloseClipboard() };
-        copied.is_ok()
     }
 
     #[allow(unsafe_code)] // A direct call to Windows.

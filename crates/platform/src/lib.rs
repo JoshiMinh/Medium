@@ -10,6 +10,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::ModifiersState;
 use winit::window::{Theme, Window, WindowAttributes};
 
+mod clipboard;
 mod dialog;
 mod files;
 mod interrupt;
@@ -32,7 +33,8 @@ pub use macos::Os;
 #[cfg(target_os = "windows")]
 pub use windows::Os;
 
-pub use dialog::{choose_file, choose_folder};
+pub use clipboard::Clip;
+pub use dialog::{choose_file, choose_files, choose_folder};
 pub use files::{move_file, recycle, restore};
 pub use interrupt::{ignore_interrupt, interrupted, watch_interrupt};
 #[cfg(not(target_os = "windows"))]
@@ -159,28 +161,17 @@ pub trait Platform {
 
     /// Puts a text on the clipboard. Returns whether that worked.
     fn copy_text(_: &Window, text: &str) -> bool {
-        use std::io::Write;
-        use std::process::{Command, Stdio};
-        // The programs of Wayland and X11, if one of them is installed.
-        [
-            ["wl-copy", "--type=text/plain"],
-            ["xclip", "-selection=clipboard"],
-        ]
-        .into_iter()
-        .any(|[program, argument]| {
-            let child = Command::new(program)
-                .arg(argument)
-                .stdin(Stdio::piped())
-                .spawn();
-            let Ok(mut child) = child else {
-                return false;
-            };
-            let input = child.stdin.take();
-            let written = input.is_some_and(|mut input| input.write_all(text.as_bytes()).is_ok());
-            // It may stay to hand the text on, so nobody waits for it here.
-            std::thread::spawn(move || child.wait());
-            written
-        })
+        hand_over(None, text.as_bytes())
+    }
+
+    /// Puts a picture or a file on the clipboard. Returns whether that worked.
+    fn copy(_: &Window, clip: &Clip) -> bool {
+        match clip {
+            Clip::Picture { png, .. } => hand_over(Some("image/png"), png),
+            Clip::File(path) => {
+                hand_over(Some("text/uri-list"), clipboard::uri_list(path).as_bytes())
+            }
+        }
     }
 
     /// The language of the user, such as "vi-VN", if the system says.
@@ -216,6 +207,30 @@ pub trait Platform {
 
     /// Whether the main shortcut key is held: Command on macOS, Ctrl elsewhere.
     fn primary_key(keys: ModifiersState) -> bool;
+}
+
+/// Gives data of this kind, or else text, to the clipboard of Wayland or X11, if one of their
+/// programs is installed.
+fn hand_over(kind: Option<&str>, data: &[u8]) -> bool {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut wayland = Command::new("wl-copy");
+    wayland.arg(format!("--type={}", kind.unwrap_or("text/plain")));
+    let mut x11 = Command::new("xclip");
+    x11.args(["-selection", "clipboard"]);
+    if let Some(kind) = kind {
+        x11.args(["-t", kind]);
+    }
+    [wayland, x11].into_iter().any(|mut program| {
+        let Ok(mut child) = program.stdin(Stdio::piped()).spawn() else {
+            return false;
+        };
+        let input = child.stdin.take();
+        let written = input.is_some_and(|mut input| input.write_all(data).is_ok());
+        // It may stay to hand the data on, so nobody waits for it here.
+        std::thread::spawn(move || child.wait());
+        written
+    })
 }
 
 /// A folder from the environment, if it is a usable one.

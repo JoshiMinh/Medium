@@ -26,6 +26,50 @@ fn text(error: Error) -> String {
     error.to_string()
 }
 
+/// How large and how good the new file is. Nothing chosen keeps the usual.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Encoding {
+    /// From 1 to 100, and 50 is the usual. FLAC and WAV lose nothing, so they have none.
+    pub quality: Option<u8>,
+    /// The largest height of a video, such as 720. An upright video has it as its width, as
+    /// "720p" is meant. A smaller video stays as it is.
+    pub largest: Option<u32>,
+}
+
+/// AV1's constant rate factor, where less is better: 32 for the usual quality.
+fn rate_factor(quality: Option<u8>) -> u32 {
+    let quality = u32::from(quality.unwrap_or(50).clamp(1, 100));
+    63 - (quality * 62 + 50) / 100
+}
+
+/// Bits a second for this many channels of Opus or MP3, and 0 for what loses nothing.
+fn bit_rate(encoder: &[u8], channels: i32, quality: Option<u8>) -> i64 {
+    let quality = i64::from(quality.unwrap_or(50).clamp(1, 100));
+    let channels = i64::from(channels);
+    let (usual, least, most) = match encoder {
+        b"libopus" => (64_000, 16_000 * channels, 128_000 * channels),
+        // MP3 has no rates outside these.
+        b"libmp3lame" => (96_000, 32_000, 320_000),
+        _ => return 0,
+    };
+    (usual * channels * quality / 50).clamp(least, most)
+}
+
+/// The size of the new pictures: even, because half as many colour samples in each direction need
+/// that, and with the shorter side at most `largest`.
+fn sized(width: u32, height: u32, largest: Option<u32>) -> (u32, u32) {
+    let even = |side: u32| side.max(2) & !1;
+    let short = width.min(height);
+    let Some(largest) = largest.map(even).filter(|largest| *largest < short) else {
+        return (even(width), even(height));
+    };
+    let scaled = |side: u32| {
+        let side = u64::from(side) * u64::from(largest) + u64::from(short) / 2;
+        even(u32::try_from(side / u64::from(short)).unwrap_or(u32::MAX))
+    };
+    (scaled(width), scaled(height))
+}
+
 /// What a kind of file takes.
 struct Target {
     /// Encoders for the picture, best first. Empty for files of sound alone.
@@ -288,7 +332,12 @@ fn sample_format(encoder: &CStr) -> ff::AVSampleFormat {
     }
 }
 
-fn track(writer: &Writer, stream: Stream, encoder: &CStr) -> Result<Track, String> {
+fn track(
+    writer: &Writer,
+    stream: Stream,
+    encoder: &CStr,
+    quality: Option<u8>,
+) -> Result<Track, String> {
     let (rate, channels) = unsafe {
         let parameters = &*stream.parameters;
         (parameters.sample_rate, parameters.ch_layout.nb_channels)
@@ -311,11 +360,7 @@ fn track(writer: &Writer, stream: Stream, encoder: &CStr) -> Result<Track, Strin
         context.sample_rate = rate;
         unsafe { ff::av_channel_layout_default(&mut context.ch_layout, channels) };
         context.time_base = ff::AVRational { num: 1, den: rate };
-        context.bit_rate = match name.to_bytes() {
-            b"libopus" => 64_000 * i64::from(channels),
-            b"libmp3lame" => 96_000 * i64::from(channels),
-            _ => 0,
-        };
+        context.bit_rate = bit_rate(name.to_bytes(), channels, quality);
     })?;
     let mut converter = null_mut();
     unsafe {
@@ -360,6 +405,7 @@ fn picture(
     writer: &Writer,
     stream: Stream,
     encoders: &[&CStr],
+    encoding: Encoding,
 ) -> Result<Picture, String> {
     let from_stream = stream.index;
     // The size and colours of the video, known before the first picture is decoded.
@@ -379,14 +425,13 @@ fn picture(
             parameters.color_trc,
             parameters.color_space,
         );
-        // Half as many colour samples in each direction need even sides.
-        let even = |side: i32| (side.max(2) as u32) & !1;
-        (
-            even(parameters.width),
-            even(parameters.height),
-            format,
-            colours,
-        )
+        let side = |side: i32| u32::try_from(side).unwrap_or(0);
+        let (width, height) = sized(
+            side(parameters.width),
+            side(parameters.height),
+            encoding.largest,
+        );
+        (width, height, format, colours)
     };
     let shape = stream.pixel_shape;
     let rate = unsafe {
@@ -413,7 +458,9 @@ fn picture(
         let set = |name: &CStr, value: &CStr| unsafe {
             ff::av_opt_set(context.priv_data, name.as_ptr(), value.as_ptr(), 0);
         };
-        set(c"crf", c"32");
+        if let Ok(factor) = CString::new(rate_factor(encoding.quality).to_string()) {
+            set(c"crf", &factor);
+        }
         match name.to_bytes() {
             b"libsvtav1" => set(c"preset", c"8"),
             // Without these, it takes many times as long.
@@ -471,6 +518,7 @@ pub fn convert(
     output: &Path,
     from: Option<f64>,
     to: Option<f64>,
+    encoding: Encoding,
     progress: &mut dyn FnMut(f64) -> bool,
 ) -> Result<(), String> {
     crate::check_libraries()?;
@@ -506,10 +554,10 @@ pub fn convert(
         return Err("this kind of file can't be written".into());
     }
     let mut pictures = video
-        .map(|stream| picture(&source, &writer, stream, target.video))
+        .map(|stream| picture(&source, &writer, stream, target.video, encoding))
         .transpose()?;
     let mut sounds = sound
-        .map(|stream| track(&writer, stream, target.sound))
+        .map(|stream| track(&writer, stream, target.sound, encoding.quality))
         .transpose()?;
     unsafe {
         check(
@@ -604,4 +652,31 @@ pub fn convert(
         check(ff::avio_closep(&mut (*writer.0).pb), "close the file").map_err(text)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_usual_stays_and_better_is_more() {
+        assert_eq!(rate_factor(None), 32);
+        assert_eq!(rate_factor(Some(100)), 1);
+        assert_eq!(rate_factor(Some(1)), 62);
+        assert_eq!(bit_rate(b"libopus", 2, None), 128_000);
+        assert_eq!(bit_rate(b"libmp3lame", 2, None), 192_000);
+        assert_eq!(bit_rate(b"libopus", 2, Some(25)), 64_000);
+        assert_eq!(bit_rate(b"libmp3lame", 2, Some(100)), 320_000);
+        assert_eq!(bit_rate(b"libmp3lame", 1, Some(1)), 32_000);
+        assert_eq!(bit_rate(b"flac", 2, Some(10)), 0);
+    }
+
+    #[test]
+    fn a_video_only_gets_smaller() {
+        assert_eq!(sized(1920, 1080, None), (1920, 1080));
+        assert_eq!(sized(1920, 1080, Some(720)), (1280, 720));
+        assert_eq!(sized(1080, 1920, Some(720)), (720, 1280));
+        assert_eq!(sized(640, 360, Some(720)), (640, 360));
+        assert_eq!(sized(641, 361, None), (640, 360));
+    }
 }

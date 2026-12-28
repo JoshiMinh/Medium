@@ -51,9 +51,43 @@ pub fn new_name(typed: &str, old: &Path) -> Result<String, &'static str> {
     Ok(name)
 }
 
+/// Whether a pattern such as `{name} ({n})` makes usable names.
+pub fn check_pattern(pattern: &str) -> Result<(), &'static str> {
+    let example = pattern.replace("{name}", "x").replace("{n}", "1");
+    new_name(&example, Path::new("x")).map(drop)
+}
+
+/// The name without extension that a pattern gives the file with this number out of `count`.
+/// `{name}` stands for the name of the file and `{n}` for the number.
+pub fn from_pattern(pattern: &str, input: &Path, number: usize, count: usize) -> String {
+    let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+    // All numbers are as long as the last, so that the files stay in order.
+    let width = count.to_string().len();
+    // The name goes in last, because it may hold `{n}` itself.
+    let parts = pattern.trim().split("{name}");
+    let numbered: Vec<String> = parts
+        .map(|part| part.replace("{n}", &format!("{number:0width$}")))
+        .collect();
+    numbered.join(&stem)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pattern_names_each_file() {
+        let input = Path::new("x/a{n}.jpg");
+        assert_eq!(from_pattern("{name}", input, 3, 100), "a{n}");
+        assert_eq!(
+            from_pattern("Trip {n} {name}", input, 3, 100),
+            "Trip 003 a{n}"
+        );
+        assert!(check_pattern("{name} ({n})").is_ok());
+        for bad in ["", "a/b", "{other}?"] {
+            assert!(check_pattern(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn keeps_the_extension() {

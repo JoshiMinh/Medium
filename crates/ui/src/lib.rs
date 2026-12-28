@@ -43,7 +43,7 @@ mod generated {
 }
 
 pub use art::{Art, WAVE_PARTS};
-pub use editor::{Edit, Editor, Panel};
+pub use editor::{Edit, Editor, Panel, QueueRow, QueueView};
 pub use filmstrip::{STRIP_HEIGHT, Tile, strip_reach};
 pub use generated::Page;
 use generated::{App, Drag, Main};

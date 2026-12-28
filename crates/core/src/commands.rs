@@ -79,6 +79,8 @@ pub enum Command {
     Edit,
     /// Opens the panel that converts the file, or closes it.
     Convert,
+    /// Opens the page that converts many files, or closes it.
+    ConvertMany,
     /// Shows the next subtitles, or none after the last ones.
     NextSubtitles,
     /// Shows the words of the song, or hides them.
@@ -550,6 +552,11 @@ pub const COMMANDS: &[Entry] = &[
         name: "Convert",
         shortcuts: &[plain(Key::Letter('c'))],
         make: Make::Plain(|| Command::Convert),
+    },
+    Entry {
+        name: "Convert many files",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::ConvertMany),
     },
     Entry {
         name: "Night mode",

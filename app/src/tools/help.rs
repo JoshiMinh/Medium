@@ -36,9 +36,10 @@ pub const TOOLS: &[Entry] = &[
     entry(
         "convert",
         "Save a picture, video or sound in another format",
-        "convert FILE -o NEW [--quality 1..100] [--from TIME] [--to TIME]",
+        "convert FILE -o NEW [--quality 1..100] [--max N] [--from TIME] [--to TIME]",
         &[
             "convert photo.png -o photo.jpg --quality 85",
+            "convert film.mkv -o small.mp4 --max 720 --quality 40",
             "convert film.mp4 --from 1:00 --to 1:05 -o moment.gif",
             "convert *.png --to-format jpg --out-dir converted",
         ],
@@ -123,6 +124,11 @@ pub fn text(tool: Option<&str>) -> Result<String, String> {
             text += ", and --to-format such as jpg";
         }
         text += ".\n";
+    }
+    if entry.name == "convert" {
+        text += "--quality is for JPEG, video, MP3 and Opus; 50 is usual for video and sound.\n";
+        text +=
+            "--max N makes a video at most N high, or the longer side of a picture at most N.\n";
     }
     if ["cut", "convert"].contains(&entry.name) {
         text += "A TIME is in seconds, mm:ss or hh:mm:ss.\n";

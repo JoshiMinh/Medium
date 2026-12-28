@@ -29,7 +29,7 @@ pub use audio::{AudioDecoder, Samples, Sound};
 pub use captions::CaptionDecoder;
 pub use copy::{Copied, Cut, Keep, copy};
 pub use details::StreamDetails;
-pub use encode::convert;
+pub use encode::{Encoding, convert};
 pub use error::Error;
 pub use frame::{Chroma, Frame, Layout, Matrix, Pixels, Plane, Transfer};
 pub use gpu::{GpuDevice, GpuTexture, check_libraries};

@@ -6,7 +6,15 @@
 import { Look } from "look.slint";
 import { Drag, Icon, IconButton, Icons, Pressable, Shape, Slider } from "parts.slint";
 
-export enum EditorKind { none, picture, trim, convert }
+export enum EditorKind { none, picture, trim, convert, batch }
+
+/// One job of the queue of conversions.
+export struct QueueEntry {
+    id: int,
+    name: string,
+    state: string,
+    can-cancel: bool,
+}
 
 export struct Editor {
     kind: EditorKind,
@@ -40,8 +48,20 @@ export struct Editor {
     second: string,
     /// There is only sound, so there is less to choose.
     sound-only: bool,
-    /// Below zero while nothing is being converted.
+    /// The queue of conversions: its jobs, how far they are together, and whether any is left.
+    queue: [QueueEntry],
+    summary: string,
     progress: float,
+    paused: bool,
+    running: bool,
+    /// A batch: its files, what it can become, where it goes, and the saved choices.
+    files: [string],
+    formats: [string],
+    sizes: [string],
+    quality-text: string,
+    folder: string,
+    presets: [string],
+    preset: int,
     busy: bool,
 }
 
@@ -121,6 +141,7 @@ component Field inherits HorizontalLayout {
     in property <string> label;
     in property <string> value;
     in property <string> what;
+    in property <length> wide: 84px;
     spacing: 8px;
     changed value => {
         if (!input.has-focus) {
@@ -132,7 +153,7 @@ component Field inherits HorizontalLayout {
         wrap: no-wrap;
     }
     Rectangle {
-        width: 84px;
+        width: root.wide;
         height: 36px;
         border-radius: 8px;
         background: Look.panel;
@@ -332,12 +353,24 @@ component PictureEditor inherits Rectangle {
             padding: 16px;
             padding-top: 8px;
             spacing: 8px;
-            Choice {
-                text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
-                shape: Icons.save;
-                main: true;
-                enabled: !root.editor.busy;
-                pressed => { Editing.press("go", 0); }
+            HorizontalLayout {
+                spacing: 8px;
+                // A narrow panel has room for the icon alone.
+                Choice {
+                    text: root.side >= 300px ? @tr("Copy") : "";
+                    label: @tr("Copy");
+                    shape: Icons.copy;
+                    enabled: !root.editor.busy;
+                    pressed => { Editing.press("copy", 0); }
+                }
+                Choice {
+                    text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
+                    shape: Icons.save;
+                    main: true;
+                    enabled: !root.editor.busy;
+                    horizontal-stretch: 1;
+                    pressed => { Editing.press("go", 0); }
+                }
             }
             Quiet {
                 text: root.editor.note == "" ? @tr("The original is never changed.") : root.editor.note;
@@ -350,7 +383,7 @@ component PictureEditor inherits Rectangle {
 component TrimEditor inherits Rectangle {
     in property <Editor> editor;
     /// A narrow window has no room for icons beside the words.
-    property <bool> icons: root.width >= 830px;
+    property <bool> icons: root.width >= 930px;
     property <Shape> none: { lines: "", solid: "" };
     TouchArea {
         y: 0;
@@ -453,6 +486,13 @@ component TrimEditor inherits Rectangle {
                 }
                 Rectangle { horizontal-stretch: 1; }
                 Choice {
+                    text: root.icons ? @tr("Copy") : "";
+                    label: @tr("Copy");
+                    shape: Icons.copy;
+                    enabled: !root.editor.busy;
+                    pressed => { Editing.press("copy", 0); }
+                }
+                Choice {
                     text: root.editor.busy ? @tr("Working…") : @tr("Save as new file");
                     shape: root.icons ? Icons.save : root.none;
                     main: true;
@@ -464,9 +504,65 @@ component TrimEditor inherits Rectangle {
     }
 }
 
+/// The jobs of the queue, with how far they are.
+component QueueList inherits VerticalLayout {
+    in property <Editor> editor;
+    spacing: 8px;
+    Words {
+        text: @tr("Queue");
+        font-size: Look.large;
+    }
+    Quiet { text: root.editor.summary; }
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: Look.track;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.editor.progress, 0, 1);
+            border-radius: 3px;
+            background: Look.accent;
+        }
+    }
+    if root.editor.running: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Choice {
+            text: root.editor.paused ? @tr("Resume") : @tr("Pause");
+            shape: root.editor.paused ? Icons.play : Icons.pause;
+            pressed => { Editing.press("pause", 0); }
+        }
+        Choice {
+            text: @tr("Cancel all");
+            shape: Icons.stop;
+            pressed => { Editing.press("cancel-all", 0); }
+        }
+    }
+    for job in root.editor.queue: HorizontalLayout {
+        spacing: 8px;
+        height: 36px;
+        Words {
+            text: job.name;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Quiet {
+            text: job.state;
+            wrap: no-wrap;
+            overflow: elide;
+            max-width: 200px;
+        }
+        if job.can-cancel: IconButton {
+            label: @tr("Cancel");
+            hint: @tr("Cancel");
+            shape: Icons.close;
+            pressed => { Editing.press("cancel", job.id); }
+        }
+    }
+}
+
 component ConvertEditor inherits Rectangle {
     in property <Editor> editor;
-    property <bool> running: root.editor.progress >= 0;
     background: #09090bdb;
     TouchArea {
         scroll-event => { accept }
@@ -515,38 +611,206 @@ component ConvertEditor inherits Rectangle {
                     Field { label: @tr("To"); value: root.editor.second; what: "second"; }
                 }
                 Quiet { text: root.editor.note; }
-                if root.running: Rectangle {
-                    height: 6px;
-                    border-radius: 3px;
-                    background: Look.track;
-                    Rectangle {
-                        x: 0;
-                        width: parent.width * clamp(root.editor.progress, 0, 1);
-                        border-radius: 3px;
-                        background: Look.accent;
-                    }
-                }
                 HorizontalLayout {
                     spacing: 8px;
-                    Words {
-                        text: root.editor.info;
-                        color: Look.quiet;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
+                    alignment: end;
                     Choice {
-                        text: root.running ? @tr("Stop") : @tr("Cancel");
-                        shape: root.running ? Icons.stop : Icons.close;
-                        pressed => { Editing.press(root.running ? "stop" : "close", 0); }
+                        text: @tr("Close");
+                        shape: Icons.close;
+                        pressed => { Editing.press("close", 0); }
                     }
                     Choice {
                         text: @tr("Convert");
                         shape: Icons.convert;
                         main: true;
-                        enabled: !root.running;
                         pressed => { Editing.press("go", 0); }
                     }
                 }
+                HorizontalLayout {
+                    alignment: start;
+                    Choice {
+                        text: @tr("Many files…");
+                        pressed => { Editing.press("many", 0); }
+                    }
+                }
+                if root.editor.queue.length > 0: QueueList { editor: root.editor; }
+            }
+        }
+    }
+}
+
+/// Some of a list of texts to choose one from, in a row.
+component PickRow inherits HorizontalLayout {
+    in property <[string]> texts;
+    in property <int> chosen;
+    in property <string> what;
+    in property <int> first;
+    in property <int> last;
+    alignment: start;
+    // The space belongs to the ones that are shown, so that the others take none.
+    for text[i] in root.texts: HorizontalLayout {
+        padding-right: i >= root.first && i < root.last ? 6px : 0px;
+        if i >= root.first && i < root.last: Choice {
+            text: text;
+            chosen: root.chosen == i;
+            pressed => { Editing.press(root.what, i); }
+        }
+    }
+}
+
+component BatchEditor inherits Rectangle {
+    in property <Editor> editor;
+    background: #09090bdb;
+    TouchArea {
+        scroll-event => { accept }
+    }
+    Rectangle {
+        width: min(600px, parent.width - 24px);
+        height: parent.height - 24px;
+        x: (parent.width - self.width) / 2;
+        y: 12px;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Look.line;
+        background: Look.back;
+        clip: true;
+        Flickable {
+            content-height: column.preferred-height;
+            column := VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                alignment: start;
+                HorizontalLayout {
+                    Words {
+                        text: @tr("Convert many files");
+                        font-size: Look.heading;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        label: @tr("Close");
+                        hint: @tr("Close (Esc)");
+                        shape: Icons.close;
+                        at-edge: true;
+                        pressed => { Editing.press("close", 0); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Choice {
+                        text: @tr("Add files");
+                        pressed => { Editing.press("add-files", 0); }
+                    }
+                    Choice {
+                        text: @tr("Add folder");
+                        pressed => { Editing.press("add-folder", 0); }
+                    }
+                    Choice {
+                        text: @tr("Clear");
+                        enabled: root.editor.files.length > 0;
+                        pressed => { Editing.press("clear", 0); }
+                    }
+                }
+                Quiet { text: root.editor.files.length > 0 ? root.editor.info : @tr("Or drop files and folders here."); }
+                if root.editor.files.length > 0: Flickable {
+                    height: min(root.editor.files.length * 32px, 160px);
+                    content-height: list.preferred-height;
+                    list := VerticalLayout {
+                        for file[i] in root.editor.files: HorizontalLayout {
+                            height: 32px;
+                            Words {
+                                text: file;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            IconButton {
+                                height: 32px;
+                                label: @tr("Remove");
+                                hint: @tr("Remove");
+                                shape: Icons.close;
+                                pressed => { Editing.press("remove-file", i); }
+                            }
+                        }
+                    }
+                }
+                if root.editor.formats.length > 0: Quiet { text: @tr("Format"); }
+                if root.editor.formats.length > 0: PickRow { texts: root.editor.formats; what: "format"; chosen: root.editor.format; first: 0; last: 5; }
+                if root.editor.formats.length > 5: PickRow { texts: root.editor.formats; what: "format"; chosen: root.editor.format; first: 5; last: 10; }
+                if root.editor.quality-text != "": HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Choice {
+                        text: "−";
+                        label: @tr("Less quality");
+                        pressed => { Editing.press("quality", -5); }
+                    }
+                    Words { text: root.editor.quality-text; }
+                    Choice {
+                        text: "+";
+                        label: @tr("More quality");
+                        pressed => { Editing.press("quality", 5); }
+                    }
+                    Choice {
+                        text: @tr("Usual");
+                        pressed => { Editing.press("usual", 0); }
+                    }
+                }
+                if root.editor.sizes.length > 0: Quiet { text: @tr("Size"); }
+                if root.editor.sizes.length > 0: PickRow { texts: root.editor.sizes; what: "size"; chosen: root.editor.choice; first: 0; last: 10; }
+                Field { label: @tr("Names"); value: root.editor.first; what: "first"; wide: 240px; alignment: start; }
+                Quiet { text: @tr("{} stands for the name of the file, {} for its number.", "{name}", "{n}"); }
+                Quiet {
+                    text: @tr("Output folder") + ": " + root.editor.folder;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Choice {
+                        text: @tr("Choose folder");
+                        pressed => { Editing.press("folder", 0); }
+                    }
+                    Choice {
+                        text: @tr("Beside the originals");
+                        pressed => { Editing.press("beside", 0); }
+                    }
+                }
+                Quiet { text: @tr("Presets"); }
+                for name[i] in root.editor.presets: Choice {
+                    text: name;
+                    chosen: root.editor.preset == i;
+                    pressed => { Editing.press("preset", i); }
+                }
+                Field { label: @tr("Preset name"); value: root.editor.second; what: "second"; wide: 200px; alignment: start; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Choice {
+                        text: @tr("Save preset");
+                        pressed => { Editing.press("preset-save", 0); }
+                    }
+                    Choice {
+                        text: @tr("Rename");
+                        enabled: root.editor.preset >= 0;
+                        pressed => { Editing.press("preset-rename", 0); }
+                    }
+                    Choice {
+                        text: @tr("Remove");
+                        enabled: root.editor.preset >= 0;
+                        pressed => { Editing.press("preset-remove", 0); }
+                    }
+                }
+                Quiet { text: root.editor.note; }
+                HorizontalLayout {
+                    alignment: end;
+                    Choice {
+                        text: @tr("Convert");
+                        shape: Icons.convert;
+                        main: true;
+                        enabled: root.editor.files.length > 0;
+                        pressed => { Editing.press("go", 0); }
+                    }
+                }
+                if root.editor.queue.length > 0: QueueList { editor: root.editor; }
             }
         }
     }
@@ -557,4 +821,5 @@ export component EditorView inherits Rectangle {
     if root.editor.kind == EditorKind.picture: PictureEditor { editor: root.editor; }
     if root.editor.kind == EditorKind.trim: TrimEditor { editor: root.editor; }
     if root.editor.kind == EditorKind.convert: ConvertEditor { editor: root.editor; }
+    if root.editor.kind == EditorKind.batch: BatchEditor { editor: root.editor; }
 }

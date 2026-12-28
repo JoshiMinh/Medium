@@ -6,9 +6,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{
+    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 
-use crate::generated::{self, Drag, Editing, EditorKind, Main};
+use crate::generated::{self, Drag, Editing, EditorKind, Main, QueueEntry};
 use crate::{Action, Preview, Step};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -17,6 +19,29 @@ pub enum Panel {
     Picture,
     Trim,
     Convert,
+    /// Converts many files.
+    Batch,
+}
+
+/// One job of the queue of conversions.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QueueRow {
+    pub id: u64,
+    pub name: String,
+    pub state: String,
+    pub can_cancel: bool,
+}
+
+/// The queue as the Convert panel shows it. Without rows, there is none to show.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QueueView {
+    pub rows: Vec<QueueRow>,
+    pub summary: String,
+    /// Of all jobs, from 0 to 1.
+    pub progress: f64,
+    pub paused: bool,
+    /// Some job waits or runs.
+    pub running: bool,
 }
 
 /// What a panel shows. The meaning of the fields is in `editor.slint`.
@@ -41,7 +66,17 @@ pub struct Editor {
     pub first: String,
     pub second: String,
     pub sound_only: bool,
-    pub progress: Option<f64>,
+    pub queue: QueueView,
+    /// The files of a batch, by name.
+    pub files: Vec<String>,
+    /// The formats and sizes that a batch can take. Without any, there is nothing to choose.
+    pub formats: Vec<String>,
+    pub sizes: Vec<String>,
+    /// Empty if the format has no quality.
+    pub quality_text: String,
+    pub folder: String,
+    pub presets: Vec<String>,
+    pub preset: Option<usize>,
     pub busy: bool,
 }
 
@@ -60,7 +95,29 @@ pub enum Edit {
     Adjust(usize, i32),
     /// Saves or converts.
     Go,
-    Stop,
+    /// Puts the result on the clipboard instead.
+    Copy,
+    /// Holds the queue, or goes on with it.
+    Pause,
+    /// Cancels the job of this number.
+    Cancel(u64),
+    CancelAll,
+    /// Goes to the page that converts many files.
+    Many,
+    AddFiles,
+    AddFolder,
+    RemoveFile(usize),
+    ClearFiles,
+    /// The size of this place in the list.
+    Size(usize),
+    UsualQuality,
+    ChooseFolder,
+    /// New files go beside the originals.
+    Beside,
+    Preset(usize),
+    SavePreset,
+    RenamePreset,
+    RemovePreset,
     Play,
     /// The pointer on the picture or the strip, at these parts of its width and height.
     Point(Step, f64, f64),
@@ -88,7 +145,23 @@ pub(crate) fn connect(main: &Main, actions: &Rc<RefCell<Vec<Action>>>) {
                 "contrast" => Edit::Adjust(1, index),
                 "saturation" => Edit::Adjust(2, index),
                 "go" => Edit::Go,
-                "stop" => Edit::Stop,
+                "copy" => Edit::Copy,
+                "pause" => Edit::Pause,
+                "cancel" => Edit::Cancel(place as u64),
+                "cancel-all" => Edit::CancelAll,
+                "many" => Edit::Many,
+                "add-files" => Edit::AddFiles,
+                "add-folder" => Edit::AddFolder,
+                "remove-file" => Edit::RemoveFile(place),
+                "clear" => Edit::ClearFiles,
+                "size" => Edit::Size(place),
+                "usual" => Edit::UsualQuality,
+                "folder" => Edit::ChooseFolder,
+                "beside" => Edit::Beside,
+                "preset" => Edit::Preset(place),
+                "preset-save" => Edit::SavePreset,
+                "preset-rename" => Edit::RenamePreset,
+                "preset-remove" => Edit::RemovePreset,
                 "play" => Edit::Play,
                 _ => return,
             });
@@ -124,6 +197,11 @@ fn image(preview: &Preview) -> Image {
     ))
 }
 
+fn words(texts: &[String]) -> ModelRc<SharedString> {
+    let texts: Vec<SharedString> = texts.iter().map(|text| text.as_str().into()).collect();
+    ModelRc::new(VecModel::from(texts))
+}
+
 /// What Slint has, so that pictures are not handed over again every time.
 #[derive(Default)]
 pub(crate) struct Shown(RefCell<Option<Editor>>);
@@ -142,11 +220,23 @@ impl Shown {
         let frames: Vec<Image> = editor.frames.iter().map(|frame| image(frame)).collect();
         let picture = editor.picture.as_deref();
         let [left, top, width, height] = editor.crop.map(|part| part as f32);
+        let jobs: Vec<QueueEntry> = editor
+            .queue
+            .rows
+            .iter()
+            .map(|row| QueueEntry {
+                id: i32::try_from(row.id).unwrap_or(i32::MAX),
+                name: row.name.as_str().into(),
+                state: row.state.as_str().into(),
+                can_cancel: row.can_cancel,
+            })
+            .collect();
         main.set_editor(generated::Editor {
             kind: match editor.panel {
                 Panel::Picture => EditorKind::Picture,
                 Panel::Trim => EditorKind::Trim,
                 Panel::Convert => EditorKind::Convert,
+                Panel::Batch => EditorKind::Batch,
             },
             title: editor.title.as_str().into(),
             picture: picture.map(image).unwrap_or_default(),
@@ -170,7 +260,18 @@ impl Shown {
             first: editor.first.as_str().into(),
             second: editor.second.as_str().into(),
             sound_only: editor.sound_only,
-            progress: editor.progress.map_or(-1.0, |part| part as f32),
+            queue: ModelRc::new(VecModel::from(jobs)),
+            summary: editor.queue.summary.as_str().into(),
+            progress: editor.queue.progress as f32,
+            paused: editor.queue.paused,
+            running: editor.queue.running,
+            files: words(&editor.files),
+            formats: words(&editor.formats),
+            sizes: words(&editor.sizes),
+            quality_text: editor.quality_text.as_str().into(),
+            folder: editor.folder.as_str().into(),
+            presets: words(&editor.presets),
+            preset: editor.preset.map_or(-1, |place| place as i32),
             busy: editor.busy,
         });
     }

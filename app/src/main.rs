@@ -5,10 +5,13 @@
 
 mod adjusting;
 mod art;
+mod batching;
 mod bookmarking;
 mod browsing;
 mod comparing;
 mod controls;
+mod converting;
+mod copies;
 mod details;
 mod files;
 mod filmstrip;
@@ -59,6 +62,7 @@ use medium_core::folder::Folder;
 use medium_core::formats::{self, Kind};
 use medium_core::history::{Card, Change};
 use medium_core::playlist::{self, Entry, Playlist};
+use medium_core::presets::Preset;
 use medium_core::queue::{Queue, Repeat};
 use medium_core::settings::{Id, Settings, Value};
 use medium_images::Image;
@@ -151,6 +155,10 @@ enum Event {
     Art(u64, Arc<medium_ui::Art>),
     /// For the panel with this number.
     Panel(u64, panels::Message),
+    Converting(converting::Message),
+    /// Files for the page that converts many, or none if the user chose none.
+    Picked(Option<Vec<PathBuf>>),
+    OutputFolder(Option<PathBuf>),
     /// What the picture with this number says about itself.
     Details(u32, Arc<[Row]>),
     /// The picture to show beside the open one, or why it can't be.
@@ -264,6 +272,10 @@ struct App {
     filmstrip: Filmstrip,
     /// Editing, trimming and converting.
     panels: panels::Panels,
+    /// Goes on whatever is open.
+    converter: converting::Converter,
+    /// Saved choices for converting many files.
+    presets: Vec<Preset>,
     /// The pictures above the seek bar.
     previews: previews::Previews,
     arts: art::Arts,
@@ -364,7 +376,7 @@ impl App {
         }
         if matches!(
             command,
-            Command::Slideshow | Command::Edit | Command::Convert
+            Command::Slideshow | Command::Edit | Command::Convert | Command::ConvertMany
         ) {
             self.end_compare();
         }
@@ -374,6 +386,7 @@ impl App {
             Command::Slideshow => self.toggle_slideshow(),
             Command::Edit => self.toggle_panel(false),
             Command::Convert => self.toggle_panel(true),
+            Command::ConvertMany => self.toggle_batch(),
             Command::Details => self.toggle_details(),
             Command::Open(path) if formats::is_subtitles(&path) && self.has_video() => {
                 self.add_subtitles(path);
@@ -518,7 +531,7 @@ impl App {
             }
             Command::LeaveFullScreen if self.full_screen => self.fill_screen(false),
             Command::LeaveFullScreen if self.mini => self.leave_mini(),
-            Command::LeaveFullScreen if self.options.preview => events.exit(),
+            Command::LeaveFullScreen if self.options.preview => self.quit(events),
             Command::LeaveFullScreen => {}
             Command::Minimise => self.minimise(),
             Command::Maximise => {
@@ -532,7 +545,7 @@ impl App {
             Command::AssignKeys(name, keys) => self.assign_keys(name, keys),
             Command::ResetKeys(name) => self.reset_keys(name),
             Command::Set(id, value) => self.set(id, value),
-            Command::Quit => events.exit(),
+            Command::Quit => self.quit(events),
         }
     }
 
@@ -728,18 +741,20 @@ impl App {
         self.note_subtitles();
     }
 
+    /// Puts something on the clipboard and returns whether that worked. The clipboard of the user
+    /// stays as it is while a window in the background works.
+    fn put_on_clipboard(&self, put: impl FnOnce(&Window) -> bool) -> bool {
+        let window = self.window.as_deref();
+        self.options.place == Place::Desktop && window.is_some_and(put)
+    }
+
     /// Copies why the file can't be opened.
     fn copy_problem(&mut self) {
         if self.shown.problem.is_empty() {
             return;
         }
         let text = format!("{}: {}", self.shown.name, self.shown.problem);
-        // The clipboard of the user stays as it is while a window in the background works.
-        let copied = self.options.place == Place::Desktop
-            && self
-                .window
-                .as_ref()
-                .is_some_and(|window| Os::copy_text(window, &text));
+        let copied = self.put_on_clipboard(|window| Os::copy_text(window, &text));
         self.note(match copied {
             true => tr("Copied").into(),
             false => tr("Couldn't copy").into(),
@@ -1769,6 +1784,19 @@ impl ApplicationHandler<Event> for App {
             Event::Preview(file, picture) => self.previews.take(file, picture),
             Event::Art(song, art) => self.arts.take(song, art),
             Event::Panel(session, message) => self.panel_message(session, message),
+            Event::Converting(message) => self.converting_message(message),
+            Event::Picked(files) => {
+                self.choosing = false;
+                if let Some(files) = files {
+                    self.add_batch_files(files);
+                }
+            }
+            Event::OutputFolder(folder) => {
+                self.choosing = false;
+                if let Some(folder) = folder {
+                    self.set_output_folder(folder);
+                }
+            }
             Event::Details(number, rows) => self.take_details(number, rows),
             Event::Compare(number, image) => self.take_compared(number, image),
             Event::Folder(path, folder) => {
@@ -1800,7 +1828,10 @@ impl ApplicationHandler<Event> for App {
             WindowEvent::HoveredFileCancelled => self.dropping = false,
             WindowEvent::DroppedFile(path) => {
                 self.dropping = false;
-                self.run(events, Command::Open(path));
+                match self.panels.is_batch() {
+                    true => self.drop_into_batch(path),
+                    false => self.run(events, Command::Open(path)),
+                }
             }
             WindowEvent::Resized(size) => {
                 self.stage.resize(size.into());
@@ -1956,6 +1987,9 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     let hurried = Os::hurry_start();
     let mut builder = EventLoop::with_user_event();
     Os::prepare(&mut builder, options.place);
+    if options.place == Place::Desktop {
+        copies::clean_up();
+    }
     let events = builder.build().map_err(|e| e.to_string())?;
     let command = options.command.take();
     let stage = Arc::<Stage>::default();
@@ -1985,6 +2019,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         let _ = proxy.send_event(Event::History(problem));
     };
     let (history, history_problem) = history::Store::open(file, report);
+    let presets = memory.presets();
     let remembers = settings.is_on(Id::Remember);
     let remembered = |id| remembers && settings.is_on(id);
     let mut app = App {
@@ -2012,6 +2047,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         mini: false,
         before_mini: None,
         panels: Default::default(),
+        converter: Default::default(),
+        presets,
         details: Default::default(),
         slideshow: Default::default(),
         compare: None,

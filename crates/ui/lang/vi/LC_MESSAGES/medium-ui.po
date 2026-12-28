@@ -71,6 +71,9 @@ msgstr "Tăng chất lượng"
 msgid "Working…"
 msgstr "Đang xử lý…"
 
+msgid "Copy"
+msgstr "Sao chép"
+
 msgid "Save as new file"
 msgstr "Lưu thành tệp mới"
 
@@ -109,9 +112,6 @@ msgstr "Từ"
 
 msgid "To"
 msgstr "Đến"
-
-msgid "Stop"
-msgstr "Dừng"
 
 msgid "Cancel"
 msgstr "Hủy"
@@ -353,9 +353,6 @@ msgstr "Nhập thời gian dạng 90, 1:30 hoặc 0:01:30."
 msgid "The end has to come after the start."
 msgstr "Điểm kết thúc phải sau điểm bắt đầu."
 
-msgid "Converting…"
-msgstr "Đang chuyển đổi…"
-
 msgid "The file could not be saved"
 msgstr "Không lưu được tệp"
 
@@ -364,9 +361,6 @@ msgstr "Đã lưu {}"
 
 msgid "About {} left"
 msgstr "Còn khoảng {}"
-
-msgid "Stopped"
-msgstr "Đã dừng"
 
 msgid "{} can't open this file"
 msgstr "{} không mở được tệp này"
@@ -904,3 +898,105 @@ msgstr "Đã sao chép"
 
 msgid "Couldn't copy"
 msgstr "Không sao chép được"
+
+msgid "Resume"
+msgstr "Tiếp tục"
+
+msgid "Cancel all"
+msgstr "Huỷ tất cả"
+
+msgid "Waiting"
+msgstr "Đang chờ"
+
+msgid "Cancelled"
+msgstr "Đã huỷ"
+
+msgid "Paused"
+msgstr "Đã tạm dừng"
+
+msgid "{} of {} done"
+msgstr "Xong {} trên {}"
+
+msgid "Files are still being converted. Close again to quit."
+msgstr "Vẫn đang chuyển đổi tệp. Đóng lần nữa để thoát."
+
+msgid "Convert many files"
+msgstr "Chuyển đổi nhiều tệp"
+
+msgid "Many files…"
+msgstr "Nhiều tệp…"
+
+msgid "Add files"
+msgstr "Thêm tệp"
+
+msgid "Add folder"
+msgstr "Thêm thư mục"
+
+msgid "Clear"
+msgstr "Xoá hết"
+
+msgid "Or drop files and folders here."
+msgstr "Hoặc thả tệp và thư mục vào đây."
+
+msgid "Format"
+msgstr "Định dạng"
+
+msgid "Usual"
+msgstr "Thường"
+
+msgid "Usual quality"
+msgstr "Chất lượng thường"
+
+msgid "Names"
+msgstr "Tên"
+
+msgid "{} stands for the name of the file, {} for its number."
+msgstr "{} là tên tệp, {} là số thứ tự."
+
+msgid "Output folder"
+msgstr "Thư mục đích"
+
+msgid "Choose folder"
+msgstr "Chọn thư mục"
+
+msgid "Beside the originals"
+msgstr "Cạnh tệp gốc"
+
+msgid "Presets"
+msgstr "Mẫu đã lưu"
+
+msgid "Preset name"
+msgstr "Tên mẫu"
+
+msgid "Save preset"
+msgstr "Lưu mẫu"
+
+msgid "{} files of another kind were left out"
+msgstr "Đã bỏ qua {} tệp khác loại"
+
+msgid "There is nothing to convert there"
+msgstr "Không có gì để chuyển đổi ở đó"
+
+msgid "All files to convert"
+msgstr "Mọi tệp chuyển đổi được"
+
+msgid "Add files to convert"
+msgstr "Thêm tệp để chuyển đổi"
+
+msgid "Add files and type a name for the preset"
+msgstr "Thêm tệp rồi nhập tên cho mẫu"
+
+msgid "Pick a preset and type a name that is free"
+msgstr "Chọn một mẫu rồi nhập tên chưa dùng"
+
+msgid "Type a name"
+msgstr "Nhập tên"
+
+msgid "A name can't contain < > : \" / \\ | ? *"
+msgstr "Tên không được chứa < > : \" / \\ | ? *"
+
+msgid "Windows keeps this name for itself"
+msgstr "Windows giữ tên này cho riêng nó"
+
+msgid "A name can't end with a dot"
+msgstr "Tên không được kết thúc bằng dấu chấm"

@@ -336,7 +336,7 @@ checksum = "8d521509f38a9ab0fce76656a0416161ee5d42c1eab6672b958391e2ac7a0e31"
 
 [[package]]
 name = "bench"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "test-media",
  "windows",
@@ -2814,7 +2814,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "medium"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "medium-audio",
  "medium-core",
@@ -2833,7 +2833,7 @@ dependencies = [
 
 [[package]]
 name = "medium-audio"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "cpal",
  "medium-platform",
@@ -2842,7 +2842,7 @@ dependencies = [
 
 [[package]]
 name = "medium-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -2851,7 +2851,7 @@ dependencies = [
 
 [[package]]
 name = "medium-edit"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "image",
  "medium-images",
@@ -2859,7 +2859,7 @@ dependencies = [
 
 [[package]]
 name = "medium-images"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "flate2",
  "hayro-jpeg2000",
@@ -2875,7 +2875,7 @@ dependencies = [
 
 [[package]]
 name = "medium-launcher"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "medium-core",
  "medium-platform",
@@ -2883,7 +2883,7 @@ dependencies = [
 
 [[package]]
 name = "medium-media"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bindgen 0.72.1",
  "find-msvc-tools",
@@ -2894,7 +2894,7 @@ dependencies = [
 
 [[package]]
 name = "medium-platform"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "libc",
  "medium-core",
@@ -2907,7 +2907,7 @@ dependencies = [
 
 [[package]]
 name = "medium-render"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bytemuck",
  "medium-images",
@@ -2920,7 +2920,7 @@ dependencies = [
 
 [[package]]
 name = "medium-styled"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "libloading",
  "test-media",
@@ -2928,7 +2928,7 @@ dependencies = [
 
 [[package]]
 name = "medium-subtitles"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "medium-core",
  "roxmltree",
@@ -2936,7 +2936,7 @@ dependencies = [
 
 [[package]]
 name = "medium-thumbnails"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "medium-core",
  "medium-images",
@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "medium-ui"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "i-slint-core",
  "image",
@@ -4785,7 +4785,7 @@ dependencies = [
 
 [[package]]
 name = "test-media"
-version = "0.8.0"
+version = "0.9.0"
 
 [[package]]
 name = "text-size"

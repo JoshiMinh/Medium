@@ -18,7 +18,8 @@ use medium_core::queue::Queue;
 use medium_core::settings::{self, Settings};
 use medium_render::compiled_shaders;
 use medium_ui::{
-    Action, Cursor, Keyboard, Page, Palette, Pointer, Recent, Step, Typed, View, Zoom,
+    Action, Cursor, Edit, Editor, Keyboard, Page, Palette, Panel, Pointer, Recent, Step, Typed,
+    View, Zoom,
 };
 
 const LOOK: Look = Look {
@@ -1157,4 +1158,28 @@ fn keys_are_changed_on_their_page_and_shown_everywhere() {
     drawing.interface.press_focused();
     let take = [Action::Run(Command::AssignKeys("Mute", pressed))];
     assert_eq!(drawing.interface.take_actions(), take);
+}
+
+#[test]
+fn the_page_for_many_files_is_reached_by_keyboard() {
+    let editor = Editor {
+        panel: Panel::Batch,
+        ..Editor::default()
+    };
+    let view = View {
+        page: Page::Start,
+        editor: Some(&editor),
+        ..VIDEO
+    };
+    let drawing = open(&view);
+    let mut found = Vec::new();
+    // Enough to go round all of them, also those behind the page.
+    for _ in 0..80 {
+        drawing.interface.move_focus(false);
+        drawing.interface.press_focused();
+        found.extend(drawing.interface.take_actions());
+    }
+    for edit in [Edit::AddFiles, Edit::AddFolder, Edit::ChooseFolder] {
+        assert!(found.contains(&Action::Edit(edit.clone())), "{edit:?}");
+    }
 }
