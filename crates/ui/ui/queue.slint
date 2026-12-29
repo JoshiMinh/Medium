@@ -18,11 +18,11 @@ component Row inherits Pressable {
     in property <bool> changes;
     in property <int> count;
 
-    border-radius: 8px;
+    border-radius: Look.radius;
     accessible-label: root.song.name;
     accessible-item-selected: root.is-current;
-    // The one that plays also stands out while the pointer is elsewhere.
-    background: root.is-current && !root.has-hover ? Look.panel : self.usual-background;
+    // The one that plays has the highlight of the list behind it.
+    background: self.usual-background;
 
     HorizontalLayout {
         padding-left: 16px;
@@ -168,6 +168,17 @@ export component Queue {
         // Only the visible rows exist, so the length of the list doesn't matter.
         property <int> first: clamp(floor(-self.content-y / root.row-height), 0, max(root.count - 1, 0));
         property <int> visible-rows: ceil(self.height / root.row-height) + 1;
+        // Slides from the song that was to the one that plays.
+        if root.current >= 0 && root.current < root.count: Rectangle {
+            y: root.current * root.row-height;
+            width: root.width;
+            height: root.row-height;
+            border-radius: Look.radius;
+            background: Look.panel;
+            border-width: 1px;
+            border-color: Look.edge;
+            animate y { duration: Look.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        }
         for i in min(rows.visible-rows, root.count - rows.first): Row {
             property <int> index: rows.first + i;
             y: self.index * root.row-height;

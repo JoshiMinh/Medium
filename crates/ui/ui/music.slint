@@ -27,7 +27,9 @@ component Waveform {
         width: max(1px, root.width / root.levels.length * 0.6);
         height: max(3px, root.height * level);
         border-radius: self.width / 2;
-        background: (i + 0.5) / root.levels.length <= root.shown ? Look.accent : Look.track;
+        background: (i + 0.5) / root.levels.length > root.shown ? Look.track
+            : Look.contrast ? Look.accent
+            : @linear-gradient(180deg, Look.accent.brighter(35%) 0%, Look.accent 100%);
     }
     for mark in root.marks: Rectangle {
         x: root.width * clamp(mark, 0, 1) - self.width / 2;
@@ -66,8 +68,24 @@ component Waveform {
 
 component Cover {
     in property <image> picture;
+    // Another cover fades in.
+    property <int> changes;
+    property <float> seen: root.changes;
+    animate seen { duration: Look.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> fresh: Look.motion ? clamp(1 - (root.changes - root.seen), 0, 1) : 1;
+    changed picture => { root.changes += 1; }
+
+    Rectangle {
+        border-radius: Look.radius-large;
+        background: Look.panel;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 18px;
+        drop-shadow-color: Look.shadow-deep;
+    }
     border := Rectangle {
-        border-radius: 16px;
+        border-radius: Look.radius-large;
+        border-width: 1px;
+        border-color: Look.edge;
         clip: true;
         background: Look.panel;
         if root.picture.width == 0: Icon {
@@ -81,6 +99,7 @@ component Cover {
             width: 100%;
             height: 100%;
             source: root.picture;
+            opacity: root.fresh;
             image-fit: cover;
             accessible-role: image;
             accessible-label: @tr("Cover");

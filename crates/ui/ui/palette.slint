@@ -55,10 +55,14 @@ export component Palette inherits Rectangle {
         y: min(112px, parent.height * 10%) + (1 - root.come) * 10px;
         width: min(640px, parent.width - 24px);
         height: 57px + rows.height;
-        border-radius: 16px;
+        border-radius: Look.radius-large;
         border-width: 1px;
-        border-color: Look.line;
-        background: Look.back;
+        border-color: Look.edge;
+        background: Look.overlay;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 18px;
+        drop-shadow-color: Look.shadow-deep;
+        transform-scale: 0.96 + 0.04 * root.come;
         clip: true;
         TouchArea { }
 
@@ -147,7 +151,7 @@ export component Palette inherits Rectangle {
                     }
                     row := Pressable {
                         height: 44px;
-                        border-radius: 8px;
+                        border-radius: Look.radius-small;
                         label: item.title;
                         accessible-item-selected: entry.is-selected;
                         background: entry.is-selected ? Look.press : self.usual-background;

@@ -39,14 +39,17 @@ impl Previews {
         &mut self,
         path: &Path,
         time: f64,
+        scale: f64,
         send: impl Fn(u64, Arc<Preview>) + Send + 'static,
     ) {
         self.pointing = true;
         if self.wanted.is_none() {
             let (wanted, times) = channel();
             let (path, file) = (path.to_path_buf(), self.file);
+            // As many pixels as it takes on the screen, so that it is sharp.
+            let width = (f64::from(WIDTH) * scale).round() as u32;
             let thread = std::thread::Builder::new().name("previews".into());
-            let work = move || run(path, &times, |picture| send(file, picture));
+            let work = move || run(path, width, &times, |picture| send(file, picture));
             // Without it, there are no previews.
             if thread.spawn(work).is_err() {
                 return;
@@ -75,8 +78,8 @@ impl Previews {
     }
 }
 
-fn run(path: PathBuf, times: &Receiver<f64>, send: impl Fn(Arc<Preview>)) {
-    let Ok(mut shots) = Shots::open(&path, WIDTH) else {
+fn run(path: PathBuf, width: u32, times: &Receiver<f64>, send: impl Fn(Arc<Preview>)) {
+    let Ok(mut shots) = Shots::open(&path, width) else {
         return;
     };
     let mut number = 0;

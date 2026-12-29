@@ -133,8 +133,8 @@ third_party/  patched crates and their reasons
 
 - **Content first:** the window is the video or picture; controls are a floating bar, at most 880 wide, that fades. No permanent sidebar or ribbon.
 - **One window that adapts:** video gets a seek bar with thumbnails, music cover art, waveform and queue, pictures a filmstrip and zoom.
-- **Native:** Mica on Windows 11, vibrancy on macOS, plain surfaces on Linux; system accent, light and dark.
-- **Two levels of settings.** Motion under 200 ms that never delays an action and respects reduced motion.
+- **Look:** layered surfaces with soft shadows and a glow from the artwork, the same on every system; system accent, light and dark. High contrast stays flat.
+- **Two levels of settings.** Motion under 300 ms that never delays an action and respects reduced motion.
 - **Accessible:** full keyboard use, screen reader labels, high contrast, scaling to 200%.
 - **First start** opens to a drop area with recent files. No tour, no sign-in.
 

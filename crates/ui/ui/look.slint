@@ -9,6 +9,11 @@ export global Look {
     /// No motion if the system asks for it.
     in property <bool> motion: true;
 
+    /// The colour of the cover of the open song, or transparent.
+    in property <color> artwork: transparent;
+    /// What glows behind a page: the colour of its artwork, or else the accent.
+    out property <color> tint: artwork.alpha > 0 ? artwork : accent;
+
     // Three surfaces, each above the one before.
     out property <color> back: contrast ? #000000 : dark ? #0f0f13 : #f4f4f6;
     out property <color> panel: contrast ? #000000 : dark ? #1d1d23 : #ffffff;

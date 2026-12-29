@@ -16,10 +16,13 @@ export component Details inherits Rectangle {
     in property <bool> docked;
 
     preferred-height: column.preferred-height;
-    background: root.docked ? Look.panel : Look.back.with-alpha(88%);
-    border-radius: root.docked ? 0px : 12px;
+    background: root.docked ? Look.panel : Look.overlay.with-alpha(92%);
+    border-radius: root.docked ? 0px : Look.radius-large;
     border-width: 1px;
-    border-color: Look.line;
+    border-color: Look.edge;
+    drop-shadow-blur: root.docked ? 0px : 32px;
+    drop-shadow-offset-y: root.docked ? 0px : 12px;
+    drop-shadow-color: root.docked ? transparent : Look.shadow-deep;
     clip: true;
     accessible-role: list;
     accessible-label: @tr("Details");

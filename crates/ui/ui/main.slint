@@ -1107,6 +1107,16 @@ export component Main inherits Window {
     }
 
     // Over the controls, which span the page.
+    // The colour of the cover lights the page of a song.
+    if root.page == Page.sound && !root.editing && !Look.contrast: Rectangle {
+        property <color> glow: Look.tint;
+        animate glow { duration: Look.slow; }
+        width: 100%;
+        height: 100%;
+        background: @radial-gradient(circle, self.glow.with-alpha(20%) 0%, self.glow.with-alpha(7%) 55%,
+            self.glow.with-alpha(0%) 100%);
+    }
+
     if root.has-art: Music {
         property <length> margin: max(root.width * 5%, 32px);
         property <length> list: min(456px, root.width * 40%);
@@ -1229,6 +1239,12 @@ export component Main inherits Window {
         animate opacity { duration: Look.fade; }
     }
 
+    // The page steps back behind the box.
+    if root.renaming && !Look.contrast: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #09090b66;
+    }
     if root.renaming: Rename {
         width: min(480px, root.width - 32px);
         x: (root.width - self.width) / 2;
