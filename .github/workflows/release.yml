@@ -40,7 +40,7 @@ jobs:
           $version = ($packages | Where-Object name -EQ 'medium').version
           if ($env:TAG -cne "v$version") { throw "The tag is $env:TAG, but Cargo.toml says $version." }
 
-      # The same caches as app.yml, so that a release seldom builds these two again.
+      # The same caches as build.yml, so that a release seldom builds these two again.
       - name: Look for FFmpeg
         id: ffmpeg
         uses: actions/cache/restore@v6

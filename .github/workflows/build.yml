@@ -19,7 +19,7 @@ on:
       - docs/PLAN.md
       - packaging/windows/build-ffmpeg.ps1
       - .github/test.ps1
-      - .github/workflows/app.yml
+      - .github/workflows/build.yml
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -31,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
