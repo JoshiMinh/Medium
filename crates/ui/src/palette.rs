@@ -43,6 +43,9 @@ impl Shown {
         let wanted = (palette.clone(), String::from(main.get_palette_search()));
         if shown.as_ref() != Some(&wanted) {
             let rows = rows(palette, &wanted.1, keymap, primary_key);
+            // A file may have been removed from the list.
+            let last = rows.len().saturating_sub(1) as i32;
+            main.set_palette_selected(main.get_palette_selected().min(last));
             main.set_found(ModelRc::from(Rc::new(VecModel::from(rows))));
             *shown = Some(wanted);
         }
@@ -66,6 +69,7 @@ fn rows(palette: &Palette, search: &str, keymap: &Keymap, primary_key: &str) -> 
             command: name.into(),
             section: "".into(),
             icon: icon(name).into(),
+            forget: "".into(),
         })
         .collect();
     if let Some(first) = rows.first_mut() {
@@ -78,6 +82,7 @@ fn rows(palette: &Palette, search: &str, keymap: &Keymap, primary_key: &str) -> 
             title: name.as_ref().into(),
             keys: "".into(),
             command: format!("Open={}", path.display()).into(),
+            forget: format!("Forget={}", path.display()).into(),
             section: std::mem::take(&mut section).into(),
             icon: match kind {
                 Kind::Video => "video",

@@ -93,6 +93,26 @@ impl Record {
         self.path == path && (self.start - start).abs() < 0.01
     }
 
+    /// Whether its card stands for more than this file: a playlist, or the songs or pictures of a
+    /// folder. A video in a folder is still shown as itself.
+    fn is_stack(&self) -> bool {
+        self.count > 1 && (self.kind != Kind::Video || self.list.is_some())
+    }
+
+    /// The change that forgets all that its card stands for, so that nothing of it takes its place.
+    pub fn removal(&self) -> Change {
+        if let Some(list) = &self.list {
+            return Change::Forget(list.clone());
+        }
+        match self.path.parent().filter(|_| self.is_stack()) {
+            Some(folder) => Change::ForgetFolder {
+                folder: folder.into(),
+                kind: self.kind,
+            },
+            None => Change::Forget(self.path.clone()),
+        }
+    }
+
     pub fn card(&self) -> Card {
         let stem = |path: &Path| {
             let stem = path.file_stem().unwrap_or(path.as_os_str());
@@ -104,8 +124,7 @@ impl Record {
             let name = folder.file_name().unwrap_or(folder.as_os_str());
             name.to_string_lossy().into_owned()
         };
-        // A video in a folder is still shown as itself.
-        let is_stack = self.count > 1 && (self.kind != Kind::Video || self.list.is_some());
+        let is_stack = self.is_stack();
         if let Some(at) = self.resume_at() {
             return Card {
                 title: stem(&self.path),
@@ -207,6 +226,8 @@ pub enum Change {
     Counted { path: PathBuf, count: usize },
     /// Forgets a file, or a playlist and what was played in it.
     Forget(PathBuf),
+    /// Forgets what was shown of one kind in a folder, outside of playlists.
+    ForgetFolder { folder: PathBuf, kind: Kind },
     /// Forgets everything.
     Clear,
 }
@@ -292,6 +313,11 @@ impl History {
             Change::Forget(path) => self
                 .records
                 .retain(|record| record.path != *path && record.list.as_ref() != Some(path)),
+            Change::ForgetFolder { folder, kind } => self.records.retain(|record| {
+                record.kind != *kind
+                    || record.list.is_some()
+                    || record.path.parent() != Some(folder.as_path())
+            }),
             Change::Clear => self.records.clear(),
         }
     }
@@ -393,6 +419,44 @@ mod tests {
         assert_eq!(at(Kind::Audio, 600.0, 1199.0), None);
         assert_eq!(at(Kind::Audio, 600.0, 1200.0), Some(600.0));
         assert_eq!(at(Kind::Picture, 600.0, 3600.0), None);
+    }
+
+    #[test]
+    fn removing_a_card_forgets_all_that_it_stands_for() {
+        let song = |path: &str, opened| Record {
+            count: 2,
+            ..record(path, Kind::Audio, opened)
+        };
+        let listed = Record {
+            list: Some("/music/mix.m3u".into()),
+            ..song("/music/c.mp3", 4)
+        };
+        let mut history = History::default();
+        history.apply(&Change::Seen(song("/music/a.mp3", 1)));
+        history.apply(&Change::Seen(song("/music/b.mp3", 2)));
+        history.apply(&Change::Seen(record("/music/film.mkv", Kind::Video, 3)));
+        history.apply(&Change::Seen(listed));
+        let paths = |history: &History| -> Vec<PathBuf> {
+            history
+                .records()
+                .iter()
+                .map(|record| record.path.clone())
+                .collect()
+        };
+        // The songs of the folder, not its video, nor what a playlist played there.
+        let folder = history
+            .find(Path::new("/music/b.mp3"))
+            .map(Record::removal)
+            .unwrap();
+        history.apply(&folder);
+        let left = ["/music/film.mkv", "/music/c.mp3"].map(PathBuf::from);
+        assert_eq!(paths(&history), left);
+        // A playlist goes as a whole, and a video alone.
+        for kind in [Kind::Audio, Kind::Video] {
+            let removal = history.newest(kind).map(Record::removal).unwrap();
+            history.apply(&removal);
+        }
+        assert!(history.is_empty());
     }
 
     #[test]

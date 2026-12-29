@@ -64,6 +64,8 @@ export struct Recent {
 /// An empty tile, or the file that was opened last, which one click opens again.
 component Card inherits VerticalLayout {
     in property <Recent> card;
+    /// Its place among the cards, which "Forget card" takes.
+    in property <int> number;
     in property <length> wide;
     in property <length> high;
     in property <Shape> shape;
@@ -127,6 +129,28 @@ component Card inherits VerticalLayout {
                 border-radius: 12px;
                 border-width: 2px;
                 border-color: Look.accent;
+            }
+        }
+        // Removes this from the history. It shows where the pointer or the keyboard is.
+        if root.has-file: Rectangle {
+            x: parent.width - self.width - 4px;
+            y: 4px;
+            width: 44px;
+            height: 44px;
+            opacity: tile.has-hover || tile.has-focus || forget.has-hover || forget.has-focus ? 1 : 0;
+            // Seen also over a picture.
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: 15px;
+                background: Look.dock;
+            }
+            forget := IconButton {
+                command: "Forget card=" + root.number;
+                label: @tr("Remove from history");
+                hint: @tr("Remove from history");
+                shape: Icons.close;
+                at-edge: true;
             }
         }
     }
@@ -229,6 +253,7 @@ component Start {
         spacing: 26px;
         for card[i] in root.cards: Card {
             card: card;
+            number: i;
             shape: card.icon == 0 ? Icons.video : card.icon == 1 ? Icons.music : Icons.picture;
             wide: root.wide;
             high: min(150px, max(64px, root.height - 468px));

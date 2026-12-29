@@ -370,8 +370,11 @@ impl App {
             self.toggle_palette();
             return;
         }
-        // What the palette was for is chosen, or something else happened.
-        self.palette = None;
+        // What the palette was for is chosen, or something else happened. Removing a file from its
+        // list leaves it open.
+        if !matches!(command, Command::Forget(_)) {
+            self.palette = None;
+        }
         self.close_menu_for(&command);
         if matches!(command, Command::Open(_)) && self.are_settings_open() {
             self.toggle_settings();
@@ -417,6 +420,8 @@ impl App {
             Command::Undo => self.undo(),
             Command::PrivateMode => self.toggle_private(),
             Command::ClearHistory => self.clear_history(),
+            Command::ForgetCard(number) => self.forget_card(number),
+            Command::Forget(path) => self.forget(Change::Forget(path)),
             Command::Previous => self.browse(false),
             Command::Next => self.browse(true),
             Command::PlayEntry(number) => {

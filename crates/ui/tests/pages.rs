@@ -299,16 +299,20 @@ fn the_start_page_opens_what_was_opened_before() {
 fn the_keyboard_reaches_the_cards_and_the_line_below() {
     let drawing = open(&start(&RECENT));
     let mut found = Vec::new();
-    for _ in 0..7 {
+    for _ in 0..10 {
         drawing.interface.move_focus(false);
         drawing.interface.press_focused();
         found.extend(drawing.interface.take_actions());
     }
+    // Each card is followed by the button that removes it from the history.
     let expected = [
         Command::ChooseFile,
         Command::OpenRecent(Kind::Video),
+        Command::ForgetCard(0),
         Command::OpenRecent(Kind::Audio),
+        Command::ForgetCard(1),
         Command::OpenRecent(Kind::Picture),
+        Command::ForgetCard(2),
         Command::PrivateMode,
         Command::ClearHistory,
         Command::Settings,

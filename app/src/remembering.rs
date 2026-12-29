@@ -205,6 +205,36 @@ impl App {
         self.note(tr("The history is cleared").into());
     }
 
+    /// Removes from the history what a card of the start page stands for.
+    pub fn forget_card(&mut self, number: usize) {
+        let card = self.recent_records().get(number).copied().flatten();
+        if let Some(change) = card.map(Record::removal) {
+            self.forget(change);
+        }
+    }
+
+    /// Removes some of the history. Places that were marked in those files go with it.
+    pub fn forget(&mut self, change: Change) {
+        if !self.remembers() {
+            return;
+        }
+        let known = self.history.known().records().iter();
+        let before: Vec<PathBuf> = known.map(|record| record.path.clone()).collect();
+        self.history.note(change);
+        self.history.save();
+        for path in before {
+            if self.history.known().find(&path).is_none() {
+                self.bookmarks.forget(&path);
+            }
+        }
+        // The list of recent files may be open.
+        let files = self.recent_files();
+        if let Some(palette) = &mut self.palette {
+            palette.files = files.into();
+        }
+        self.note(tr("Removed from the history").into());
+    }
+
     /// What to open for the card of a kind.
     pub fn recent_path(&self, kind: Kind) -> Option<PathBuf> {
         let record = self.history.known().newest(kind);

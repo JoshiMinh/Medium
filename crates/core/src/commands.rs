@@ -147,6 +147,10 @@ pub enum Command {
     /// Records nothing and shows nothing of the past, or ends that again.
     PrivateMode,
     ClearHistory,
+    /// Removes from the history what a card of the start page stands for, by its place there.
+    ForgetCard(usize),
+    /// Removes a file, or a playlist and what was played in it, from the history.
+    Forget(PathBuf),
     Quit,
 }
 
@@ -815,6 +819,18 @@ pub const COMMANDS: &[Entry] = &[
         name: "Clear history",
         shortcuts: &[],
         make: Make::Plain(|| Command::ClearHistory),
+    },
+    // Numbers below 0 become 0, the first card.
+    Entry {
+        name: "Forget card",
+        shortcuts: &[],
+        make: Make::WithNumber(|number| Command::ForgetCard(number as usize)),
+    },
+    // After "Open", which takes a path that stands alone.
+    Entry {
+        name: "Forget",
+        shortcuts: &[],
+        make: Make::WithPath(Command::Forget),
     },
     Entry {
         name: "Quit",

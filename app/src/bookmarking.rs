@@ -65,6 +65,15 @@ impl Bookmarking {
         self.note(Change::Clear);
     }
 
+    /// The user removed a file from the history.
+    pub fn forget(&mut self, path: &Path) {
+        let path = full(path);
+        self.refresh();
+        if !self.store.known().of(&path).is_empty() {
+            self.note(Change::Forget(path));
+        }
+    }
+
     /// A file was renamed or moved.
     pub fn moved(&mut self, from: &Path, to: &Path) {
         let (from, to) = (full(from), full(to));

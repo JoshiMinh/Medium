@@ -3,7 +3,7 @@
 // The list that finds commands and recent files by name. The app says what is in it.
 
 import { Look } from "look.slint";
-import { App, Icon, Icons, Pressable, Shape } from "parts.slint";
+import { App, Icon, IconButton, Icons, Pressable, Shape } from "parts.slint";
 
 export struct Found {
     title: string,
@@ -15,6 +15,8 @@ export struct Found {
     section: string,
     /// The name of the icon.
     icon: string,
+    /// The command that removes a recent file from the history, or nothing.
+    forget: string,
 }
 
 export component Palette inherits Rectangle {
@@ -137,7 +139,7 @@ export component Palette inherits Rectangle {
                             vertical-alignment: bottom;
                         }
                     }
-                    Pressable {
+                    row := Pressable {
                         height: 44px;
                         border-radius: 8px;
                         label: item.title;
@@ -171,6 +173,14 @@ export component Palette inherits Rectangle {
                                 font-size: Look.small;
                                 vertical-alignment: center;
                                 accessible-role: none;
+                            }
+                            if item.forget != "": forget := IconButton {
+                                command: item.forget;
+                                label: @tr("Remove from history");
+                                hint: @tr("Remove from history");
+                                shape: Icons.close;
+                                at-edge: true;
+                                opacity: row.has-hover || entry.is-selected || self.has-hover || self.has-focus ? 1 : 0;
                             }
                         }
                     }

@@ -416,6 +416,12 @@ msgstr "Nhấn Xóa lịch sử lần nữa để quên tất cả"
 msgid "The history is cleared"
 msgstr "Đã xóa lịch sử"
 
+msgid "Remove from history"
+msgstr "Xóa khỏi lịch sử"
+
+msgid "Removed from the history"
+msgstr "Đã xóa khỏi lịch sử"
+
 msgid "Thumbnails: on"
 msgstr "Ảnh thu nhỏ: bật"
 

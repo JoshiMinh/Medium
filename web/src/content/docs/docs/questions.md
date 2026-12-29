@@ -5,7 +5,7 @@ description: Short answers about privacy, price, codecs and systems.
 
 ## Does it send anything about me?
 
-No. There is no account and no telemetry. The app keeps a history of what you opened, so it can go on where you stopped. It stays on your computer. You can clear it, turn it off in the settings, or press <kbd>Ctrl+P</kbd> for private mode, which records nothing. SVG pictures, which can point to other files, are never allowed to load them, so nobody learns that you looked at one.
+No. There is no account and no telemetry. The app keeps a history of what you opened, so it can go on where you stopped. It stays on your computer. You can clear it, remove one entry with the ✕ on its card or beside it in the list of <kbd>Ctrl+K</kbd>, turn it off in the settings, or press <kbd>Ctrl+P</kbd> for private mode, which records nothing. SVG pictures, which can point to other files, are never allowed to load them, so nobody learns that you looked at one.
 
 ## What does it cost?
 
