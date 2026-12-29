@@ -15,6 +15,7 @@ After installing:
 
 - The app is offered under **Open with** for videos, music and pictures. Windows lets only you choose it as the default, under **Settings**, **Default apps**.
 - Videos, music and pictures have **Quick preview** in their menu: a small window that <kbd>Escape</kbd> closes, and that keeps nothing in the history. On Windows 11 it is under **Show more options**.
+- Its last page can start the app. A shortcut on the desktop is an option, unchecked at first.
 
 ## Command-line tool
 
@@ -30,4 +31,4 @@ Unzip the file that ends in `-portable.zip` and run `medium.exe`. Settings, hist
 
 ## Update or remove
 
-To update, run the newer installer. To remove the app, use **Installed apps** in the settings of Windows.
+To update, run the newer installer. To remove the app, use **Installed apps** in the settings of Windows. It asks whether to delete your settings, history and bookmarks too, and keeps them unless you say yes.

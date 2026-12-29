@@ -42,6 +42,33 @@ try {
     magick $fileInputs (Join-Path $PSScriptRoot 'medium-file.ico')
     if ($LASTEXITCODE) { throw 'magick failed for medium-file.ico' }
 
+    # The images of the Windows setup: the tall one of its first and last page, and the small one at
+    # the top of the others. Three sizes each, for the scales of screens. BMP, which every version
+    # of Inno Setup reads.
+    $images = Join-Path $PSScriptRoot '..\packaging\windows\images'
+    New-Item -ItemType Directory -Force $images | Out-Null
+    # With forward slashes, because ImageMagick takes a backslash in a font's path for a mark.
+    $fonts = (Resolve-Path (Join-Path $PSScriptRoot '..\crates\ui\ui\fonts')).Path -replace '\\', '/'
+    foreach ($scale in 1, 1.5, 2) {
+        $wide, $high, $tile = [int](164 * $scale), [int](314 * $scale), [int](96 * $scale)
+        $badge = Join-Path $temp "badge-$tile.png"
+        Export-Png $tile $badge
+        magick -size "${wide}x${high}" 'xc:#18181B' $badge -gravity north -geometry "+0+$([int](64 * $scale))" -composite `
+            -font "$fonts/Inter-SemiBold.ttf" -fill '#FAFAFA' -pointsize ([int](26 * $scale)) `
+            -annotate "+0+$([int](180 * $scale))" 'Medium' `
+            -font "$fonts/Inter-Regular.ttf" -fill '#B4B4BC' -pointsize ([int](12 * $scale)) `
+            -annotate "+0+$([int](222 * $scale))" "Video, music`nand pictures" `
+            "BMP3:$(Join-Path $images "wizard-$wide.bmp")"
+        if ($LASTEXITCODE) { throw 'magick failed for the setup image' }
+
+        # A square without round corners, so that it needs no see-through parts.
+        $small = [int](55 * $scale)
+        $badge = Join-Path $temp "small-$small.png"
+        Export-Png $small $badge
+        magick -size "${small}x${small}" 'xc:#27272A' $badge -composite "BMP3:$(Join-Path $images "wizard-small-$small.bmp")"
+        if ($LASTEXITCODE) { throw 'magick failed for the small setup image' }
+    }
+
     # Linux (logo.svg itself is the scalable icon)
     Export-Png 256 (Join-Path $PSScriptRoot 'medium.png')
 
