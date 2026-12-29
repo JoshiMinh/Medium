@@ -47,7 +47,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Picture details | I shows a panel, beside the picture in windows from 880 wide, with camera, lens, exposure, date, place as GPS numbers, size and file size, from Exif in JPEG, TIFF, PNG and WebP | None from AVIF and JPEG XL; not tried on Windows |
 | Chapters, sound | Marks on the seek bar and keys for chapters, sound delay up to 2 s, volume up to 200% | Not tried on Windows; chapters have no list |
 | Editing from the command line | Crop, resize, turn, flip and convert pictures; cut, extract sound and remove sound without encoding | Only the colour profile is kept of a picture's details; muxers added to the trimmed FFmpeg, installer size not measured again; not tried on Windows |
-| Command line | `help`, `info` (also as JSON), progress and Ctrl+C that leaves nothing behind, many files at once with `--out-dir`; on Windows `medium.com` lets a terminal wait and see failure | `medium.com` not tried in a real terminal; the installer does not add its folder to `PATH` |
+| Command line | `help`, `info` (also as JSON), progress and Ctrl+C that leaves nothing behind, many files at once with `--out-dir`; on Windows `medium.com` lets a terminal wait and see failure | `medium.com` not tried in a real terminal; the installer adds its folder to `PATH` only as an option |
 | Converting | Video to AV1 and Opus (MP4, MKV, WebM) and GIF; sound to MP3, Opus, FLAC, WAV; command line and panel; on the command line also a quality and a largest size | Progress only in the panel; CPU only; one sound track, no subtitles; encoders added to the trimmed FFmpeg, not yet built on Windows and installer size not measured |
 | Seek bar pictures | A picture of the keyframe under the pointer, decoded on its own thread on the CPU | Not stored; may come late for 4K video; not tried on Windows |
 | Many files | A page (C with no video or music open, or "Convert many files") for pictures, video or sound: add files or folders, format, quality, size, a name pattern, output folder, the queue, and presets kept in the settings file | Not yet tried by hand |
@@ -57,7 +57,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Lyrics | From an `lrc` file beside the song or from its tags; timed lines follow the song, others are plain text; Y shows and hides | Synchronised ID3 frames (SYLT) are not read; no times for single words; not tried on Windows |
 | Sound tracks | Switch while playing, preferred language | Short silence at each change |
 | Lists | m3u, m3u8, pls, xspf, cue, wpl, asx, zpl; shuffle and repeat | Can be changed and saved as m3u8, but cue parts can't; no internet entries; no gap between songs has not been checked by ear |
-| Settings and history | Settings in pages and a TOML file, changeable shortcuts (the Keyboard page, saved in `[shortcuts]`; Alt, Enter, Tab, Backspace and End can't be assigned, and Leave full screen keeps Escape), history, private mode | Panels have no thumbnails |
+| Settings and history | Settings in pages and a TOML file, changeable shortcuts (the Keyboard page, saved in `[shortcuts]`; Alt, Enter, Tab, Backspace and End can't be assigned, and Leave full screen keeps Escape), history (all of it or single entries can be removed), private mode | Panels have no thumbnails |
 | Bookmarks | Ctrl+B in video and music, dots on the seek bar, the chapter keys go to them too, kept when Medium renames or moves a file | No list of them; lost if a file is renamed outside Medium; not tried on Windows |
 | Command palette | Ctrl+K, and on Windows a field in the title bar: commands that need nothing else, and up to five recent files | Not tried on Windows; its place on screen is fixed in three files (title-bar.slint, lib.rs, title_bar.rs) |
 | Music page | Cover from the file, or `cover`, `folder` or `front` (JPEG, PNG) beside it; artist, album, year and format; a waveform that is also the seek bar. The list shows only with two or more songs | With lyrics, or below 560 × 440, the ordinary seek bar takes over |
@@ -70,7 +70,7 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 | Compare | Two pictures side by side, zoomed and moved together | Pictures only |
 | Media keys, taskbar | Media keys also without focus, the Windows media overlay, taskbar buttons and progress | Windows only; not yet tried by hand |
 | Window | Own title bar, full screen, above-normal priority while starting | No screen reader support; title bar of the system on macOS and Linux |
-| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program | Not signed; zip not tried yet |
+| Packaging | Windows installer and Explorer thumbnail DLL; portable zip that keeps its data beside the program; previews for Linux (AppImage, tar.gz) and macOS (disk image) | Not signed; zip not tried yet; previews not tried on a real desktop, without hardware decoding, media keys or opening files from Finder |
 
 ### In progress
 

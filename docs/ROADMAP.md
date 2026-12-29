@@ -17,7 +17,7 @@ One plan for all the work that is left, to be done in one session, in the order 
 
 | | Step | Who | Where | Done when |
 |---|---|---|---|---|
-| ☐ | 1.1 Find why `volume_shuffle_and_repeat_are_remembered` hung for 29 minutes on `main`; it may be a real hang of the app. Fix it | C | `app/tests`, `app` | Cause known and fixed |
+| ☐ | 1.1 Find why `volume_shuffle_and_repeat_are_remembered` hung for 29 minutes on `main`; it may be a real hang of the app. Fix it. Likely cause, now changed: closing waited for interface frames that had piled up on a slow GPU; one is now drawn at a time | C | `app/tests`, `app` | Cause known and fixed |
 | ☐ | 1.2 Find why `the_settings_page_stays_open_when_the_next_song_starts` failed in the same run: the app or the timing. Fix it | C | `app/tests`, `app` | The whole suite passes three times in a row on Windows |
 | ☐ | 1.3 Force a panic on each thread of the running app, and check private mode leaves out file names | C+O | `app/src/crashes.rs` | Each leaves a readable entry in `crash.log` |
 | ☐ | 1.4 Raise the damaged video and sound samples from 600 to thousands | C | `crates/media/tests/damaged.rs` | Nothing crashes; a broken file in a batch fails alone |
@@ -61,7 +61,7 @@ Build the installer and the portable zip first (`packaging/windows/build.ps1`), 
 | ☐ | 4.4 winget. Submitted only after the owner agrees | C+O | `winget install` works |
 | ☐ | 4.5 Name trademark check | O | **Blocks a public release** ([plan, section 9](PLAN.md#9-legal-and-naming)) |
 | ☐ | 4.6 HEVC and HEIC patent review, and the same check for other codecs and encoders | O | **Blocks a public release** |
-| ☐ | 4.7 macOS and Linux versions. Needs a Mac and a Linux machine with AMD or Intel graphics | O, then C | Both build, open the core formats and pass the tests |
+| ☐ | 4.7 macOS and Linux versions. Releases build previews (`packaging/unix`), which nobody has tried on a real desktop. Needs a Mac and a Linux machine with AMD or Intel graphics | O, then C | Both build, open the core formats and pass the tests |
 
 ## Finished when
 
