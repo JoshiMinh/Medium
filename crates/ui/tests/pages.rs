@@ -817,8 +817,8 @@ fn the_keyboard_reaches_the_thumbnails_and_stays_with_the_file() {
         drawing.interface.take_actions()
     };
     let play = |number| [Action::Run(Command::PlayEntry(number))];
-    // After the buttons. A picture that fits can't get smaller, so there are ten.
-    let buttons: Vec<_> = (0..10).flat_map(|_| next()).collect();
+    // After the buttons. A picture that fits can't get smaller, so there are nine.
+    let buttons: Vec<_> = (0..9).flat_map(|_| next()).collect();
     assert_eq!(buttons.last(), Some(&Action::Run(Command::FullScreen)));
     for number in 3..=6 {
         assert_eq!(next(), play(number));

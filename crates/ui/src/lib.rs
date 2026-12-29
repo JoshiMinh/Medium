@@ -811,6 +811,11 @@ impl Interface {
         self.actions.take()
     }
 
+    /// Whether the GPU still works on the last drawing. Another one then would only wait behind it.
+    pub fn is_busy(&self) -> bool {
+        self.canvas.is_busy()
+    }
+
     /// Draws the interface if anything changed.
     pub fn draw(&self) -> Result<Option<Layer>, String> {
         slint::platform::update_timers_and_animations();

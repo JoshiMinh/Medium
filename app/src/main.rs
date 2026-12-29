@@ -2231,16 +2231,16 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         app.print_stats();
     }
     let done = app.problem.take().map_or(Ok(()), Err);
-    // In the order in which `drop` would do it.
     watch.reached("stopping conversions and saving");
     app.converter = Default::default();
     app.panels = Default::default();
+    // Before the drawing, which waits for the GPU: nothing new should reach it meanwhile.
+    watch.reached("closing the interface");
+    app.controls.close();
     watch.reached("closing the drawing");
     app.rendering = None;
     watch.reached("closing the player");
     app.file = None;
-    watch.reached("closing the interface");
-    app.controls.close();
     watch.reached("closing the rest");
     drop(app);
     done

@@ -595,6 +595,11 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         {
             self.interface.point(Pointer::Moved(at.x, at.y));
         }
+        // A slow GPU gets a new drawing only when it has done the last one. Otherwise they pile up
+        // without end, and closing the window waits for all of them.
+        if self.interface.is_busy() {
+            return Ok(Some(now + SHORTEST_STEP));
+        }
         let layer = self.interface.draw()?;
         if layer.is_some() && self.drawn.replace(now).is_none() {
             (self.report)(Report::Drawn(Instant::now()));

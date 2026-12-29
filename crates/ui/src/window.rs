@@ -4,6 +4,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use i_slint_core::InternalToken;
@@ -37,10 +39,13 @@ pub fn open(gpu: &Gpu) -> Result<Rc<Canvas>, String> {
     let (instance, device) = (gpu.instance.clone(), gpu.device.clone());
     let renderer = FemtoVGWGPURenderer::new(instance, device.clone(), gpu.queue.clone())
         .map_err(|e| e.to_string())?;
+    let queue = gpu.queue.clone();
     let canvas = Rc::new_cyclic(|canvas: &Weak<Canvas>| Canvas {
         window: slint::Window::new(canvas.clone()),
         renderer,
         device,
+        queue,
+        busy: Arc::default(),
         size: Cell::default(),
         changed: Cell::new(true),
         cursor: Cell::default(),
@@ -59,6 +64,9 @@ pub struct Canvas {
     window: slint::Window,
     renderer: FemtoVGWGPURenderer,
     device: wgpu::Device,
+    queue: wgpu::Queue,
+    /// The GPU has not finished the last drawing.
+    busy: Arc<AtomicBool>,
     size: Cell<PhysicalSize>,
     changed: Cell<bool>,
     cursor: Cell<Cursor>,
@@ -120,6 +128,15 @@ impl Canvas {
         self.changed.get()
     }
 
+    /// Whether the GPU still works on the last drawing.
+    pub fn is_busy(&self) -> bool {
+        if !self.busy.load(Ordering::Acquire) {
+            return false;
+        }
+        // Runs what waits for the GPU, without waiting itself. A lost GPU has nothing left to do.
+        self.device.poll(wgpu::PollType::Poll).is_ok() && self.busy.load(Ordering::Acquire)
+    }
+
     /// Draws if anything changed.
     pub fn draw(&self) -> Result<Option<Layer>, String> {
         if !self.changed.replace(false) {
@@ -135,6 +152,10 @@ impl Canvas {
         self.renderer
             .render_to_texture(&texture)
             .map_err(|e| e.to_string())?;
+        self.busy.store(true, Ordering::Release);
+        let busy = self.busy.clone();
+        self.queue
+            .on_submitted_work_done(move || busy.store(false, Ordering::Release));
         self.spare
             .replace(self.shown.replace(Some(texture.clone())));
         Ok(Some(texture))
