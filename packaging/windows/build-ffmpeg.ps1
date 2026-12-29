@@ -15,12 +15,12 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-# The source is pinned: a changed file fails the check. FFmpeg's release key signed this one.
-$version = '9.1'
-$hash = '1A4D394AE63D190A526CD052EB4415C156B5C5E2DF37EFAB41A7DE0B8FDE2433'
+$root = (Resolve-Path "$PSScriptRoot\..\..").Path
+$pinned = Get-Content -Raw "$root\packaging\ffmpeg.txt" | ConvertFrom-StringData
+$version = $pinned.version
+$hash = $pinned.sha256
 $address = "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
 
-$root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $folder = "$root\target\ffmpeg"
 $output = "$folder\ffmpeg-$version-lgpl-x64"
 $work = "$folder\work"

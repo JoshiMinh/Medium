@@ -36,9 +36,13 @@ pub struct Piece {
 /// and nobody reads it.
 type Listener = extern "C" fn(c_int, *const c_char, *const c_void, *mut c_void);
 
-/// Other names of the library: as vcpkg builds it for Windows, and on Linux, where the short name is
-/// only for building programs.
-const NAMES: [&str; 2] = ["ass-9.dll", "libass.so.9"];
+/// Other names of the library: as vcpkg builds it for Windows, on Linux, where the short name is
+/// only for building programs, and where the app for macOS carries it.
+const NAMES: [&str; 3] = [
+    "ass-9.dll",
+    "libass.so.9",
+    "@executable_path/../Frameworks/libass.9.dylib",
+];
 
 /// Version 0.17 is the first with `ass_prune_events` in some of its releases, so that one may miss.
 const OLDEST: c_int = 0x0170_0000;

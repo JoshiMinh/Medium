@@ -18,6 +18,7 @@ on:
       # A test holds its tables of formats and the registry together.
       - docs/PLAN.md
       - packaging/windows/build-ffmpeg.ps1
+      - packaging/ffmpeg.txt
       - .github/test.ps1
       - .github/workflows/build.yml
   pull_request:
@@ -64,7 +65,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # The bindings are made from the headers of this FFmpeg.
-          key: ${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
+          key: ${{ hashFiles('packaging/windows/build-ffmpeg.ps1', 'packaging/ffmpeg.txt') }}
 
       # The library that the app is built with, and that the installer ships.
       - name: Look for FFmpeg
@@ -72,7 +73,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
-          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1', 'packaging/ffmpeg.txt') }}
 
       - name: Look for libass
         id: libass

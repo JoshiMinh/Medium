@@ -1,6 +1,7 @@
-# Builds the Windows installer and the portable zip when a release is published, and adds them to
-# it. The tag must be the version of Cargo.toml with a "v" in front, such as v1.0.0. Started by
-# hand, it builds both and keeps them with the run, to try this without a release.
+# Builds the packages when a release is published, and adds them to it: the Windows installer and
+# the portable zip, and previews for Linux and macOS. The tag must be the version of Cargo.toml
+# with a "v" in front, such as v1.0.0. Started by hand, it keeps the packages with the run, to
+# try this without a release.
 name: Release
 
 on:
@@ -15,7 +16,25 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag against the version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$TAG" != "v$version" ]; then
+              echo "The tag is $TAG, but Cargo.toml says $version." >&2
+              exit 1
+          fi
+
   windows:
+    needs: check
     runs-on: windows-2025
     # A first run also builds FFmpeg and libass.
     timeout-minutes: 90
@@ -30,23 +49,13 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      - name: Check the tag against the version
-        if: github.event_name == 'release'
-        shell: pwsh
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          $packages = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages
-          $version = ($packages | Where-Object name -EQ 'medium').version
-          if ($env:TAG -cne "v$version") { throw "The tag is $env:TAG, but Cargo.toml says $version." }
-
       # The same caches as build.yml, so that a release seldom builds these two again.
       - name: Look for FFmpeg
         id: ffmpeg
         uses: actions/cache/restore@v6
         with:
           path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
-          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1') }}
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1', 'packaging/ffmpeg.txt') }}
 
       - name: Look for libass
         id: libass
@@ -145,3 +154,134 @@ jobs:
         run: |
           $made = Get-Item target\package\Medium-*-setup.exe, target\package\Medium-*-portable.zip
           gh release upload $env:TAG $made.FullName --clobber
+
+  # The previews for Linux and macOS. One that fails does not stop the others.
+  linux:
+    needs: check
+    runs-on: ubuntu-24.04
+    # A first run also builds FFmpeg.
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Install the libraries and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm pkg-config libclang-dev autoconf automake libtool \
+              libasound2-dev libudev-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev \
+              libass9 squashfs-tools
+
+      - name: Look for FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-linux-x64
+          key: ffmpeg-linux-x64-${{ hashFiles('packaging/unix/build-ffmpeg.sh', 'packaging/unix/triplets/**', 'packaging/ffmpeg.txt') }}
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: bash packaging/unix/build-ffmpeg.sh
+
+      - name: Keep FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-linux-x64
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      - name: Build the AppImage and the tar.gz
+        run: bash packaging/unix/package-linux.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: target/package/*-preview.*
+          if-no-files-found: error
+
+      - name: Add them to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" target/package/*-preview.* --clobber
+
+  macos:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    # A first run also builds FFmpeg and libass.
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Install the tools
+        run: brew install pkgconf nasm autoconf automake libtool
+
+      - name: Look for FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-macos-${{ matrix.arch }}
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('packaging/unix/build-ffmpeg.sh', 'packaging/unix/triplets/**', 'packaging/ffmpeg.txt') }}
+
+      - name: Look for libass
+        id: libass
+        uses: actions/cache/restore@v6
+        with:
+          path: target/libass
+          key: libass-macos-${{ matrix.arch }}-${{ hashFiles('packaging/unix/triplets/**') }}
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: bash packaging/unix/build-ffmpeg.sh
+
+      - name: Keep FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: target/ffmpeg/ffmpeg-9.1-lgpl-macos-${{ matrix.arch }}
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      - name: Build the disk image
+        run: bash packaging/unix/package-macos.sh
+
+      - name: Keep libass
+        if: steps.libass.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: target/libass
+          key: ${{ steps.libass.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: target/package/*-preview.dmg
+          if-no-files-found: error
+
+      - name: Add it to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" target/package/*-preview.dmg --clobber

@@ -1,2 +1,6 @@
 # Keep copies of other projects byte for byte.
 third_party/** -text
+
+# Read by shells on Linux and macOS.
+*.sh text eol=lf
+packaging/ffmpeg.txt text eol=lf

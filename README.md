@@ -188,6 +188,17 @@ It leaves the installer, a portable zip and the collected program in `target\pac
 
 The installer is not signed yet, so Windows warns before running it. The legal questions of the [plan](docs/PLAN.md#9-legal-and-naming) are still open.
 
+## Building the previews for Linux and macOS
+
+A release also carries an AppImage and a tar.gz for Linux, and a disk image for Macs with Apple silicon and with Intel processors. They are previews: nobody has tried them on a real desktop. Video is decoded by the processor, there are no media keys, macOS does not open files from Finder, and the app is not signed. The Release workflow builds them with the scripts of `packaging/unix`, which first build the same FFmpeg as for Windows:
+
+```sh
+bash packaging/unix/build-ffmpeg.sh
+bash packaging/unix/package-linux.sh    # or package-macos.sh
+```
+
+Both need vcpkg with `VCPKG_ROOT` set. What else they need is named at the top of each script, and the packages that Ubuntu needs are in `.github/workflows/release.yml`.
+
 ## Running the prototypes
 
 You need Rust (stable, MSVC), Visual Studio Build Tools with the Windows SDK, and LLVM for libclang. Run these commands in `prototypes/`.

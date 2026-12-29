@@ -10,6 +10,14 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 // Where the buttons lead until the script below has found the files themselves.
 const latest = `${repo}/releases/latest`;
 
+// Built for every release, and shown once the newest one carries them.
+const previews = [
+  { end: '-macos-arm64-preview.dmg', label: 'macOS, Apple silicon' },
+  { end: '-macos-x86_64-preview.dmg', label: 'macOS, Intel' },
+  { end: '-linux-x86_64-preview.AppImage', label: 'Linux AppImage' },
+  { end: '-linux-x86_64-preview.tar.gz', label: 'Linux tar.gz' },
+];
+
 const features: { icon: Shape; title: string; text: string; link: [string, string] }[] = [
   {
     icon: 'video',
@@ -140,7 +148,19 @@ const hasShots = import.meta.env.DEV || shots.some((shot) => screenshot(shot.nam
     </ul>
     <div class="small">
       <p><strong>Windows may warn you,</strong> because the app is not signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
-      <p><strong>macOS and Linux</strong> are planned. Nothing has been tested there.</p>
+      <p data-planned><strong>macOS and Linux</strong> are planned. Nothing has been tested there.</p>
+      <div class="previews" data-previews hidden>
+        <p>
+          <strong>Previews for macOS and Linux.</strong> They are built from the same source and have not been tried on a real Mac or Linux desktop. Video is decoded by the processor, there are no media keys, and macOS warns because the app is not signed.
+        </p>
+        <p class="actions">
+          {previews.map(({ end, label }) => (
+            <a class="button" href={latest} data-asset={end} hidden>
+              <Icon name="download" />{label} <small data-size={end}></small>
+            </a>
+          ))}
+        </p>
+      </div>
       <p>
         Includes FFmpeg under the LGPL 2.1 or later: <a href="https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz">its source</a> and <a href={`${repo}/blob/main/packaging/windows/build-ffmpeg.ps1`}>how it is built</a>. <a href={`${repo}/releases`}>Earlier releases</a>
       </p>
@@ -166,10 +186,17 @@ const hasShots = import.meta.env.DEV || shots.some((shot) => screenshot(shot.nam
       } = await response.json();
       set('[data-version]', `Version ${release.tag_name.replace(/^v/, '')}`);
       for (const asset of release.assets) {
-        const kind = ['-setup.exe', '-portable.zip'].find((end) => asset.name.endsWith(end));
+        // The ends of the file names, as the buttons name them.
+        const links = [...document.querySelectorAll<HTMLAnchorElement>('a[data-asset]')];
+        const kind = links.map((link) => link.dataset.asset!).find((end) => asset.name.endsWith(end));
         if (!kind) continue;
-        for (const link of document.querySelectorAll<HTMLAnchorElement>(`a[data-asset="${kind}"]`)) {
+        for (const link of links.filter((link) => link.dataset.asset === kind)) {
           link.href = asset.browser_download_url;
+          link.hidden = false;
+          if (link.closest('[data-previews]')) {
+            document.querySelector('[data-previews]')!.removeAttribute('hidden');
+            document.querySelector('[data-planned]')!.setAttribute('hidden', '');
+          }
         }
         set(`[data-size="${kind}"]`, `${Math.round(asset.size / 1e6)} MB`);
       }
@@ -268,6 +295,14 @@ const hasShots = import.meta.env.DEV || shots.some((shot) => screenshot(shot.nam
   }
   #download {
     padding-bottom: clamp(56px, 8vw, 104px);
+  }
+  .previews {
+    display: grid;
+    gap: 12px;
+  }
+  /* The styles of these would show them in spite of the attribute. */
+  #download [hidden] {
+    display: none;
   }
 
   @media (max-width: 800px) {

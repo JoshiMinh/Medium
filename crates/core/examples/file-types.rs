@@ -5,6 +5,9 @@
 //!
 //! Windows does not let an installer make a program the default. These entries make Medium show up
 //! under "Open with" and in the Default apps settings, where the user chooses it.
+//!
+//! With the argument `desktop`, it prints instead the entry by which the desktops of Linux show
+//! Medium and offer it for its files. `packaging/unix/package-linux.sh` runs it.
 
 use medium_core::formats::{FORMATS, Kind};
 use medium_core::{PRODUCT_NAME, THUMBNAILS_CLASS};
@@ -15,6 +18,10 @@ const THUMBNAIL_HANDLER: &str = "{{e357fccd-a995-4576-b01f-234630154e96}";
 const WINDOWS_PICTURES: &str = "{{C7657C4A-9F68-40fa-A4DF-96BC08EB3551}";
 
 fn main() {
+    if std::env::args().any(|argument| argument == "desktop") {
+        desktop_entry();
+        return;
+    }
     let name = PRODUCT_NAME;
     let program = "medium.exe";
     // Inno Setup writes a quote inside a text as two quotes.
@@ -99,6 +106,22 @@ fn main() {
             value(&supported, &dotted, &quoted(""), "");
         }
     }
+}
+
+fn desktop_entry() {
+    let core = FORMATS.iter().filter(|format| !format.core.is_empty());
+    let mut types: Vec<&str> = core.map(|format| format.mime).collect();
+    types.sort_unstable();
+    types.dedup();
+    println!("[Desktop Entry]");
+    println!("Type=Application");
+    println!("Name={PRODUCT_NAME}");
+    println!("Comment=Videos, music and pictures");
+    println!("Exec={} %f", PRODUCT_NAME.to_lowercase());
+    println!("Icon={}", PRODUCT_NAME.to_lowercase());
+    println!("Terminal=false");
+    println!("Categories=AudioVideo;Player;Graphics;Viewer;");
+    println!("MimeType={};", types.join(";"));
 }
 
 fn quoted(text: &str) -> String {
