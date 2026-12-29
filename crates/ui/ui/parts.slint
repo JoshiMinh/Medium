@@ -144,10 +144,13 @@ export component Bubble inherits Rectangle {
     in property <string> text;
     width: label.preferred-width + 20px;
     height: 30px;
-    border-radius: 6px;
-    background: Look.panel;
+    border-radius: Look.radius-small;
+    background: Look.overlay;
     border-width: 1px;
-    border-color: Look.line;
+    border-color: Look.edge;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Look.shadow;
 
     label := Text {
         text: root.text;
@@ -174,6 +177,11 @@ export component Pressable inherits Rectangle {
     /// Only then the pointer changes how it looks.
     out property <bool> has-hover: touch.has-hover && root.enabled;
     out property <bool> has-focus: focus.has-focus;
+    out property <bool> is-pressed: touch.pressed && root.enabled;
+    /// The buttons of a title bar stay still, as everywhere in Windows.
+    in property <bool> springs: true;
+    transform-scale: root.springs && root.is-pressed && Look.motion ? 0.94 : 1;
+    animate transform-scale { duration: Look.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
 
     callback pressed;
 
@@ -241,6 +249,9 @@ export component IconButton inherits Pressable {
     in property <bool> hint-below;
     /// Its name and shortcut.
     in property <string> hint: App.hint(root.command);
+    /// The icon turns into this one while `alternated`.
+    in property <Shape> alternate;
+    in property <bool> alternated;
     width: root.filled ? 48px : 44px;
     height: self.width;
     border-radius: self.width / 2;
@@ -252,6 +263,9 @@ export component IconButton inherits Pressable {
         height: self.width;
         border-radius: self.width / 2;
         background: root.usual-background;
+        drop-shadow-blur: root.filled ? 16px : 0px;
+        drop-shadow-offset-y: root.filled ? 4px : 0px;
+        drop-shadow-color: root.filled ? Look.shadow : transparent;
         animate background { duration: Look.fade; }
     }
     // Colour alone is not enough to say what is on.
@@ -262,11 +276,15 @@ export component IconButton inherits Pressable {
         border-color: Look.accent;
         border-radius: 18px;
     }
-    Icon {
-        shape: root.shape;
+    for turned in [false, true]: Icon {
+        property <bool> shown: turned == root.alternated;
+        shape: turned ? root.alternate : root.shape;
         width: root.filled ? 24px : 20px;
         colour: root.filled ? Look.back : root.is-on ? Look.accent : Look.ink;
-        opacity: root.enabled ? 1 : 0.35;
+        opacity: !self.shown ? 0 : root.enabled ? 1 : 0.35;
+        transform-scale: self.shown ? 1 : 0.5;
+        animate opacity { duration: Look.fade; }
+        animate transform-scale { duration: Look.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     }
 
     note := Bubble {
@@ -276,13 +294,19 @@ export component IconButton inherits Pressable {
         property <length> wanted-x: root.at-edge ? root.width - self.width : root.hint-below ? 0px : (root.width - self.width) / 2;
         // Never outside the window.
         x: max(8px - root.absolute-position.x, min(self.wanted-x, App.view-width - 8px - self.width - root.absolute-position.x));
-        y: self.below ? root.height + 4px : App.low-hints ? -32px : -44px;
+        property <length> rest: self.below ? root.height + 4px : App.low-hints ? -32px : -44px;
+        property <length> away: self.below ? -4px : 4px;
+        y: self.rest + self.away;
         text: root.hint;
         opacity: 0;
         states [
             visible when note.wanted: {
                 opacity: 1;
-                in { animate opacity { duration: Look.fade; delay: 400ms; } }
+                y: self.rest;
+                in {
+                    animate opacity { duration: Look.fade; delay: 400ms; }
+                    animate y { duration: Look.base; delay: 400ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                }
             }
         ]
     }
@@ -294,7 +318,7 @@ export component PlainButton inherits Pressable {
     property <bool> has-shape: root.shape.lines != "" || root.shape.solid != "";
     width: max(words.preferred-width + (root.has-shape ? 50px : 24px), 96px);
     height: 44px;
-    border-radius: 8px;
+    border-radius: Look.radius-small;
 
     HorizontalLayout {
         alignment: center;
@@ -320,9 +344,12 @@ export component TextButton inherits Pressable {
     in property <Shape> shape;
     width: content.preferred-width;
     height: 48px;
-    border-radius: 10px;
+    border-radius: Look.radius;
     border-width: root.filled ? 0px : 1px;
     border-color: Look.line;
+    drop-shadow-blur: root.filled ? 18px : 0px;
+    drop-shadow-offset-y: root.filled ? 6px : 0px;
+    drop-shadow-color: root.filled ? Look.shadow : transparent;
 
     content := HorizontalLayout {
         padding-left: 20px;
@@ -405,6 +432,18 @@ export component Slider {
         height: self.width;
         border-radius: self.width / 2;
         background: Look.bookmark;
+    }
+
+    Rectangle {
+        property <bool> wanted: (touch.has-hover || touch.pressed) && !Look.contrast;
+        x: root.width * root.shown - self.width / 2;
+        width: self.wanted ? 30px : 14px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Look.accent.with-alpha(30%);
+        opacity: self.wanted ? 1 : 0;
+        animate width { duration: Look.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+        animate opacity { duration: Look.fade; }
     }
 
     Rectangle {

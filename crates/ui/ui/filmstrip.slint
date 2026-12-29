@@ -27,6 +27,10 @@ component Thumbnail inherits Pressable {
     background: Look.panel;
     // Around the outline of the open one.
     frame: root.tile.is-current ? 7px : 3px;
+    drop-shadow-blur: root.tile.is-current ? 18px : 0px;
+    drop-shadow-offset-y: root.tile.is-current ? 6px : 0px;
+    drop-shadow-color: root.tile.is-current ? Look.shadow-deep : transparent;
+    animate width, height, x { duration: Look.base; easing: cubic-bezier(0.16, 1, 0.3, 1); }
 
     // Its corners are already rounded. Clipping here would cost megabytes for every place.
     Image {
@@ -43,6 +47,7 @@ component Thumbnail inherits Pressable {
         border-radius: 6px;
         background: #000000;
         opacity: root.tile.is-current || root.has-hover ? 0 : 0.34;
+        animate opacity { duration: Look.quick; }
     }
     if root.tile.is-current: Rectangle {
         x: -4px;

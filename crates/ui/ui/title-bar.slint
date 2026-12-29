@@ -33,6 +33,7 @@ component WindowButton inherits Pressable {
     in property <bool> closes;
     // It touches the edges of the window, so the frame must lie inside.
     frame: -3px;
+    springs: false;
     // The buttons of a title bar keep the arrow, as everywhere in Windows.
     pointer-shape: MouseCursor.default;
     background: root.closes && root.has-hover ? #c42b1c : root.usual-background;
@@ -122,7 +123,7 @@ export component TitleBar {
         label: @tr("Search commands and files");
         border-radius: 8px;
         border-width: 1px;
-        border-color: Look.line;
+        border-color: Look.edge;
         background: self.has-hover ? Look.hover : Look.dock;
         HorizontalLayout {
             padding-left: 12px;
