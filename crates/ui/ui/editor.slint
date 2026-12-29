@@ -561,64 +561,152 @@ component QueueList inherits VerticalLayout {
     }
 }
 
+/// The top of a dialog: what it is for, and the button that closes it.
+component Header inherits VerticalLayout {
+    in property <string> text;
+    in property <string> about;
+    padding: 20px;
+    padding-bottom: 12px;
+    spacing: 4px;
+    HorizontalLayout {
+        Words {
+            text: root.text;
+            font-size: Look.heading;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        IconButton {
+            label: @tr("Close");
+            hint: @tr("Close (Esc)");
+            shape: Icons.close;
+            at-edge: true;
+            pressed => { Editing.press("close", 0); }
+        }
+    }
+    if root.about != "": Words {
+        text: root.about;
+        color: Look.quiet;
+        font-size: Look.small;
+        overflow: elide;
+    }
+}
+
+/// The name of a part of a dialog, to the left of its row.
+component Section inherits Words {
+    color: Look.quiet;
+    font-size: Look.small;
+    width: 76px;
+}
+
+/// A row of formats to choose from, all of the same width.
+component Tiles inherits Rectangle {
+    in property <[string]> texts;
+    /// The index that the first one stands for.
+    in property <int> first;
+    in property <int> chosen;
+    height: 40px;
+    horizontal-stretch: 1;
+    for text[i] in root.texts: Choice {
+        x: i * (root.width + 6px) / root.texts.length;
+        width: (root.width + 6px) / root.texts.length - 6px;
+        text: text;
+        chosen: root.chosen == root.first + i;
+        pressed => { Editing.press("choice", root.first + i); }
+    }
+}
+
 component ConvertEditor inherits Rectangle {
     in property <Editor> editor;
+    /// What the chosen format is like.
+    property <string> about:
+        root.editor.choice < 3 ? @tr("AV1 video and Opus sound. This is slow.")
+        : root.editor.choice == 3 ? @tr("A moving picture without sound, 30 s at most.")
+        : root.editor.choice == 4 ? @tr("Sound only, and it plays everywhere.")
+        : root.editor.choice == 5 ? @tr("Sound only, small and clear.")
+        : root.editor.choice == 6 ? @tr("Sound only. Nothing is lost, so the file is larger.")
+        : @tr("Sound only, not compressed, so the file is large.");
+    property <float> arrived;
+    animate arrived { duration: Look.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> come: Look.motion ? root.arrived : 1;
+    init => { root.arrived = 1; }
     background: #09090bdb;
     TouchArea {
         scroll-event => { accept }
     }
-    Rectangle {
-        width: min(600px, parent.width - 24px);
-        height: min(column.preferred-height, parent.height - 24px);
+    card := Rectangle {
+        width: min(560px, parent.width - 24px);
+        height: min(head.preferred-height + body.preferred-height + foot.preferred-height, parent.height - 24px);
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
+        y: (parent.height - self.height) / 2 + (1 - root.come) * 10px;
         border-radius: 16px;
         border-width: 1px;
         border-color: Look.line;
         background: Look.back;
         clip: true;
+        head := Header {
+            y: 0;
+            height: self.preferred-height;
+            text: @tr("Convert");
+            about: root.editor.title;
+        }
         Flickable {
-            content-height: column.preferred-height;
-            column := VerticalLayout {
-                padding: 20px;
+            y: head.height;
+            height: max(card.height - head.height - foot.height, 0px);
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-bottom: 16px;
                 spacing: 10px;
-                HorizontalLayout {
-                    Words {
-                        text: @tr("Convert");
-                        font-size: Look.heading;
-                        horizontal-stretch: 1;
-                    }
-                    IconButton {
-                        label: @tr("Close");
-                        hint: @tr("Close (Esc)");
-                        shape: Icons.close;
-                        at-edge: true;
-                        pressed => { Editing.press("close", 0); }
-                    }
+                if !root.editor.sound-only: HorizontalLayout {
+                    spacing: 8px;
+                    Section { text: @tr("Video"); }
+                    Tiles { texts: ["MP4", "WebM", "MKV", "GIF"]; chosen: root.editor.choice; }
                 }
-                Quiet { text: root.editor.title; }
-                if !root.editor.sound-only: Quiet { text: @tr("Video (AV1 and Opus, slow)"); }
-                if !root.editor.sound-only: Choices { texts: ["MP4", "WebM", "MKV"]; shapes: [Icons.video, Icons.video, Icons.video]; what: "choice"; chosen: root.editor.choice; }
-                if !root.editor.sound-only: Quiet { text: @tr("Moving picture (30 s at most)"); }
-                if !root.editor.sound-only: Choices { texts: ["GIF"]; shapes: [Icons.picture]; what: "choice"; first: 3; chosen: root.editor.choice; alignment: start; }
-                Quiet { text: @tr("Sound only"); }
-                Choices { texts: ["MP3", "Opus", "FLAC", "WAV"]; shapes: [Icons.music, Icons.music, Icons.music, Icons.music]; what: "choice"; first: 4; chosen: root.editor.choice; }
-                Quiet { text: @tr("Part"); }
                 HorizontalLayout {
-                    spacing: 16px;
+                    spacing: 8px;
+                    Section { text: @tr("Sound"); }
+                    Tiles { texts: ["MP3", "Opus", "FLAC", "WAV"]; first: 4; chosen: root.editor.choice; }
+                }
+                HorizontalLayout {
+                    padding-left: 84px;
+                    Quiet { text: root.about; }
+                }
+                HorizontalLayout {
+                    padding-top: 6px;
+                    spacing: 8px;
                     alignment: start;
+                    Section { text: @tr("Part"); }
                     Field { label: @tr("From"); value: root.editor.first; what: "first"; }
                     Field { label: @tr("To"); value: root.editor.second; what: "second"; }
                 }
+                if root.editor.queue.length > 0: VerticalLayout {
+                    padding-top: 12px;
+                    QueueList { editor: root.editor; }
+                }
+            }
+        }
+        // Always in sight: what will happen, and the button that does it.
+        foot := VerticalLayout {
+            y: card.height - self.height;
+            height: self.preferred-height;
+            Rectangle {
+                height: 1px;
+                background: Look.line;
+            }
+            VerticalLayout {
+                padding: 20px;
+                padding-top: 12px;
+                padding-bottom: 16px;
+                spacing: 10px;
                 Quiet { text: root.editor.note; }
                 HorizontalLayout {
                     spacing: 8px;
-                    alignment: end;
                     Choice {
-                        text: @tr("Close");
-                        shape: Icons.close;
-                        pressed => { Editing.press("close", 0); }
+                        text: @tr("Many files…");
+                        pressed => { Editing.press("many", 0); }
                     }
+                    Rectangle { horizontal-stretch: 1; }
                     Choice {
                         text: @tr("Convert");
                         shape: Icons.convert;
@@ -626,19 +714,10 @@ component ConvertEditor inherits Rectangle {
                         pressed => { Editing.press("go", 0); }
                     }
                 }
-                HorizontalLayout {
-                    alignment: start;
-                    Choice {
-                        text: @tr("Many files…");
-                        pressed => { Editing.press("many", 0); }
-                    }
-                }
-                if root.editor.queue.length > 0: QueueList { editor: root.editor; }
             }
         }
     }
 }
-
 /// Some of a list of texts to choose one from, in a row.
 component PickRow inherits HorizontalLayout {
     in property <[string]> texts;
@@ -660,40 +739,39 @@ component PickRow inherits HorizontalLayout {
 
 component BatchEditor inherits Rectangle {
     in property <Editor> editor;
+    property <float> arrived;
+    animate arrived { duration: Look.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> come: Look.motion ? root.arrived : 1;
+    init => { root.arrived = 1; }
     background: #09090bdb;
     TouchArea {
         scroll-event => { accept }
     }
-    Rectangle {
+    card := Rectangle {
         width: min(600px, parent.width - 24px);
         height: parent.height - 24px;
         x: (parent.width - self.width) / 2;
-        y: 12px;
+        y: 12px + (1 - root.come) * 10px;
         border-radius: 16px;
         border-width: 1px;
         border-color: Look.line;
         background: Look.back;
         clip: true;
+        head := Header {
+            y: 0;
+            height: self.preferred-height;
+            text: @tr("Convert many files");
+        }
         Flickable {
+            y: head.height;
+            height: max(card.height - head.height - foot.height, 0px);
             content-height: column.preferred-height;
             column := VerticalLayout {
-                padding: 20px;
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-bottom: 16px;
                 spacing: 10px;
                 alignment: start;
-                HorizontalLayout {
-                    Words {
-                        text: @tr("Convert many files");
-                        font-size: Look.heading;
-                        horizontal-stretch: 1;
-                    }
-                    IconButton {
-                        label: @tr("Close");
-                        hint: @tr("Close (Esc)");
-                        shape: Icons.close;
-                        at-edge: true;
-                        pressed => { Editing.press("close", 0); }
-                    }
-                }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
@@ -799,7 +877,25 @@ component BatchEditor inherits Rectangle {
                         pressed => { Editing.press("preset-remove", 0); }
                     }
                 }
-                Quiet { text: root.editor.note; }
+                if root.editor.queue.length > 0: VerticalLayout {
+                    padding-top: 12px;
+                    QueueList { editor: root.editor; }
+                }
+            }
+        }
+        foot := VerticalLayout {
+            y: card.height - self.height;
+            height: self.preferred-height;
+            Rectangle {
+                height: 1px;
+                background: Look.line;
+            }
+            VerticalLayout {
+                padding: 20px;
+                padding-top: 12px;
+                padding-bottom: 16px;
+                spacing: 10px;
+                if root.editor.note != "": Quiet { text: root.editor.note; }
                 HorizontalLayout {
                     alignment: end;
                     Choice {
@@ -810,7 +906,6 @@ component BatchEditor inherits Rectangle {
                         pressed => { Editing.press("go", 0); }
                     }
                 }
-                if root.editor.queue.length > 0: QueueList { editor: root.editor; }
             }
         }
     }
@@ -818,6 +913,11 @@ component BatchEditor inherits Rectangle {
 
 export component EditorView inherits Rectangle {
     in property <Editor> editor;
+    property <float> arrived;
+    animate arrived { duration: Look.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> come: Look.motion ? root.arrived : 1;
+    init => { root.arrived = 1; }
+    opacity: root.come;
     if root.editor.kind == EditorKind.picture: PictureEditor { editor: root.editor; }
     if root.editor.kind == EditorKind.trim: TrimEditor { editor: root.editor; }
     if root.editor.kind == EditorKind.convert: ConvertEditor { editor: root.editor; }

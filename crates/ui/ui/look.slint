@@ -25,6 +25,8 @@ export global Look {
     out property <color> dock: contrast ? #000000 : dark ? #18181bf0 : #fffffff2;
 
     out property <duration> fade: motion ? 150ms : 0ms;
+    /// How long a page, menu or box takes to come in. It goes at once.
+    out property <duration> appear: motion ? 180ms : 0ms;
 
     out property <length> small: 13px;
     out property <length> body: 15px;

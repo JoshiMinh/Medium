@@ -98,11 +98,6 @@ msgstr "Không âm thanh"
 msgid "Convert"
 msgstr "Chuyển đổi"
 
-msgid "Video (AV1 and Opus, slow)"
-msgstr "Video (AV1 và Opus, chậm)"
-
-msgid "Moving picture (30 s at most)"
-msgstr "Ảnh động (tối đa 30 giây)"
 
 msgid "Part"
 msgstr "Đoạn"
@@ -1057,3 +1052,21 @@ msgstr "Quên mọi thứ đã mở và các dấu trang."
 
 msgid "Search"
 msgstr "Tìm kiếm"
+
+msgid "AV1 video and Opus sound. This is slow."
+msgstr "Hình AV1 và tiếng Opus. Quá trình này chậm."
+
+msgid "A moving picture without sound, 30 s at most."
+msgstr "Ảnh động không có tiếng, dài nhất 30 giây."
+
+msgid "Sound only, and it plays everywhere."
+msgstr "Chỉ có tiếng, và phát được ở mọi nơi."
+
+msgid "Sound only, small and clear."
+msgstr "Chỉ có tiếng, nhỏ gọn và rõ."
+
+msgid "Sound only. Nothing is lost, so the file is larger."
+msgstr "Chỉ có tiếng. Không mất dữ liệu, nên tệp lớn hơn."
+
+msgid "Sound only, not compressed, so the file is large."
+msgstr "Chỉ có tiếng, không nén, nên tệp lớn."

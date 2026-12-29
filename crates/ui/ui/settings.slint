@@ -645,7 +645,15 @@ export component Settings {
     property <length> left: root.side + (root.width - root.side - root.inner) / 2;
     property <bool> is-keyboard: root.section == "Keyboard";
     property <bool> is-about: root.section == "About" && root.search == "";
-    changed section => { rows.content-y = 0px; }
+    // The page fades in, and then each of its sections.
+    property <int> changes;
+    property <float> seen: root.changes;
+    animate seen { duration: Look.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> fresh: Look.motion ? clamp(1 - (root.changes - root.seen), 0, 1) : 1;
+    changed section => {
+        rows.content-y = 0px;
+        root.changes += 1;
+    }
     property <bool> narrow: root.inner < 660px;
     property <length> top: 88px;
 
@@ -658,7 +666,14 @@ export component Settings {
         rows.content-y = clamp(rows.content-y + by, min(rows.height - rows.content-height, 0px), 0px);
     }
 
-    init => { input.focus(); }
+    property <float> arrived;
+    animate arrived { duration: Look.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> come: Look.motion ? root.arrived : 1;
+    opacity: root.come;
+    init => {
+        input.focus();
+        root.arrived = 1;
+    }
 
     keys := FocusScope {
         focus-on-click: false;
@@ -790,6 +805,7 @@ export component Settings {
         }
 
         rows := Flickable {
+            opacity: root.fresh;
             // Room for the frames around what has the keyboard.
             x: root.left - 12px;
             y: root.top;

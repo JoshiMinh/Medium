@@ -379,6 +379,7 @@ export component Slider {
 
     Rectangle {
         height: touch.has-hover || touch.pressed ? 6px : 4px;
+        animate height { duration: Look.fade; }
         border-radius: self.height / 2;
         background: Look.track;
         Rectangle {
@@ -408,7 +409,9 @@ export component Slider {
 
     Rectangle {
         x: root.width * root.shown - self.width / 2;
-        width: 14px;
+        // Larger where it can be taken hold of.
+        width: touch.has-hover || touch.pressed ? 18px : 14px;
+        animate width { duration: Look.fade; }
         height: self.width;
         border-radius: self.width / 2;
         background: Look.ink;

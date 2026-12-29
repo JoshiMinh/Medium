@@ -69,6 +69,13 @@ export component TrackMenu inherits Rectangle {
     in property <string> size;
     in property <bool> night;
     preferred-height: column.preferred-height;
+    property <float> arrived;
+    animate arrived { duration: Look.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> come: Look.motion ? root.arrived : 1;
+    init => { root.arrived = 1; }
+    opacity: root.come;
+    /// How far below its place it still is.
+    out property <length> rise: (1 - root.come) * 8px;
     border-radius: 16px;
     border-width: 1px;
     border-color: Look.line;

@@ -37,6 +37,12 @@ export component Palette inherits Rectangle {
     }
     changed search => { rows.content-y = 0px; }
 
+    property <float> arrived;
+    animate arrived { duration: Look.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> come: Look.motion ? root.arrived : 1;
+    init => { root.arrived = 1; }
+    opacity: root.come;
+
     background: #09090b8c;
     // A click beside the box closes it, and nothing behind gets the wheel.
     TouchArea {
@@ -46,7 +52,7 @@ export component Palette inherits Rectangle {
 
     Rectangle {
         x: (parent.width - self.width) / 2;
-        y: min(112px, parent.height * 10%);
+        y: min(112px, parent.height * 10%) + (1 - root.come) * 10px;
         width: min(640px, parent.width - 24px);
         height: 57px + rows.height;
         border-radius: 16px;
