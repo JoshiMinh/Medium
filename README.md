@@ -1,10 +1,14 @@
+<div align="center">
+
 <img src="assets/logo.svg" alt="Medium logo" width="96">
 
 # Medium
 
-A free, small and fast video player, music player and photo viewer for Windows. No account, ads, subscription or telemetry.
+A free, small and fast video player, music player and photo viewer for Windows. No account, ads, subscription or telemetry. It goes online only to look for updates, when you ask it to.
 
 [Website](https://joshiminh.github.io/Medium/) · [Download](https://github.com/JoshiMinh/Medium/releases/latest) · [Documentation](https://joshiminh.github.io/Medium/docs/)
+
+</div>
 
 ![The start page, with recently opened files](web/src/assets/screenshots/home.png)
 
