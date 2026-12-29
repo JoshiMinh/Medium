@@ -388,8 +388,12 @@ fn every_command_in_the_interface_exists() {
     ] {
         for start in ["command: \"", "App.run(\""] {
             for part in text.split(start).skip(1) {
-                let name = part.split('"').next().unwrap();
-                assert!(commands::from_text(name).is_some(), "{name}");
+                let mut name = part.split('"').next().unwrap().to_string();
+                // Such a one gets its number where it is used.
+                if name.ends_with('=') {
+                    name.push('0');
+                }
+                assert!(commands::from_text(&name).is_some(), "{name}");
                 count += 1;
             }
         }
