@@ -109,7 +109,6 @@ crates/       core, media (only FFmpeg), render, audio, subtitles, styled (only 
 packaging/    installers
 tools/        bench, test-media
 third_party/  patched crates and their reasons
-prototypes/   Phase 0 experiments, not reused
 ```
 
 **Speed rules**

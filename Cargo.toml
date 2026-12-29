@@ -3,7 +3,7 @@ resolver = "3"
 members = ["app", "crates/*", "tools/*"]
 # What `cargo run` starts.
 default-members = ["app"]
-exclude = ["prototypes", "third_party"]
+exclude = ["third_party"]
 
 [workspace.package]
 version = "1.0.0"
