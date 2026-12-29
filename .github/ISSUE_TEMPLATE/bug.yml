@@ -1,0 +1,23 @@
+name: Something is wrong
+description: A file that does not open, a crash, slow playback or anything else that misbehaves.
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to see it
+  - type: input
+    attributes:
+      label: File format
+      description: Such as MKV with HEVC. `medium info FILE` says it.
+  - type: input
+    attributes:
+      label: Version and Windows
+      placeholder: 1.0.0 on Windows 11 24H2
+    validations:
+      required: true

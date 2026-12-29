@@ -1,6 +1,6 @@
 ---
 title: View pictures
-description: Zoom, move and turn pictures, and go through a folder of them.
+description: 'A photo viewer for Windows: zoom, turn, go through a folder, crop, resize and convert pictures.'
 ---
 
 Every picture starts whole. It can't be made smaller than that.

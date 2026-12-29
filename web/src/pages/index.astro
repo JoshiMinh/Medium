@@ -4,7 +4,7 @@ import Icon from '../components/Icon.astro';
 import Shot from '../components/Shot.astro';
 import Page from '../layouts/Page.astro';
 import { screenshot } from '../screenshots';
-import { name, repo } from '../site.mjs';
+import { name, repo, summary } from '../site.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 // Where the buttons lead until the script below has found the files themselves.
@@ -64,9 +64,28 @@ const shots = [
   { name: 'settings', alt: 'A page of the settings', caption: 'Settings' },
 ];
 const hasShots = import.meta.env.DEV || shots.some((shot) => screenshot(shot.name));
+
+// Tells search engines that this page is about a free program, in the terms of schema.org.
+const app = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name,
+  description: summary,
+  url: new URL(base, Astro.site),
+  image: new URL(`${base}social.png`, Astro.site),
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Windows 10 22H2 or later',
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+  downloadUrl: latest,
+};
 ---
 
-<Page title={`${name}: one app for video, music and pictures`}>
+<Page
+  title={`${name}: free video player, music player and photo viewer for Windows`}
+  description="A free, small video player, music player and photo viewer for Windows 10 and 11. Opens MKV, MP4, FLAC, AVIF and more, with no codec packs, account or ads."
+>
+  <script slot="head" is:inline type="application/ld+json" set:html={JSON.stringify(app)} />
+
   <section class="wrap hero">
     <img src={`${base}favicon.svg`} alt="" width="72" height="72" />
     <h1>Video, music and pictures. One small app.</h1>

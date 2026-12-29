@@ -1,6 +1,6 @@
 ---
 title: Play video and music
-description: Subtitles, sound tracks and the controls for playing.
+description: 'Play MKV, MP4, WebM and music on Windows: subtitles, sound tracks, speed, frame by frame, trim and convert.'
 ---
 
 Press <kbd>Space</kbd> to play or pause, and drag the bar to go to another moment. <kbd>A</kbd> and <kbd>D</kbd> jump back and forward, five seconds unless you change it in the settings, and <kbd>A</kbd> goes on jumping while it is held. The mouse wheel, <kbd>Up</kbd> and <kbd>Down</kbd> change the volume. The keys and the wheel go up to 200%, which is louder than the file itself; very loud parts can then sound rough. The slider ends at 100%.

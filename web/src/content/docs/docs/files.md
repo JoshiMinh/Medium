@@ -1,6 +1,6 @@
 ---
 title: Open files and folders
-description: Ways to open a file, and how to go through a folder or a playlist.
+description: Open files and folders, sort and rename them, and play M3U and other playlists with shuffle and repeat.
 ---
 
 ## Open a file

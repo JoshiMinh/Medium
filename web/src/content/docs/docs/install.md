@@ -1,6 +1,6 @@
 ---
 title: Install
-description: Install the app on Windows, or run it from a folder without installing.
+description: 'Download for Windows 10 and 11: installer, portable zip or Scoop.'
 ---
 
 You need Windows 10 22H2 or later. [Download the newest release](https://github.com/JoshiMinh/Medium/releases/latest).
@@ -16,6 +16,17 @@ After installing:
 - The app is offered under **Open with** for videos, music and pictures. Windows lets only you choose it as the default, under **Settings**, **Default apps**.
 - Videos, music and pictures have **Quick preview** in their menu: a small window that <kbd>Escape</kbd> closes, and that keeps nothing in the history. On Windows 11 it is under **Show more options**.
 - Its last page can start the app. A shortcut on the desktop is an option, unchecked at first.
+
+## Scoop
+
+With [Scoop](https://scoop.sh), this installs the portable version and keeps your settings across updates:
+
+```powershell
+scoop bucket add medium https://github.com/JoshiMinh/Medium
+scoop install medium/medium
+```
+
+Update it with `scoop update medium`.
 
 ## Command-line tool
 

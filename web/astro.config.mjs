@@ -26,10 +26,14 @@ function addSlash({ middlewares }) {
   return () => middlewares.stack.unshift({ route: '', handle });
 }
 
+// GitHub Pages serves a project under the name of its repository. The Web workflow sets this.
+const base = process.env.SITE_BASE ?? '/';
+// The card that chats and social sites show for a link. The pages outside the docs name it too.
+const card = `${origin}${base.replace(/\/?$/, '/')}social.png`;
+
 export default defineConfig({
   site: origin,
-  // GitHub Pages serves a project under the name of its repository. The Web workflow sets this.
-  base: process.env.SITE_BASE ?? '/',
+  base,
   trailingSlash: 'always',
   devToolbar: { enabled: false },
   integrations: [
@@ -37,6 +41,11 @@ export default defineConfig({
       title: name,
       description: summary,
       favicon: '/favicon.svg',
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: card } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+      ],
       disable404Route: true,
       editLink: { baseUrl: `${repo}/edit/main/web/` },
       customCss: [
@@ -60,6 +69,7 @@ export default defineConfig({
             { slug: 'docs/shortcuts' },
           ],
         },
+        { label: 'How to', items: [{ slug: 'docs/trim-video' }, { slug: 'docs/jpeg-xl-avif' }] },
         {
           label: 'Look up',
           items: [{ slug: 'docs/formats' }, { slug: 'docs/limits' }, { slug: 'docs/questions' }],

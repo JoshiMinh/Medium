@@ -155,6 +155,50 @@ jobs:
           $made = Get-Item target\package\Medium-*-setup.exe, target\package\Medium-*-portable.zip
           gh release upload $env:TAG $made.FullName --clobber
 
+      - name: Write the package manifests
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ./packaging/windows/manifests.ps1 -Version $env:TAG.Substring(1)
+          choco pack packaging\chocolatey\medium.nuspec --outputdirectory target\package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # To send to winget and Chocolatey by hand (packaging/README.md).
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        with:
+          name: packages
+          path: |
+            packaging/winget/*.yaml
+            target/package/*.nupkg
+          if-no-files-found: error
+
+      # Scoop reads its manifest from main, so this is all that it takes to offer the release there.
+      - name: Offer the release on Scoop
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          Copy-Item bucket\medium.json "$env:RUNNER_TEMP\medium.json"
+          git checkout --force .
+          git fetch --depth 1 origin main
+          git checkout -B main FETCH_HEAD
+          New-Item -ItemType Directory -Force bucket | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\medium.json" bucket\medium.json
+          git add bucket/medium.json
+          if (git status --porcelain bucket/medium.json) {
+              git -c user.name='github-actions[bot]' `
+                  -c user.email='41898282+github-actions[bot]@users.noreply.github.com' `
+                  commit -m "Offer $env:TAG on Scoop"
+              git push origin main
+          }
+
   # The previews for Linux and macOS. One that fails does not stop the others.
   linux:
     needs: check

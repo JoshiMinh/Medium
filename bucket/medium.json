@@ -1,0 +1,34 @@
+{
+  "version": "1.0.0",
+  "description": "A free, small and fast video player, music player and photo viewer for Windows.",
+  "homepage": "https://joshiminh.github.io/Medium/",
+  "license": {
+    "identifier": "Freeware",
+    "url": "https://github.com/JoshiMinh/Medium"
+  },
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/JoshiMinh/Medium/releases/download/v1.0.0/Medium-1.0.0-portable.zip",
+      "hash": "b8db906b98afdfbb922721b45cf990750775b7b6a88735db95a57401991aae6a"
+    }
+  },
+  "extract_dir": "Medium",
+  "bin": "medium.com",
+  "shortcuts": [
+    [
+      "medium.exe",
+      "Medium"
+    ]
+  ],
+  "persist": "data",
+  "checkver": {
+    "github": "https://github.com/JoshiMinh/Medium"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/JoshiMinh/Medium/releases/download/v$version/Medium-$version-portable.zip"
+      }
+    }
+  }
+}

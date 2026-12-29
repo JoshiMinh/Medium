@@ -8,6 +8,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
 
 <Page title={`Page not found | ${name}`} description="This page does not exist.">
+  <meta slot="head" name="robots" content="noindex" />
   <section class="band">
     <h1>Page not found</h1>
     <p class="lead">Nothing is at this address. The page may have moved, or the link has a typing error.</p>

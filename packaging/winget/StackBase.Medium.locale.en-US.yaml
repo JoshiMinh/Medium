@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: StackBase.Medium
+PackageVersion: 1.0.0
+PackageLocale: en-US
+Publisher: StackBase, Inc.
+PublisherUrl: https://github.com/JoshiMinh/Medium
+PublisherSupportUrl: https://github.com/JoshiMinh/Medium/issues
+PackageName: Medium
+PackageUrl: https://joshiminh.github.io/Medium/
+License: Proprietary
+Copyright: Copyright © 2026 StackBase Inc.
+ShortDescription: A free, small and fast video player, music player and photo viewer for Windows.
+Description: A free, small and fast video player, music player and photo viewer for Windows. It opens video, audio and pictures, with no account, ads or telemetry.
+Moniker: medium-player
+Tags:
+- audio-player
+- image-viewer
+- media-player
+- music-player
+- photo-viewer
+- video-player
+ReleaseNotesUrl: https://github.com/JoshiMinh/Medium/releases/tag/v1.0.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

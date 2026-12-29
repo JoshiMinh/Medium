@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>medium</id>
+    <version>1.0.0</version>
+    <title>Medium</title>
+    <authors>StackBase, Inc.</authors>
+    <owners>JoshiMinh</owners>
+    <projectUrl>https://joshiminh.github.io/Medium/</projectUrl>
+    <projectSourceUrl>https://github.com/JoshiMinh/Medium</projectSourceUrl>
+    <packageSourceUrl>https://github.com/JoshiMinh/Medium/tree/main/packaging/chocolatey</packageSourceUrl>
+    <docsUrl>https://joshiminh.github.io/Medium/docs/</docsUrl>
+    <bugTrackerUrl>https://github.com/JoshiMinh/Medium/issues</bugTrackerUrl>
+    <releaseNotes>https://github.com/JoshiMinh/Medium/releases/tag/v1.0.0</releaseNotes>
+    <iconUrl>https://cdn.jsdelivr.net/gh/JoshiMinh/Medium@v1.0.0/assets/medium.png</iconUrl>
+    <copyright>Copyright © 2026 StackBase Inc.</copyright>
+    <tags>video-player music-player photo-viewer media-player image-viewer</tags>
+    <summary>A free, small and fast video player, music player and photo viewer for Windows.</summary>
+    <description>A free, small and fast video player, music player and photo viewer for Windows. It opens video, audio and pictures, with no account, ads or telemetry.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
