@@ -450,7 +450,7 @@ impl Panels {
         self.session += 1;
     }
 
-    fn is_busy(&self) -> bool {
+    pub fn is_busy(&self) -> bool {
         self.job.as_ref().is_some_and(|job| !job.is_finished())
     }
 

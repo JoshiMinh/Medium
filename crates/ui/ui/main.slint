@@ -779,6 +779,10 @@ export component Main inherits Window {
     /// The name and version of the program, for the page about it.
     in property <string> product;
     in property <string> version;
+    /// What the page about the program says about newer versions, and its button.
+    in property <string> update-text;
+    in property <string> update-label;
+    in property <string> update-command;
     /// The open list: 1 of subtitles, 2 of sound tracks, 0 none.
     in property <int> menu-kind;
     in property <[string]> menu-items;
@@ -897,6 +901,9 @@ export component Main inherits Window {
         all <=> root.all-settings;
         product: root.product;
         version: root.version;
+        update-text: root.update-text;
+        update-label: root.update-label;
+        update-command: root.update-command;
     }
     if root.page == Page.problem: Problem {
         y: root.bar;

@@ -1070,3 +1070,63 @@ msgstr "Chỉ có tiếng. Không mất dữ liệu, nên tệp lớn hơn."
 
 msgid "Sound only, not compressed, so the file is large."
 msgstr "Chỉ có tiếng, không nén, nên tệp lớn."
+
+msgid "Update automatically"
+msgstr "Tự động cập nhật"
+
+msgid "At start, asks GitHub for a newer version, downloads it and installs it."
+msgstr "Khi mở, hỏi GitHub xem có phiên bản mới không, rồi tải về và cài đặt."
+
+msgid "Updates"
+msgstr "Cập nhật"
+
+msgid "Check for updates"
+msgstr "Kiểm tra bản cập nhật"
+
+msgid "Install update"
+msgstr "Cài bản cập nhật"
+
+msgid "Open download page"
+msgstr "Mở trang tải về"
+
+msgid "Not checked yet"
+msgstr "Chưa kiểm tra"
+
+msgid "Updates work only on Windows"
+msgstr "Chỉ cập nhật được trên Windows"
+
+msgid "Checking for updates…"
+msgstr "Đang kiểm tra bản cập nhật…"
+
+msgid "{} is up to date"
+msgstr "{} đã là bản mới nhất"
+
+msgid "Version {} is available"
+msgstr "Đã có phiên bản {}"
+
+msgid "Downloading version {}…"
+msgstr "Đang tải phiên bản {}…"
+
+msgid "Version {} did not install"
+msgstr "Phiên bản {} cài không được"
+
+msgid "Try again"
+msgstr "Thử lại"
+
+msgid "Version {} installs when you close the program"
+msgstr "Phiên bản {} sẽ được cài khi bạn đóng chương trình"
+
+msgid "Version {} is ready to install"
+msgstr "Phiên bản {} đã sẵn sàng để cài"
+
+msgid "Restart to update"
+msgstr "Khởi động lại để cập nhật"
+
+msgid "Couldn't update: {}"
+msgstr "Không cập nhật được: {}"
+
+msgid "Wait until the files are saved"
+msgstr "Hãy đợi lưu xong các tệp"
+
+msgid "Close the other windows first"
+msgstr "Hãy đóng các cửa sổ khác trước"

@@ -26,6 +26,7 @@ pub enum Id {
     HideAfter,
     VolumeStep,
     History,
+    AutoUpdate,
     Volume,
     Shuffle,
     RepeatAll,
@@ -87,6 +88,7 @@ const PLAYBACK: &str = "Playback";
 const SOUND: &str = "Sound";
 const SUBTITLES: &str = "Subtitles";
 const PRIVACY: &str = "Privacy";
+const ABOUT: &str = "About";
 
 /// In the order of the page. Each section stays together.
 pub const SETTINGS: &[Entry] = &[
@@ -299,6 +301,15 @@ pub const SETTINGS: &[Entry] = &[
         section: PRIVACY,
         level: Level::Short,
         kind: Kind::Switch { usual: true },
+    },
+    Entry {
+        id: Id::AutoUpdate,
+        key: "auto-update",
+        title: "Update automatically",
+        detail: "At start, asks GitHub for a newer version, downloads it and installs it.",
+        section: ABOUT,
+        level: Level::Short,
+        kind: Kind::Switch { usual: false },
     },
     Entry {
         id: Id::Volume,

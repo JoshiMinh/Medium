@@ -257,7 +257,14 @@ mod tests {
     fn found(search: &str, all: bool) -> Vec<String> {
         // Without a search, each page shows its own section.
         let sections: &[&str] = match search.is_empty() {
-            true => &["Appearance", "Playback", "Sound", "Subtitles", "Privacy"],
+            true => &[
+                "Appearance",
+                "Playback",
+                "Sound",
+                "Subtitles",
+                "Privacy",
+                "About",
+            ],
             false => &["Appearance"],
         };
         let rows = sections
@@ -288,7 +295,14 @@ mod tests {
 
     #[test]
     fn every_setting_is_on_the_page_of_its_section() {
-        let sections = ["Appearance", "Playback", "Sound", "Subtitles", "Privacy"];
+        let sections = [
+            "Appearance",
+            "Playback",
+            "Sound",
+            "Subtitles",
+            "Privacy",
+            "About",
+        ];
         let shown: usize = sections
             .iter()
             .map(|section| rows(&wanted(section, "", true)).len())

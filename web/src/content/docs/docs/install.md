@@ -42,4 +42,4 @@ Unzip the file that ends in `-portable.zip` and run `medium.exe`. Settings, hist
 
 ## Update or remove
 
-To update, run the newer installer. To remove the app, use **Installed apps** in the settings of Windows. It asks whether to delete your settings, history and bookmarks too, and keeps them unless you say yes.
+To update, run the newer installer. Or let an installed copy do it: **Check for updates** on the About page of the settings looks once, and **Update automatically** there, off at first, looks at every start, downloads a newer version from GitHub and installs it. If a file is open, it installs when you close the app. To remove the app, use **Installed apps** in the settings of Windows. It asks whether to delete your settings, history and bookmarks too, and keeps them unless you say yes.

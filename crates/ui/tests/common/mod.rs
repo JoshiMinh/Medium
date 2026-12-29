@@ -103,6 +103,7 @@ pub const VIDEO: View = View {
     menu: None,
     mini: false,
     search_field: false,
+    update: &medium_core::updates::Status::Unknown,
     recent: &NOTHING,
 };
 

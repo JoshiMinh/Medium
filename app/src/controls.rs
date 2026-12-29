@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use medium_core::queue::Queue;
 use medium_core::settings::{Id, Settings};
+use medium_core::updates::Status;
 use medium_core::{Look, PRODUCT_NAME};
 use medium_images::details::Row;
 use medium_media::Size;
@@ -107,6 +108,8 @@ pub struct State {
     /// The picture is faded to black, between two of a slideshow.
     pub faded: bool,
     pub settings: Settings,
+    /// What is known about newer versions.
+    pub update: Status,
     /// What a command just did, and until when to show it.
     pub note: Option<(String, Instant)>,
     /// What was opened before.
@@ -581,6 +584,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             details: &state.details,
             faded: state.faded,
             settings: Some(&state.settings),
+            update: &state.update,
             note: note.map_or("", |(text, _)| text),
             recent: &state.recent,
             palette: state.palette.as_ref(),

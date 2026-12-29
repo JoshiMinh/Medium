@@ -111,6 +111,11 @@ impl Drop for Converter {
 }
 
 impl Converter {
+    /// Whether files are still being converted.
+    pub fn is_busy(&self) -> bool {
+        self.jobs.left() > 0
+    }
+
     pub fn add(&mut self, jobs: Vec<Job>, events: &EventLoopProxy<Event>) {
         for job in jobs {
             self.jobs.add(job);

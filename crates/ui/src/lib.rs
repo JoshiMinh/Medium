@@ -29,7 +29,8 @@ use medium_core::formats::{self, Kind};
 use medium_core::history::Card;
 use medium_core::i18n;
 use medium_core::queue::{Entries, Queue, Repeat};
-use medium_core::settings::Settings;
+use medium_core::settings::{Id, Settings};
+use medium_core::updates::Status;
 use medium_core::{Look, PRODUCT_NAME};
 use medium_images::details::Row;
 use medium_render::{Gpu, Layer};
@@ -115,6 +116,44 @@ pub fn covered(height: f64, are_controls_visible: bool, is_mini: bool) -> f64 {
     }
 }
 
+/// What the page about the program says about newer versions, and the name and command of its
+/// button. Without a command there is none.
+fn update_words(status: &Status, automatic: bool) -> (String, &str, &str) {
+    let check = (i18n::tr("Check for updates"), "Check for updates");
+    let (text, (label, command)) = match status {
+        Status::Unknown => (i18n::tr("Not checked yet").into(), check),
+        Status::Unsupported => (i18n::tr("Updates work only on Windows").into(), ("", "")),
+        Status::Checking => (i18n::tr("Checking for updates…").into(), ("", "")),
+        Status::UpToDate => (i18n::trf("{} is up to date", &[&PRODUCT_NAME]), check),
+        Status::Available(version) => (
+            i18n::trf("Version {} is available", &[version]),
+            (i18n::tr("Open download page"), "Open download page"),
+        ),
+        Status::Downloading(version) => {
+            (i18n::trf("Downloading version {}…", &[version]), ("", ""))
+        }
+        Status::Ready {
+            version,
+            failed: true,
+        } => (
+            i18n::trf("Version {} did not install", &[version]),
+            (i18n::tr("Try again"), "Install update"),
+        ),
+        Status::Ready { version, .. } => {
+            let text = match automatic {
+                true => "Version {} installs when you close the program",
+                false => "Version {} is ready to install",
+            };
+            (
+                i18n::trf(text, &[version]),
+                (i18n::tr("Restart to update"), "Install update"),
+            )
+        }
+        Status::Failed(problem) => (i18n::trf("Couldn't update: {}", &[problem]), check),
+    };
+    (text, label, command)
+}
+
 /// Everything the interface shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View<'a> {
@@ -183,6 +222,8 @@ pub struct View<'a> {
     pub faded: bool,
     /// For the page that changes them.
     pub settings: Option<&'a Settings>,
+    /// What the page about the program says about newer versions.
+    pub update: &'a Status,
     /// What a command just did. Empty if there is nothing to say.
     pub note: &'a str,
     /// What was opened before.
@@ -529,9 +570,15 @@ impl Interface {
             app.set_keys_revision(app.get_keys_revision().wrapping_add(1));
         }
         match view.settings.filter(|_| view.page == Page::Settings) {
-            Some(settings) => self
-                .settings
-                .show(main, settings, view.keyboard, self.primary_key),
+            Some(settings) => {
+                self.settings
+                    .show(main, settings, view.keyboard, self.primary_key);
+                let automatic = settings.is_on(Id::AutoUpdate);
+                let (text, label, command) = update_words(view.update, automatic);
+                main.set_update_text(text.into());
+                main.set_update_label(label.into());
+                main.set_update_command(command.into());
+            }
             None => self.settings.close(),
         }
         main.set_page(view.page);

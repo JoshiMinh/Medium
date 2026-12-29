@@ -206,6 +206,40 @@ pub trait Platform {
     /// Goes back to the usual priority.
     fn end_start() {}
 
+    /// Whether this system can ask for, download and install newer versions.
+    const CAN_UPDATE: bool = false;
+
+    /// Whether this copy was installed, so that a newer setup replaces it.
+    fn is_installed() -> bool {
+        false
+    }
+
+    /// Writes what an https address answers. Fails if that is larger than `most` bytes.
+    fn fetch(_address: &str, _to: &mut dyn std::io::Write, _most: u64) -> Result<(), String> {
+        Err("updates work only on Windows".into())
+    }
+
+    fn sha256(_data: &[u8]) -> Option<[u8; 32]> {
+        None
+    }
+
+    /// Starts a downloaded setup, which installs without asking. With `reopen`, it starts the
+    /// program again when it is done. The caller must end soon after.
+    fn run_setup(_setup: &Path, _reopen: bool) -> Result<(), String> {
+        Err("updates work only on Windows".into())
+    }
+
+    /// Opens a web address in the browser.
+    fn open_address(_address: &str) {}
+
+    /// Tells other copies of the program that this one runs, until it ends.
+    fn mark_running() {}
+
+    /// Whether another one said so. A setup would close it.
+    fn others_are_running() -> bool {
+        false
+    }
+
     /// Lets text reach the terminal that the program was started from. Only Windows needs it.
     fn use_console() {}
 

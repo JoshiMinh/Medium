@@ -3,10 +3,11 @@
 pub mod media;
 pub mod sound;
 mod title_bar;
+mod updates;
 
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use medium_core::{Look, PRODUCT_NAME};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
@@ -245,6 +246,36 @@ impl Platform for Os {
 
     fn primary_key(keys: ModifiersState) -> bool {
         keys.control_key()
+    }
+
+    const CAN_UPDATE: bool = true;
+
+    fn is_installed() -> bool {
+        updates::is_installed()
+    }
+
+    fn fetch(address: &str, to: &mut dyn std::io::Write, most: u64) -> Result<(), String> {
+        updates::fetch(address, to, most)
+    }
+
+    fn sha256(data: &[u8]) -> Option<[u8; 32]> {
+        updates::sha256(data)
+    }
+
+    fn run_setup(setup: &Path, reopen: bool) -> Result<(), String> {
+        updates::run_setup(setup, reopen)
+    }
+
+    fn open_address(address: &str) {
+        updates::open_address(address);
+    }
+
+    fn mark_running() {
+        updates::mark_running();
+    }
+
+    fn others_are_running() -> bool {
+        updates::others_are_running()
     }
 }
 

@@ -46,6 +46,7 @@ mod stage;
 mod stepping;
 mod subtitles;
 mod tools;
+mod updating;
 mod viewer;
 mod watching;
 
@@ -171,6 +172,8 @@ enum Event {
     Folder(PathBuf, Option<PathBuf>),
     /// A delete, rename or move has ended.
     Changed(organising::Finished),
+    /// What is known about a newer version.
+    Update(updating::Progress),
 }
 
 /// The panel beside a picture, and the least width of a window that has it. As in main.slint.
@@ -317,6 +320,7 @@ struct App {
     organising: Organising,
     settings: Settings,
     memory: Memory,
+    updates: updating::Updates,
     history: history::Store,
     bookmarks: bookmarking::Bookmarking,
     /// Nothing is recorded and nothing of the past is shown.
@@ -564,6 +568,9 @@ impl App {
             Command::AssignKeys(name, keys) => self.assign_keys(name, keys),
             Command::ResetKeys(name) => self.reset_keys(name),
             Command::Set(id, value) => self.set(id, value),
+            Command::CheckForUpdates => self.check_for_updates(),
+            Command::InstallUpdate => self.install_update(events),
+            Command::OpenDownloadPage => self.open_download_page(),
             Command::Quit => self.quit(events),
         }
     }
@@ -1310,6 +1317,7 @@ impl App {
             details: self.details_rows(),
             faded: self.slideshow.is_dark(),
             settings: self.settings,
+            update: self.updates.status.clone(),
             note: self.note.clone(),
             palette: self.palette.clone(),
             keyboard: self.keyboard.clone(),
@@ -1893,6 +1901,7 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             Event::Changed(finished) => self.changed(finished),
+            Event::Update(progress) => self.update_progress(events, progress),
             Event::Gone(path) => {
                 if self.remembers() {
                     let path = std::path::absolute(&path).unwrap_or(path);
@@ -2021,6 +2030,7 @@ impl ApplicationHandler<Event> for App {
         }
         self.confirm_clear.take_if(|until| *until <= now);
         let looks_at_start = self.follow_start(now);
+        self.follow_updates();
         let keeps_at = self.follow_position(now);
         if self.history.due().is_some_and(|due| due <= now) {
             self.history.save();
@@ -2088,6 +2098,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     if options.place == Place::Desktop {
         copies::clean_up();
     }
+    Os::mark_running();
     let events = builder.build().map_err(|e| e.to_string())?;
     let command = options.command.take();
     let stage = Arc::<Stage>::default();
@@ -2176,6 +2187,7 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         organising: Organising::default(),
         settings,
         memory,
+        updates: Default::default(),
         history,
         bookmarks,
         confirm_clear: None,
@@ -2236,6 +2248,8 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
         app.print_stats();
     }
     let done = app.problem.take().map_or(Ok(()), Err);
+    // Not after a failure, which should be seen.
+    let update = app.pending_update().filter(|_| done.is_ok());
     watch.reached("stopping conversions and saving");
     app.converter = Default::default();
     app.panels = Default::default();
@@ -2248,6 +2262,9 @@ fn start(started: Instant, mut options: Options) -> Result<(), String> {
     app.file = None;
     watch.reached("closing the rest");
     drop(app);
+    if let Some(update) = update {
+        updating::install(update);
+    }
     done
 }
 
@@ -2284,6 +2301,8 @@ fn main() -> ExitCode {
     let done = match tools::is_asked_for(&arguments) {
         true => {
             Os::use_console();
+            // A setup would end a conversion that is running.
+            Os::mark_running();
             tools::run(&arguments)
         }
         false => Options::parse(arguments).and_then(|options| start(started, options)),

@@ -1,4 +1,4 @@
-﻿; Copyright © 2026 StackBase Inc. All rights reserved.
+; Copyright © 2026 StackBase Inc. All rights reserved.
 ;
 ; The Windows installer. build.ps1 next to this file collects the program, writes the file types
 ; and compiles it. It passes Version, Folder (the collected program) and Types.
@@ -80,6 +80,9 @@ Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\image\shell\Medium.P
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\image\shell\Medium.Preview\command"; ValueType: string; ValueData: """{app}\medium.exe"" --preview ""%1"""
 
 [Run]
+; An update that Medium runs by itself (crates\platform\src\windows\updates.rs) may ask to start
+; it again.
+Filename: "{app}\medium.exe"; Flags: nowait; Check: WantsRelaunch
 Filename: "{app}\medium.exe"; Description: "Start Medium"; Flags: nowait postinstall skipifsilent
 ; Only the user can choose a default app, so this opens the page of Windows for it.
 Filename: "ms-settings:defaultapps?registeredAppUser=Medium"; Description: "Choose the files that Medium opens"; Flags: shellexec postinstall skipifsilent unchecked
@@ -87,6 +90,11 @@ Filename: "ms-settings:defaultapps?registeredAppUser=Medium"; Description: "Choo
 #include Types
 
 [Code]
+function WantsRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
 // Puts the folder of Medium into the PATH of the user, or takes it out.
 procedure ChangePath(Wanted: Boolean);
 var

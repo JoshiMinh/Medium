@@ -531,6 +531,7 @@ const APPEARANCE: f64 = 148.0;
 const PLAYBACK: f64 = APPEARANCE + 44.0;
 const KEYBOARD: f64 = APPEARANCE + 4.0 * 44.0;
 const PRIVACY: f64 = APPEARANCE + 5.0 * 44.0;
+const ABOUT: f64 = APPEARANCE + 6.0 * 44.0;
 
 fn go_to(drawing: &mut Drawing, page: f64) {
     assert_eq!(click(drawing, 80.0, page), []);
@@ -549,6 +550,29 @@ fn past_the_pages(drawing: &Drawing) {
 fn set(text: &str) -> Vec<Action> {
     let (id, value) = settings::from_text(text).unwrap();
     vec![Action::Run(Command::Set(id, value))]
+}
+
+#[test]
+fn the_page_about_the_program_updates_it() {
+    let mut settings = Settings::default();
+    let mut drawing = open(&adjusting(&settings));
+    drawing.draw();
+    go_to(&mut drawing, ABOUT);
+    let mut found = Vec::new();
+    for y in (100..500).step_by(12) {
+        for x in (640..1100).step_by(20) {
+            let point = |pointer: fn(f64, f64) -> Pointer| {
+                drawing.interface.point(pointer(x.into(), y.into()));
+            };
+            point(Pointer::Moved);
+            point(Pointer::Pressed);
+            point(Pointer::Released);
+            found.extend(follow(&drawing, &mut settings));
+        }
+    }
+    let check = Action::Run(Command::CheckForUpdates);
+    assert!(found.contains(&check), "{found:?}");
+    assert!(found.contains(&set("auto-update=on")[0]), "{found:?}");
 }
 
 #[test]

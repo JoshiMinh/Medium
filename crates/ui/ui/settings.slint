@@ -286,6 +286,7 @@ component Row {
             : key == "volume-step" ? Icons.volume : key == "night-mode" ? Icons.moon
             : key == "exclusive-sound" ? Icons.headphones : key == "subtitles" ? Icons.subtitles
             : key == "subtitle-size" ? Icons.text-size : key == "history" ? Icons.history
+            : key == "auto-update" ? Icons.repeat
             : Icons.settings;
     }
 
@@ -546,24 +547,15 @@ component Action inherits Part {
     }
 }
 
-/// What the program is, and what it is built with. Plain text on the page.
-component About {
+/// The name and version of the program, at the top of the page about it.
+component Name {
     in property <string> product;
     in property <string> version;
-    property <bool> dark: Look.dark;
-
-    /// Slint draws its logo and words for the theme that its own widgets have.
-    function follow() {
-        Palette.color-scheme = Look.dark ? ColorScheme.dark : ColorScheme.light;
-    }
-
-    init => { root.follow(); }
-    changed dark => { root.follow(); }
 
     VerticalLayout {
         padding-top: 8px;
         padding-left: 4px;
-        spacing: 32px;
+        padding-bottom: 24px;
         HorizontalLayout {
             alignment: start;
             spacing: 20px;
@@ -586,6 +578,25 @@ component About {
                 }
             }
         }
+    }
+}
+
+/// What the program is built with. Plain text on the page.
+component About {
+    property <bool> dark: Look.dark;
+
+    /// Slint draws its logo and words for the theme that its own widgets have.
+    function follow() {
+        Palette.color-scheme = Look.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    init => { root.follow(); }
+    changed dark => { root.follow(); }
+
+    VerticalLayout {
+        padding-top: 24px;
+        padding-left: 4px;
+        spacing: 32px;
         VerticalLayout {
             spacing: 10px;
             Text {
@@ -636,6 +647,9 @@ export component Settings {
     in-out property <bool> all;
     in property <string> product;
     in property <string> version;
+    in property <string> update-text;
+    in property <string> update-label;
+    in property <string> update-command;
 
     // A sidebar with the names of the pages, and the page in the middle of the rest.
     property <bool> small-nav: root.width < 900px;
@@ -845,6 +859,10 @@ export component Settings {
                         background: self.has-hover ? Look.hover : Look.panel;
                     }
                 }
+                if root.is-about: Name {
+                    product: root.product;
+                    version: root.version;
+                }
                 for setting in root.settings: row := Row {
                     setting: setting;
                     narrow: root.narrow;
@@ -859,10 +877,24 @@ export component Settings {
                         wrap: word-wrap;
                     }
                 }
-                if root.is-about: About {
-                    product: root.product;
-                    version: root.version;
+                if root.is-about: update := Action {
+                    first: true;
+                    last: true;
+                    shape: Icons.info;
+                    title: @tr("Updates");
+                    detail: root.update-text;
+                    if root.update-command != "": Centred {
+                        PlainButton {
+                            command: root.update-command;
+                            label: root.update-label;
+                            background: self.has-hover ? Look.hover : Look.back;
+                            changed has-focus => {
+                                if (self.has-focus) { root.reveal(update.y, update.height); }
+                            }
+                        }
+                    }
                 }
+                if root.is-about: About { }
                 if !root.is-keyboard && !root.is-about && root.search == "": more-row := HorizontalLayout {
                     alignment: start;
                     padding-top: 12px;

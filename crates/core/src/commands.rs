@@ -147,6 +147,12 @@ pub enum Command {
     /// Records nothing and shows nothing of the past, or ends that again.
     PrivateMode,
     ClearHistory,
+    /// Asks GitHub for a newer version.
+    CheckForUpdates,
+    /// Closes the program, installs the downloaded version and opens again.
+    InstallUpdate,
+    /// Opens the page of the newest release in the browser.
+    OpenDownloadPage,
     /// Removes from the history what a card of the start page stands for, by its place there.
     ForgetCard(usize),
     /// Removes a file, or a playlist and what was played in it, from the history.
@@ -346,7 +352,13 @@ pub struct Entry {
 
 /// Buttons that open a list or belong to one page. A search would only show them beside what
 /// does their work.
-const NOT_SEARCHED: [&str; 3] = ["Sound menu", "Subtitle menu", "Copy the details"];
+const NOT_SEARCHED: [&str; 5] = [
+    "Sound menu",
+    "Subtitle menu",
+    "Copy the details",
+    "Install update",
+    "Open download page",
+];
 
 /// The name of the command that opens the palette.
 pub const PALETTE: &str = "Command palette";
@@ -819,6 +831,21 @@ pub const COMMANDS: &[Entry] = &[
         name: "Clear history",
         shortcuts: &[],
         make: Make::Plain(|| Command::ClearHistory),
+    },
+    Entry {
+        name: "Check for updates",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::CheckForUpdates),
+    },
+    Entry {
+        name: "Install update",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::InstallUpdate),
+    },
+    Entry {
+        name: "Open download page",
+        shortcuts: &[],
+        make: Make::Plain(|| Command::OpenDownloadPage),
     },
     // Numbers below 0 become 0, the first card.
     Entry {
