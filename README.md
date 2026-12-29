@@ -8,6 +8,12 @@ One small, fast app that opens any video, audio file or picture on Windows, macO
 
 Medium is a working name. It still needs a trademark check.
 
+![The start page, with recently opened files](web/src/assets/screenshots/home.png)
+
+| Video | Music | Pictures |
+|---|---|---|
+| ![A video playing, with the controls below it](web/src/assets/screenshots/video.jpg) | ![The music page with a waveform and a list of songs](web/src/assets/screenshots/music.png) | ![A picture with thumbnails of its folder below](web/src/assets/screenshots/pictures.jpg) |
+
 ## Status
 
 Version 1.0 runs on Windows. Medium plays video and sound in sync, with video decoded by the GPU where possible, and shows JPEG, PNG, WebP, GIF, AVIF, JPEG XL, TIFF, BMP, SVG and icon files, and also JPEG 2000, QOI, TGA, DDS, OpenEXR, Radiance HDR, Netpbm, PCX and cursor files. From an open file you can go through the rest of its folder, and below a picture, thumbnails of the files beside it open any of them with one click. Videos show subtitles, from inside the file or from a file beside it, ASS subtitles with all their styles, and the closed captions that television puts inside the pictures. You can choose between the sound tracks of a file. Pictures can be enlarged, moved and turned. Playlists of the usual formats and cue sheets open too, and music can be shuffled and repeated. A settings page changes how all of this behaves, and Medium remembers the volume. A long video goes on where you stopped, the start page shows what you opened last, and a private mode records nothing. Idle memory is still above target. Measurements are in the [plan](docs/PLAN.md#7-performance-targets-and-measurements).
