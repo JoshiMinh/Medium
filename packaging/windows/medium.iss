@@ -1,4 +1,4 @@
-; Copyright © 2026 StackBase Inc. All rights reserved.
+﻿; Copyright © 2026 StackBase Inc. All rights reserved.
 ;
 ; The Windows installer. build.ps1 next to this file collects the program, writes the file types
 ; and compiles it. It passes Version, Folder (the collected program) and Types.
@@ -15,8 +15,7 @@ AppPublisher=StackBase, Inc.
 AppPublisherURL=https://joshiminh.github.io/Medium/
 AppSupportURL=https://github.com/JoshiMinh/Medium/issues
 AppUpdatesURL=https://github.com/JoshiMinh/Medium/releases/latest
-; {#Chr(169)} is the copyright sign, which this way does not depend on the encoding of this file.
-AppCopyright=Copyright {#Chr(169)} 2026 StackBase Inc.
+AppCopyright=Copyright © 2026 StackBase Inc.
 ; What Windows shows in the properties of the setup file.
 VersionInfoVersion={#Version}
 VersionInfoCompany=StackBase, Inc.
