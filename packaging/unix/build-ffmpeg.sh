@@ -68,6 +68,8 @@ options=(
     --disable-programs --disable-doc --disable-debug --disable-network
     --disable-avdevice --disable-avfilter --disable-encoders --disable-muxers
     --enable-libmp3lame --enable-libopus --enable-libaom
+    # libaom only encodes: dav1d decodes AV1.
+    --disable-decoder=libaom_av1
     --enable-encoder=libmp3lame,libopus,libaom_av1,flac,pcm_s16le,pcm_s24le
     --enable-muxer=mp4,mov,ipod,matroska,matroska_audio,webm,mp3,flac,wav,ogg,opus,adts,ac3
     --enable-pthreads
