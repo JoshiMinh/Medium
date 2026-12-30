@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Still pictures taken out of a video: for the seek bar and for GIF files. Decodes on the CPU,
 //! apart from playback.

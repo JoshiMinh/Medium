@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Exclusive mode of WASAPI: the default sound device takes samples from this program alone,
 //! without Windows mixing or resampling them.

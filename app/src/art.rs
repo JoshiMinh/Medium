@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The cover, the tags and the waveform of the open song, found on a thread of their own.
 

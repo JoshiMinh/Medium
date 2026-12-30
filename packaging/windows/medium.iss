@@ -1,4 +1,4 @@
-; Copyright © 2026 StackBase Inc. All rights reserved.
+; Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 ;
 ; The Windows installer. build.ps1 next to this file collects the program, writes the file types
 ; and compiles it. It passes Version, Folder (the collected program) and Types.
@@ -15,7 +15,7 @@ AppPublisher=StackBase, Inc.
 AppPublisherURL=https://joshiminh.github.io/Medium/
 AppSupportURL=https://github.com/JoshiMinh/Medium/issues
 AppUpdatesURL=https://github.com/JoshiMinh/Medium/releases/latest
-AppCopyright=Copyright © 2026 StackBase Inc.
+AppCopyright=Copyright © 2026 StackBase Inc. GPL-3.0-only.
 ; What Windows shows in the properties of the setup file.
 VersionInfoVersion={#Version}
 VersionInfoCompany=StackBase, Inc.

@@ -36,4 +36,21 @@ A moderator reviews the package, which can take days or weeks. After that: `choc
 
 ## Before the first submission
 
-The identifiers `StackBase.Medium` and `medium`, set in `manifests.ps1`, stay for good. Settle the name and the licence first.
+The identifiers `StackBase.Medium` and `medium`, set in `manifests.ps1`, stay for good. Settle the name first.
+
+## Microsoft Store
+
+The Store signs the package, so Windows shows no SmartScreen warning.
+
+1. Register at [Partner Center](https://storedeveloper.microsoft.com). Choose a company account if StackBase is a registered company, otherwise an individual one.
+2. Create the product as an MSIX app and reserve its name.
+3. Run `windows/build.ps1`, then `windows/store.ps1` with the values of the "Product identity" page:
+
+   ```powershell
+   ./packaging/windows/store.ps1 -Name '...' -Publisher 'CN=...' -PublisherDisplayName '...' -DisplayName '...'
+   ```
+
+4. Upload `target/package/Medium-X.Y.Z.msix`. The privacy policy is https://joshiminh.github.io/Medium/docs/privacy/.
+5. For `runFullTrust`, say that Medium is a desktop program that opens the files the user chooses.
+
+The package has no thumbnails in Explorer, no "Quick preview" in its menus and no `medium` command in terminals. Each release is a new upload by hand.

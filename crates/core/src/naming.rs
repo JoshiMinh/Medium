@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! New names for files. The rules are those of Windows everywhere, so a renamed file can be copied
 //! to any computer.

@@ -1,4 +1,4 @@
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 #
 # Writes what Scoop, winget and Chocolatey need to install a published release: bucket\medium.json,
 # packaging\winget and packaging\chocolatey. It reads the checksums from GitHub, so it downloads
@@ -43,7 +43,7 @@ Save 'bucket\medium.json' ([ordered]@{
         version      = $Version
         description  = $summary
         homepage     = $site
-        license      = [ordered]@{ identifier = 'Freeware'; url = $repo }
+        license      = [ordered]@{ identifier = 'GPL-3.0-only'; url = "$repo/blob/main/LICENSE" }
         architecture = @{ '64bit' = [ordered]@{ url = $zip.Url; hash = $zip.Hash } }
         extract_dir  = 'Medium'
         bin          = 'medium.com'
@@ -85,7 +85,7 @@ PublisherUrl: $repo
 PublisherSupportUrl: $repo/issues
 PackageName: Medium
 PackageUrl: $site
-License: Proprietary
+License: GPL-3.0-only
 Copyright: Copyright © 2026 StackBase Inc.
 ShortDescription: $summary
 Description: $description

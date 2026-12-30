@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The files beside the open picture: which of them the strip below it shows, and their
 //! thumbnails. One thread makes these, only for what the strip shows, the nearest one first. They

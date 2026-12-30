@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Looks for a newer release, downloads it and installs it. Only an installed copy installs, and
 //! only what has the checksum that GitHub names.
@@ -49,9 +49,10 @@ pub struct Updates {
 impl Default for Updates {
     fn default() -> Self {
         Self {
-            status: match Os::CAN_UPDATE {
-                true => Status::Unknown,
-                false => Status::Unsupported,
+            status: match (Os::CAN_UPDATE, medium_platform::is_from_store()) {
+                (false, _) => Status::Unsupported,
+                (true, true) => Status::Store,
+                (true, false) => Status::Unknown,
             },
             download: None,
             looked: false,
@@ -95,6 +96,10 @@ impl App {
     pub fn check_for_updates(&mut self) {
         // Tests must not depend on the network, or change what is installed.
         if self.options.place == Place::Background || !Os::CAN_UPDATE {
+            return;
+        }
+        // The Store does this, and its copy must not send people elsewhere for another.
+        if self.updates.status == Status::Store {
             return;
         }
         self.updates.looked = true;

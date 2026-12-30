@@ -5,7 +5,7 @@ The repository is public, so this file is too once committed.
 ## Before posting
 
 1. **Decide the name.** "Medium" is what medium.com is called, so a search for it will not find this app, and the trademark check is still open. A new name after the launch loses every link and mention. Change it first in `web/src/site.mjs`, the app and the repository.
-2. **Decide the licence.** The repository has none, and readers will ask. Until then, do not call the app open source.
+2. **Publish the licence.** The app is under GPL 3.0 from the first release that carries `LICENSE`; earlier releases are not.
 3. **Retake the screenshots** with your own files. They show a cartoon character and somebody else's video.
 4. **Try the installer on a PC that never had it,** including the Windows warning.
 5. **Record 20 seconds of the app:** drop a video, a song and a picture, one after another.

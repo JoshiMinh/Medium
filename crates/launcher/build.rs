@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Gives `medium.com` the icon and the name of the program. Without them Task Manager shows the
 //! file name.
@@ -19,7 +19,7 @@ fn main() {
         .set("CompanyName", "StackBase, Inc.")
         .set(
             "LegalCopyright",
-            "Copyright © 2026 StackBase Inc. All rights reserved.",
+            "Copyright © 2026 StackBase Inc. GPL-3.0-only.",
         )
         .compile()
         .expect("embed the name");

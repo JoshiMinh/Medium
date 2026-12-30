@@ -17,6 +17,8 @@ After installing:
 - Videos, music and pictures have **Quick preview** in their menu: a small window that <kbd>Escape</kbd> closes, and that keeps nothing in the history. On Windows 11 it is under **Show more options**.
 - Its last page can start the app. A shortcut on the desktop is an option, unchecked at first.
 
+See the [code signing policy](../signing/).
+
 ## Scoop
 
 With [Scoop](https://scoop.sh), this installs the portable version and keeps your settings across updates:

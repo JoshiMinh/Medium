@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Lines for whoever started the program. Unlike `println!`, they may go nowhere: the program
 //! must not stop because nobody reads them.

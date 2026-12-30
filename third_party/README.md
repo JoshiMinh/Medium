@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Source | [i-slint-renderer-femtovg 1.19.1](https://crates.io/crates/i-slint-renderer-femtovg/1.19.1) from crates.io |
-| Licence | the [Slint royalty-free licence](i-slint-renderer-femtovg/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md), which allows changes (section 2) |
+| Licence | [GPL-3.0](i-slint-renderer-femtovg/LICENSES/GPL-3.0-only.txt), one of the licences Slint offers |
 | Changed files | `Cargo.toml`: one line, and `itemrenderer.rs`: one place in `draw_glyph_run` |
 | Left out | `Cargo.lock` and Cargo's `.cargo-ok` marker |
 

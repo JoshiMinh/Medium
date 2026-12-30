@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The small pictures above the seek bar. A thread of its own decodes them, apart from playback,
 //! so a slow one only makes its picture come late.

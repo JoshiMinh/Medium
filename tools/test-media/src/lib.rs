@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Makes the files that tests and benchmarks play, with the `ffmpeg` program. It may be a GPL
 //! build, because we only run it here and never ship it.

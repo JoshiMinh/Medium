@@ -2944,6 +2944,7 @@ dependencies = [
  "medium-images",
  "windows",
  "windows-core",
+ "winresource",
 ]
 
 [[package]]

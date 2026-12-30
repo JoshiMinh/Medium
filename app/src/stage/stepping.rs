@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Going through the pictures one by one while playback is paused. Sound stays where it was, so
 //! playback has to seek to `stepped` before it goes on.

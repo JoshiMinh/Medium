@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Two pictures side by side. The open one is on the left, another of the folder on the right, and
 //! both are zoomed and moved together.

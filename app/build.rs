@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Puts the icon and version details inside the Windows program, and makes it load FFmpeg only
 //! when a video or sound is opened.
@@ -20,7 +20,7 @@ fn main() {
         .set("CompanyName", "StackBase, Inc.")
         .set(
             "LegalCopyright",
-            "Copyright © 2026 StackBase Inc. All rights reserved.",
+            "Copyright © 2026 StackBase Inc. GPL-3.0-only.",
         )
         .compile_for("medium")
         .expect("embed the icon");

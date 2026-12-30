@@ -1,4 +1,4 @@
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 # libass, which the program loads while it runs, for Macs with Apple silicon.
 set(VCPKG_TARGET_ARCHITECTURE arm64)
 set(VCPKG_CRT_LINKAGE dynamic)

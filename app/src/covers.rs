@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The pictures on the cards of the start page: a picture itself, a moment of a video, or the cover
 //! of a song. Each is made on a thread of its own, kept in memory and nowhere else.

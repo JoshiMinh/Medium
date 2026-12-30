@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Rebuilds crates/render/src/gpu/shaders.bin. Run it after changing a shader or updating wgpu or
 //! Slint. It draws the whole interface, because Slint makes its shaders when it needs them.

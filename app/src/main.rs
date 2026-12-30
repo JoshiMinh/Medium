@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 // Without this, Windows opens a console beside the window. Output still reaches a pipe or file.
 #![windows_subsystem = "windows"]

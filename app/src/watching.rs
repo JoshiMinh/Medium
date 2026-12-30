@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The thread that decodes video. While the window is hidden it only keeps the packets since the
 //! last keyframe, so decoding can go on from where playback is once someone looks again.

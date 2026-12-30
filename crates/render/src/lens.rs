@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Where a picture lies in the window: fitted, or enlarged and moved, and turned. The renderer and
 //! the interface both ask here, so what is drawn and what is written about it agree.

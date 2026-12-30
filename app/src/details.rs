@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The panel about the open file. A picture is read on a thread of its own, because it may be on
 //! a slow drive. Video and music were looked at when they opened.

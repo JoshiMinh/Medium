@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! A list of jobs that are done one at a time, such as conversions. It only keeps track: whoever
 //! owns it does the work and says how that goes.

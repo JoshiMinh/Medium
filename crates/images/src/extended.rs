@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The picture formats that need more than handing the file to `image`: cursors, DDS textures,
 //! PCX, JPEG 2000, and pictures with linear light (OpenEXR and Radiance HDR).

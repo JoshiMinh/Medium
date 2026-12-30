@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! What the releases on GitHub say about newer versions. Nothing here touches the network.
 
@@ -23,6 +23,8 @@ pub enum Status {
     Unknown,
     /// This system can't update.
     Unsupported,
+    /// The Microsoft Store updates this copy.
+    Store,
     Checking,
     UpToDate,
     /// A newer version that this copy can't install by itself.

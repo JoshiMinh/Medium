@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 #
 # Builds the preview for Linux, an AppImage and a tar.gz, and leaves them in target/package. Needs
 # the FFmpeg of build-ffmpeg.sh, libass as the system installs it (Debian and Ubuntu: libass9),
@@ -38,6 +38,7 @@ cp -L "$libass" "$folder/lib/libass.so.9"
 unibreak=$(ldd "$libass" | awk '/libunibreak/ { print $3; exit }')
 if [ -n "$unibreak" ]; then cp -L "$unibreak" "$folder/lib/"; fi
 
+cp LICENSE "$folder/share/licences/medium.txt"
 cp "$FFMPEG_DIR/LICENSE.txt" "$folder/share/licences/ffmpeg.txt"
 cp "$FFMPEG_DIR"/licences/*.txt "$folder/share/licences/"
 cp crates/ui/ui/fonts/LICENSE.txt "$folder/share/licences/inter.txt"

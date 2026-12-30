@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The interface: what lies over the picture, and what the user does with it. The only crate that
 //! uses Slint.
@@ -123,6 +123,10 @@ fn update_words(status: &Status, automatic: bool) -> (String, &str, &str) {
     let (text, (label, command)) = match status {
         Status::Unknown => (i18n::tr("Not checked yet").into(), check),
         Status::Unsupported => (i18n::tr("Updates work only on Windows").into(), ("", "")),
+        Status::Store => (
+            i18n::tr("The Microsoft Store keeps it up to date").into(),
+            ("", ""),
+        ),
         Status::Checking => (i18n::tr("Checking for updates…").into(), ("", "")),
         Status::UpToDate => (i18n::trf("{} is up to date", &[&PRODUCT_NAME]), check),
         Status::Available(version) => (

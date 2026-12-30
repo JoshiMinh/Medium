@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! What a picture file says about itself: the Exif notes of the camera, its size in pixels and in
 //! bytes. Only the file is read. A place stays a pair of numbers, which nobody looks up.

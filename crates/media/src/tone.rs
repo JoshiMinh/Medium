@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! HDR for still pictures made on the CPU, such as those of the seek bar. Playing video does the
 //! same on the GPU (`video.wgsl` of `medium-render`), so both must change together.

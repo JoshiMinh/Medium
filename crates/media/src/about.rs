@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! What a file is made of, for someone who wants to know why it plays badly or not at all. The
 //! values come from the file, which may be damaged, so anything can be missing.

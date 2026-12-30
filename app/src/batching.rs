@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The page that converts many files: which files, what becomes of them, and the presets that
 //! keep such choices. One batch holds one kind, so that one set of choices fits all of it.

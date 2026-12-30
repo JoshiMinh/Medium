@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Night mode: quiet sound gets louder and loud sound softer, so speech can be heard without
 //! effects waking anyone.

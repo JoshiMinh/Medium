@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Turns the bytes of a text file into text. Many old subtitles and playlists don't say how they are
 //! encoded.

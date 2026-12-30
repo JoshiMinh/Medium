@@ -72,7 +72,7 @@ export default defineConfig({
         { label: 'How to', items: [{ slug: 'docs/trim-video' }, { slug: 'docs/jpeg-xl-avif' }] },
         {
           label: 'Look up',
-          items: [{ slug: 'docs/formats' }, { slug: 'docs/limits' }, { slug: 'docs/questions' }],
+          items: [{ slug: 'docs/formats' }, { slug: 'docs/limits' }, { slug: 'docs/questions' }, { slug: 'docs/privacy' }, { slug: 'docs/signing' }],
         },
         { label: 'Develop', items: [{ slug: 'docs/build' }] },
       ],

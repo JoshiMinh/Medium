@@ -1,4 +1,4 @@
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 #
 # Runs the tests as a build server can: GitHub's Windows runners have no GPU and no sound device.
 # The app draws with Windows' software renderer, which is far too slow to play video on time, and

@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The same change to many files: `--out-dir` in place of `-o`, and `*` in names, which the
 //! terminals of Windows leave to the program.

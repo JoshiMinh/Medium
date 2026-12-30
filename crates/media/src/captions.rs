@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Closed captions that travel inside the video pictures, as A53 data. `Frame::captions` gives the
 //! bytes of a picture, and FFmpeg's decoder turns them into the text on the screen.

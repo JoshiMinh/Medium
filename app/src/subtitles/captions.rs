@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The closed captions of the open video. The video thread hands over what each decoded picture
 //! carries, whether or not the captions are visible, so that they are there once chosen.

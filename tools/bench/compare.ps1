@@ -1,4 +1,4 @@
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 #
 # Compares Medium, mpv and Windows Photos on the same files: how long until the window shows, how
 # much memory is used and how much processor. Close all three first, and other programs too.

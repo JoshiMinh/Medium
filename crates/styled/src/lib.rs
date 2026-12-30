@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Draws SubStation subtitles, with their fonts, places, movements and drawings. The only crate
 //! that uses libass.

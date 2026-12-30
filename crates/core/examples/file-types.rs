@@ -1,10 +1,13 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Prints the `[Registry]` section of the Windows installer, which offers Medium for the core
 //! extensions of the format registry. `packaging/windows/build.ps1` runs it.
 //!
 //! Windows does not let an installer make a program the default. These entries make Medium show up
 //! under "Open with" and in the Default apps settings, where the user chooses it.
+//!
+//! With the argument `store`, it prints instead the file types of the manifest of the Microsoft
+//! Store package, for `packaging/windows/store.ps1`.
 //!
 //! With the argument `desktop`, it prints instead the entry by which the desktops of Linux show
 //! Medium and offer it for its files. `packaging/unix/package-linux.sh` runs it.
@@ -20,6 +23,10 @@ const WINDOWS_PICTURES: &str = "{{C7657C4A-9F68-40fa-A4DF-96BC08EB3551}";
 fn main() {
     if std::env::args().any(|argument| argument == "desktop") {
         desktop_entry();
+        return;
+    }
+    if std::env::args().any(|argument| argument == "store") {
+        store_types();
         return;
     }
     let name = PRODUCT_NAME;
@@ -105,6 +112,28 @@ fn main() {
             let supported = format!(r"{application}\SupportedTypes");
             value(&supported, &dotted, &quoted(""), "");
         }
+    }
+}
+
+/// One association for each kind, as a package may name an extension only once.
+fn store_types() {
+    for (kind, id) in [
+        (Kind::Video, "video"),
+        (Kind::Audio, "audio"),
+        (Kind::Picture, "picture"),
+    ] {
+        println!(r#"<uap:Extension Category="windows.fileTypeAssociation">"#);
+        println!(r#"  <uap:FileTypeAssociation Name="medium-{id}">"#);
+        println!(r"    <uap:Logo>assets\FileLogo.png</uap:Logo>");
+        println!("    <uap:SupportedFileTypes>");
+        for format in FORMATS.iter().filter(|format| format.kind == kind) {
+            for extension in format.core {
+                println!("      <uap:FileType>.{extension}</uap:FileType>");
+            }
+        }
+        println!("    </uap:SupportedFileTypes>");
+        println!("  </uap:FileTypeAssociation>");
+        println!("</uap:Extension>");
     }
 }
 

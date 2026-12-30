@@ -57,11 +57,57 @@ Build the installer and the portable zip first (`packaging/windows/build.ps1`), 
 |---|---|---|---|
 | ☐ | 4.1 Complete the About page in the settings with all licences. It has Slint's notice and names the main libraries | C | It lists every shipped library; `cargo deny` passes |
 | ☐ | 4.2 Automatic updates | C | An older build updates itself to a newer one |
-| ☐ | 4.3 Signing. The owner gets the certificate; then the release signs the installer and the program | O, then C | Windows shows the publisher's name |
+| ☐ | 4.3 Signing, through [SignPath Foundation](#signpath) | O, then C | The installer and the program are signed; Windows shows SignPath Foundation as the publisher |
 | ☐ | 4.4 winget. Submitted only after the owner agrees | C+O | `winget install` works |
 | ☐ | 4.5 Name trademark check | O | **Blocks a public release** ([plan, section 9](PLAN.md#9-legal-and-naming)) |
 | ☐ | 4.6 HEVC and HEIC patent review, and the same check for other codecs and encoders | O | **Blocks a public release** |
 | ☐ | 4.7 macOS and Linux versions. Releases build previews (`packaging/unix`), which nobody has tried on a real desktop. Needs a Mac and a Linux machine with AMD or Intel graphics | O, then C | Both build, open the core formats and pass the tests |
+
+## Publishing
+
+Why: the installer is unsigned and new, so Windows SmartScreen says "Unknown publisher". As of 2026-12-30; check the linked terms again before applying.
+
+### Microsoft Store
+
+Free for [individuals](https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-registration-for-individual-developers-on-microsoft-store/) and [companies](https://blogs.windows.com/windowsdeveloper/2026/05/07/publish-to-microsoft-store-as-a-company-now-with-free-registration-and-faster-onboarding/). The Store signs the package, so Store installs show no warning. The GitHub installer still does.
+
+Ready: `packaging/windows/store.ps1` builds the `.msix`, the Store copy does not update itself, and there is a [privacy page](../web/src/content/docs/docs/privacy.md). The package has not been installed or run yet. It has no thumbnails, "Quick preview" or `medium` command. The commands are in [packaging](../packaging/README.md#microsoft-store).
+
+| | Step | Who |
+|---|---|---|
+| ☐ | Finish 4.5 and 4.6 first (name and codec patents) | O |
+| ☐ | Register in [Partner Center](https://storedeveloper.microsoft.com) and pass the identity check | O |
+| ☐ | Reserve the name; have a second choice, as "Medium" may be taken | O |
+| ☐ | Build with the values of "Product identity", install the package and try it | C+O |
+| ☐ | Publish the privacy page (push `main`), upload, explain `runFullTrust`, submit | O |
+
+Each release is a new upload by hand.
+
+### SignPath
+
+Free signing for open-source projects ([terms](https://signpath.org/terms.html)). Medium is GPL-3.0-only and has a [code signing policy](../web/src/content/docs/docs/signing.md).
+
+It may be refused: the project is new, and Slint is also sold commercially, which the terms do not allow in any component. Name Slint in the application. The publisher shown is SignPath Foundation, not StackBase.
+
+| | Step | Who |
+|---|---|---|
+| ☐ | Commit and push the licence and the policy page | C+O |
+| ☐ | Turn on two-factor authentication on GitHub | O |
+| ☐ | Publish a release under the GPL, such as 1.2.0 | O |
+| ☐ | Apply at [signpath.org/apply](https://signpath.org/apply) | O |
+| ☐ | If accepted: add "Free code signing provided by SignPath.io, certificate by SignPath Foundation", with both links, to the policy page | C |
+| ☐ | If accepted: sign in the release workflow, the program before the installer is built and the installer after. Each request is approved by hand | C |
+
+### Scoop
+
+Works now, from this repository's own bucket. The release workflow updates `bucket/medium.json` on `main`, so there is nothing to send. It names the licence "Freeware" until the next release.
+
+```powershell
+scoop bucket add medium https://github.com/JoshiMinh/Medium
+scoop install medium/medium
+```
+
+The official Scoop buckets are a separate submission with their own acceptance rules, not looked into yet.
 
 ## Finished when
 

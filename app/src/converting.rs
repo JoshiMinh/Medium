@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The queue of conversions. It does one at a time on a thread of its own, and goes on when the
 //! panel closes or another file opens.

@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Where the decoders, the render thread and the window meet. Each holds the lock for only a
 //! moment, so none of them waits for another's work.

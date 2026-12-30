@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! What every output does in its callback: takes samples from the timeline and applies night mode
 //! and the volume. It never allocates, locks or does I/O.

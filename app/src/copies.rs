@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Files that exist only to be pasted. Each copy gets a folder of its own, so that the file can
 //! have a name that reads well. A later start removes them, but not so soon that a file which is

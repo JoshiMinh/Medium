@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Rules from the plan that the compiler can't check.
 
@@ -15,7 +15,7 @@ const OS_CODE: &[&str] = &[
     "tools/bench/src/process.rs",
 ];
 
-const COPYRIGHT: &str = "// Copyright © 2026 StackBase Inc. All rights reserved.";
+const COPYRIGHT: &str = "// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only";
 
 fn sources() -> Vec<(String, String)> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");

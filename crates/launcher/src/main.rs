@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! `medium.com` on Windows, beside `medium.exe`. A terminal does not wait for a program with a
 //! window, so it can't tell when a tool is done or whether it failed. This one has no window, is

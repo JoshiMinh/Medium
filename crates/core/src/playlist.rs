@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Reads playlists. Anyone can write one, so nothing here may fail on strange contents. What makes
 //! no sense is left out.

@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Shows the pictures of the folder or playlist one after another. Each stays for the time that the
 //! user set, counted from when it is visible.

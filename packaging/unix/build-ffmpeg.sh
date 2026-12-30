@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 #
 # The same FFmpeg as packaging/windows/build-ffmpeg.ps1, for Linux and macOS: LGPL, shared, with
 # decoders, without filters, devices or network, and with only the encoders and muxers that cutting

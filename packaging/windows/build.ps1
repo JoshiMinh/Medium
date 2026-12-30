@@ -1,4 +1,4 @@
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 #
 # Builds the Windows installer and the portable zip, and leaves them in target\package.
 # Needs what the README lists for running the app, and Inno Setup 6.3 or later.
@@ -49,6 +49,9 @@ foreach ($name in 'avutil', 'swresample', 'swscale', 'avcodec', 'avformat') {
 $notice = "$env:FFMPEG_DIR\LICENSE.txt"
 if (Test-Path $notice) { Copy-Item $notice "$folder\licences\ffmpeg.txt" }
 else { Write-Warning "No LICENSE.txt in FFMPEG_DIR: the package has no FFmpeg licence." }
+
+# The licence of Medium itself.
+Copy-Item "$root\LICENSE" "$folder\licences\medium.txt"
 
 # The font of the interface, which is built into the program.
 Copy-Item "$root\crates\ui\ui\fonts\LICENSE.txt" "$folder\licences\inter.txt"

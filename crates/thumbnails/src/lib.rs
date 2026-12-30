@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Draws the thumbnails that Windows Explorer shows for SVG files, which Windows can't do itself.
 //! Explorer loads this DLL into a helper process of its own, so a fault here does not take Explorer

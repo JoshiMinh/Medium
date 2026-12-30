@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Keeps the media keys, the overlay of the system and the taskbar up to date, and does what is
 //! pressed there.

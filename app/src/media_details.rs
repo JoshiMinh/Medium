@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! What a video or music file is made of, and why some of it can't be played. Gathered when the
 //! file opens, and told to the user in the details panel, in a note, or instead of the file.

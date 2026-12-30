@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 #
 # Builds the preview for macOS, the app in a disk image, for the processor of this Mac, and leaves
 # it in target/package. Needs the FFmpeg of build-ffmpeg.sh, vcpkg with VCPKG_ROOT set (libass is
@@ -46,6 +46,7 @@ test -e "$app/Contents/Frameworks/libass.9.dylib"
 
 cp assets/medium.icns "$app/Contents/Resources/"
 licences="$app/Contents/Resources/licences"
+cp LICENSE "$licences/medium.txt"
 cp "$FFMPEG_DIR/LICENSE.txt" "$licences/ffmpeg.txt"
 cp "$FFMPEG_DIR"/licences/*.txt "$licences/"
 cp crates/ui/ui/fonts/LICENSE.txt "$licences/inter.txt"

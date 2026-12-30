@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Converts video and sound: decodes on the CPU and encodes anew. Which encoders are there depends
 //! on how FFmpeg was built. None of them is for a format with patents to license: AV1, Opus, MP3,

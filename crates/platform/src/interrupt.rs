@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Ctrl+C in a terminal. The first press asks the work to stop, so that it can tidy up. A second
 //! one ends the program at once.

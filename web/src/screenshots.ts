@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 // The screenshots that are there, by file name without its ending.
 import type { ImageMetadata } from 'astro';
 

@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The settings registry: everything a user can set, with its limits and usual values. The settings
 //! file, the settings page and the command line all read it.

@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Names for sound tracks and subtitles. The user's choice is remembered by name, because the next
 //! file has them in other places.

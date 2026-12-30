@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The window's surface. Belongs to the render thread: setting it up can take 200 ms when the
 //! display is attached to another GPU.

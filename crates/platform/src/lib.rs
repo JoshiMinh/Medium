@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Everything that differs between operating systems. Each one implements `Platform`, and the
 //! rest of the app only sees `Os`.
@@ -80,6 +80,17 @@ pub type SoundFill = Box<dyn FnMut(&mut [f32], std::time::Duration) + Send>;
 
 /// A file of this name beside the program makes it portable.
 pub const PORTABLE_MARK: &str = "portable.txt";
+
+/// A file of this name beside the program marks the package of the Microsoft Store, which the Store
+/// keeps up to date (packaging\windows\store.ps1).
+const STORE_MARK: &str = "store.txt";
+
+/// Whether this copy came from the Microsoft Store.
+pub fn is_from_store() -> bool {
+    let program = std::env::current_exe().ok();
+    let folder = program.as_deref().and_then(Path::parent);
+    folder.is_some_and(|folder| folder.join(STORE_MARK).is_file())
+}
 
 /// Where a portable program keeps what it remembers, beside itself.
 const PORTABLE_DATA: &str = "data";

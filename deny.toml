@@ -10,15 +10,15 @@ targets = [
 all-features = false
 
 [licenses]
-# Anything else fails, which includes GPL and AGPL. Add a licence only after reading it.
+# Medium is GPL-3.0-only, so each must be compatible with that. Anything else fails, which includes
+# AGPL. Add a licence only after reading it.
 allow = [
     "Apache-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
-    # Slint may be used under GPL, this licence, or a paid one. We use this one. It asks for a
-    # visible notice in the app or on its download page.
-    "LicenseRef-Slint-Royalty-free-2.0",
+    # For Slint, which may be used under this, a royalty-free licence, or a paid one.
+    "GPL-3.0-only",
     "MIT",
     "Unicode-3.0",
     "Zlib",

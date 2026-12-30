@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Writes a file from the compressed data of another one: a part of it, or some of its streams.
 //! Nothing is decoded or encoded, so no quality is lost, and a part can only start on a keyframe.

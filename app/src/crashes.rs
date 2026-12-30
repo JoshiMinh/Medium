@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! A local record of what went wrong badly: panics, and a GPU that stopped. It is a text file
 //! beside the settings, and nothing of it is sent anywhere. Also keeps a panic of one job from

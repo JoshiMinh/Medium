@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The choices for converting many files, saved under names. They are tables of the settings file,
 //! each under `[[presets]]`.

@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! DX12. Uses two additions to wgpu that are described in third_party/README.md: opening one GPU
 //! instead of all, and shaders compiled in advance.

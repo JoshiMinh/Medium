@@ -123,7 +123,7 @@ third_party/  patched crates and their reasons
 
 **One source for each fact:** the format registry (`crates/core/src/formats.rs`), the command registry (`commands.rs`), the settings schema (`settings.rs`), design tokens and one translation file for each language.
 
-**Code rules:** OS code only in `platform` and the named backends (`app/tests/source_rules.rs`); one library per job; no GPL or AGPL (`cargo deny`); no copied code; new files carry the StackBase copyright line; tests never open a visible window or take focus.
+**Code rules:** OS code only in `platform` and the named backends (`app/tests/source_rules.rs`); one library per job; only licences that GPL-3.0 can include, and no AGPL (`cargo deny`); no copied code; new files carry the StackBase copyright line; tests never open a visible window or take focus.
 
 **Hardware decoding:** Windows D3D12VA on the renderer's device, then D3D11VA, then software. macOS VideoToolbox to Metal (not proven in wgpu). Linux VA-API, or Vulkan Video on NVIDIA. A decoder error moves to the next without stopping playback. Decoding and drawing use the same GPU.
 
@@ -242,7 +242,7 @@ Not legal advice. **Blocker** means needed before public release.
 | Redesign before macOS and Linux? | Yes, but keep every change building on all three | settled: the interface is rebuilt |
 | Left and Right for video | Change files; A and D jump (built) | settled |
 | Video conversion in 1.0 | Trim without re-encoding in 1.0, conversion after | settled: the roadmap has conversion |
-| Source licence | Proprietary freeware, per StackBase policy | before the repository is public |
+| Source licence | GPL-3.0-only | decided 2026-12-29 |
 | Oldest systems | Windows 10 22H2, macOS 13, current Ubuntu LTS and Fedora | Roadmap step 4.7 |
 | Test hardware | A Mac, a Linux machine with AMD or Intel graphics | Roadmap step 4.7 |
 | Product name | Working name for now | before release |

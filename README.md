@@ -41,6 +41,8 @@ scoop bucket add medium https://github.com/JoshiMinh/Medium
 scoop install medium/medium
 ```
 
+See the [code signing policy](https://joshiminh.github.io/Medium/docs/signing/).
+
 Older versions are on the [Releases page](https://github.com/JoshiMinh/Medium/releases). Releases may also carry untested previews for Linux and macOS.
 
 ## Build from source
@@ -68,4 +70,4 @@ To build the installer, see the scripts in [packaging/windows](packaging/windows
 
 ## Licence
 
-Not yet decided. Releases include FFmpeg under the LGPL.
+Medium is free software under the [GNU General Public License, version 3](LICENSE). Releases include FFmpeg under the LGPL and other libraries under their own licences, which are in the `licences` folder of the program.

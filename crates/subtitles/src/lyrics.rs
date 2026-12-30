@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The words of a song: from an `lrc` file, or from the file's tags, which can hold the same
 //! format or plain text.

@@ -1,4 +1,4 @@
-# Copyright © 2026 StackBase Inc. All rights reserved.
+# Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 # Vietnamese. One line for each text: the interface and the Rust code both read this file.
 msgid ""
 msgstr ""
@@ -1014,8 +1014,8 @@ msgstr "Kết quả tìm kiếm"
 msgid "Version {}"
 msgstr "Phiên bản {}"
 
-msgid "All rights reserved."
-msgstr "Bảo lưu mọi quyền."
+msgid "Free software under the GNU GPL, version 3."
+msgstr "Phần mềm tự do theo giấy phép GNU GPL, phiên bản 3."
 
 msgid "Built with"
 msgstr "Được xây dựng với"
@@ -1094,6 +1094,9 @@ msgstr "Chưa kiểm tra"
 
 msgid "Updates work only on Windows"
 msgstr "Chỉ cập nhật được trên Windows"
+
+msgid "The Microsoft Store keeps it up to date"
+msgstr "Microsoft Store tự cập nhật ứng dụng"
 
 msgid "Checking for updates…"
 msgstr "Đang kiểm tra bản cập nhật…"

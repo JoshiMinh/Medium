@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! The history file and that of the bookmarks: read at the start and before a file opens, and
 //! written on a thread of its own a moment after something happened. Several windows share it, so

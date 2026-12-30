@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Formats that write a line with two times and then the text: SubRip (srt), WebVTT (vtt) and the
 //! one of YouTube (sbv).

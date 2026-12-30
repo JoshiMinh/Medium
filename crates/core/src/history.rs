@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! What was shown before: where to go on with it, and what the start page offers. Only the rules and
 //! the format of the file. The app reads and writes it.

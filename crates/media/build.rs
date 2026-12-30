@@ -1,4 +1,4 @@
-// Copyright © 2026 StackBase Inc. All rights reserved.
+// Copyright © 2026 StackBase Inc. SPDX-License-Identifier: GPL-3.0-only
 
 //! Generates the FFmpeg bindings. FFMPEG_DIR must point at an LGPL shared build with headers.
 
