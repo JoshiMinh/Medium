@@ -271,10 +271,13 @@ component PictureEditor inherits Rectangle {
         y: 12px;
         width: root.side;
         height: root.height - 24px;
-        border-radius: 16px;
+        border-radius: Look.radius-large;
         border-width: 1px;
-        border-color: Look.line;
-        background: Look.back;
+        border-color: Look.edge;
+        background: Look.overlay;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Look.shadow-deep;
         clip: true;
         Flickable {
             x: 0;
@@ -395,10 +398,13 @@ component TrimEditor inherits Rectangle {
         y: parent.height - self.height - 20px;
         width: min(960px, parent.width - 24px);
         height: 208px;
-        border-radius: 16px;
+        border-radius: Look.radius-large;
         border-width: 1px;
-        border-color: Look.line;
-        background: Look.back;
+        border-color: Look.edge;
+        background: Look.overlay;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Look.shadow-deep;
         TouchArea {
             scroll-event => { accept }
         }
@@ -638,10 +644,13 @@ component ConvertEditor inherits Rectangle {
         height: min(head.preferred-height + body.preferred-height + foot.preferred-height, parent.height - 24px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2 + (1 - root.come) * 10px;
-        border-radius: 16px;
+        border-radius: Look.radius-large;
         border-width: 1px;
-        border-color: Look.line;
-        background: Look.back;
+        border-color: Look.edge;
+        background: Look.overlay;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Look.shadow-deep;
         clip: true;
         head := Header {
             y: 0;
@@ -752,10 +761,13 @@ component BatchEditor inherits Rectangle {
         height: parent.height - 24px;
         x: (parent.width - self.width) / 2;
         y: 12px + (1 - root.come) * 10px;
-        border-radius: 16px;
+        border-radius: Look.radius-large;
         border-width: 1px;
-        border-color: Look.line;
-        background: Look.back;
+        border-color: Look.edge;
+        background: Look.overlay;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Look.shadow-deep;
         clip: true;
         head := Header {
             y: 0;

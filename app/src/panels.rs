@@ -609,8 +609,10 @@ impl App {
                 let keyframes = has_picture.then(|| {
                     let (ask, asked) = channel::<f64>();
                     let file = path.clone();
+                    let scale = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
+                    let width = (f64::from(FRAME_WIDTH) * scale).round() as u32;
                     std::thread::spawn(move || {
-                        let Ok(mut shots) = Shots::open(&file, FRAME_WIDTH) else {
+                        let Ok(mut shots) = Shots::open(&file, width) else {
                             return;
                         };
                         let mut shot_at = |time: f64| {

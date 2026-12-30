@@ -873,6 +873,11 @@ impl Interface {
         self.canvas.draw()
     }
 
+    /// Gives back the textures that are drawn into. The next drawing makes new ones.
+    pub fn rest(&self) {
+        self.canvas.rest();
+    }
+
     /// Whether everything has faded out, so there is nothing to lay over the picture.
     pub fn is_invisible(&self) -> bool {
         let main = &self.main;

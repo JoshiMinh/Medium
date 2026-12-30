@@ -946,9 +946,11 @@ impl App {
             (Some(time), Some(path)) if self.has_video() => {
                 let events = self.events.clone();
                 let time = self.start() + time;
-                self.previews.point(&path, time, move |file, picture| {
-                    let _ = events.send_event(Event::Preview(file, picture));
-                });
+                let scale = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
+                self.previews
+                    .point(&path, time, scale, move |file, picture| {
+                        let _ = events.send_event(Event::Preview(file, picture));
+                    });
             }
             _ => self.previews.leave(),
         }

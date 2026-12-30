@@ -133,6 +133,12 @@ jobs:
           # A warning there is a lack that a release must not have.
           if (-not (Test-Path target\package\Medium\ass-9.dll)) { throw 'libass is missing.' }
 
+      - name: Say how large the files are
+        shell: pwsh
+        run: |
+          Get-ChildItem target\package\Medium\*, target\package\Medium-* -File |
+              ForEach-Object { '{0,12} {1}' -f $_.Length, $_.Name }
+
       - uses: actions/upload-artifact@v7
         with:
           name: installer
@@ -243,6 +249,11 @@ jobs:
       - name: Build the AppImage and the tar.gz
         run: bash packaging/unix/package-linux.sh
 
+      - name: Say how large the files are
+        run: |
+          find target/package/Medium-*-linux-x86_64/bin target/package/Medium-*-linux-x86_64/lib \
+              target/package/*-preview.* -type f -exec stat -c '%12s %n' {} +
+
       - uses: actions/upload-artifact@v7
         with:
           name: linux
@@ -309,6 +320,11 @@ jobs:
 
       - name: Build the disk image
         run: bash packaging/unix/package-macos.sh
+
+      - name: Say how large the files are
+        run: |
+          find target/package/dmg/Medium.app target/package/*-preview.dmg -type f \
+              -exec stat -f '%12z %N' {} +
 
       - name: Keep libass
         if: steps.libass.outputs.cache-hit != 'true'

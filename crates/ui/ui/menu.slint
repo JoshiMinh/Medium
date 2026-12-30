@@ -19,7 +19,7 @@ component Entry inherits Pressable {
     label: root.text;
     height: 40px;
     frame: 0px;
-    border-radius: 8px;
+    border-radius: Look.radius;
     background: root.chosen ? Look.hover : self.usual-background;
     HorizontalLayout {
         padding-left: 10px;
@@ -28,6 +28,8 @@ component Entry inherits Pressable {
         Words {
             width: 12px;
             text: root.chosen ? "\u{25cf}" : "";
+            // Cut off rather than turned into dots where the sign is wider than its place.
+            overflow: clip;
             color: Look.accent;
         }
         Words {
@@ -76,13 +78,15 @@ export component TrackMenu inherits Rectangle {
     opacity: root.come;
     /// How far below its place it still is.
     out property <length> rise: (1 - root.come) * 8px;
-    border-radius: 16px;
+    border-radius: Look.radius-large;
     border-width: 1px;
-    border-color: Look.line;
-    background: Look.back;
+    border-color: Look.edge;
+    background: Look.overlay;
     clip: true;
-    drop-shadow-blur: 24px;
-    drop-shadow-color: #00000059;
+    drop-shadow-blur: 32px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: Look.shadow-deep;
+    transform-scale: 0.96 + 0.04 * root.come;
 
     TouchArea { }
     Flickable {

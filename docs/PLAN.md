@@ -133,8 +133,8 @@ third_party/  patched crates and their reasons
 
 - **Content first:** the window is the video or picture; controls are a floating bar, at most 880 wide, that fades. No permanent sidebar or ribbon.
 - **One window that adapts:** video gets a seek bar with thumbnails, music cover art, waveform and queue, pictures a filmstrip and zoom.
-- **Native:** Mica on Windows 11, vibrancy on macOS, plain surfaces on Linux; system accent, light and dark.
-- **Two levels of settings.** Motion under 200 ms that never delays an action and respects reduced motion.
+- **Look:** layered surfaces with soft shadows and a glow from the artwork, the same on every system; system accent, light and dark. High contrast stays flat.
+- **Two levels of settings.** Motion under 300 ms that never delays an action and respects reduced motion.
 - **Accessible:** full keyboard use, screen reader labels, high contrast, scaling to 200%.
 - **First start** opens to a drop area with recent files. No tour, no sign-in.
 
@@ -204,9 +204,12 @@ Last full benchmark: 2026-12-23, release build, 1280x720 off-screen, computer 29
 | Memory, idle | under 100 MB | **103 MB** | **178 MB** |
 | Memory, 1080p60 | under 200 MB | 166 MB | **265 MB** |
 | Sound and picture apart | 20 ms | 3 to 20 ms | 4 to 7 ms |
-| Installer | under 40 MB | 18.1 MB 49.6 MB before the trimmed FFmpeg | |
+| Installer | under 40 MB | 23.8 million bytes (2026-12-30); 49.6 MB before the trimmed FFmpeg | |
 | Processes left when closed | none | none | |
 
+- **Memory (2026-12-30, Windows, NVIDIA, private memory, not measured like the table):** with graphics memory reserved in 8 MB blocks, the start page went from about 210 to 185 MB and a 1080p video from 346 to 324 MB. Giving back the drawing textures after 2 s without a drawing saves 31 to 66 MB of graphics memory in a 4K window, nothing at 1080p. `desired_maximum_frame_latency = 1` was rejected: Intel dropped frames at 4K.
+- **Program size (2026-12-30, Windows build of the CI):** `opt-level = "s"` for the app, its interface, text, graphics and window libraries took `medium.exe` from 36,359,680 to 30,437,888 bytes. **Its effect on start time and dropped frames is not checked yet.** Large icon pictures stored as PNG had saved 323 KB.
+- **Not kept:** FFmpeg without dxva2 and libaom's decoder. Its five libraries came to 34,867,200 bytes on Windows, only 319,488 fewer than in 1.1.0.
 - **Start time is mostly the driver:** creating the first DirectX 12 device takes about 0.25 s on NVIDIA, also in an empty program. The GPU already opens before the window.
 - **Filmstrip (2026-12-27, before `smaller-installer`):** 11 thumbnails of 24 MP photos in 3.0 s without stored previews, 0.65 s with; next picture 5 to 9 ms slower meanwhile.
 - **Not measured:** first start after booting, a real display, a 4K window, camera photos, folders with thousands of files, network drives, macOS and Linux.

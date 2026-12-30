@@ -15,10 +15,14 @@ export component Rename inherits Rectangle {
     opacity: root.come;
     /// How far below its place it still is.
     out property <length> rise: (1 - root.come) * 10px;
-    border-radius: 12px;
+    border-radius: Look.radius-large;
     border-width: 1px;
-    border-color: Look.line;
-    background: Look.back;
+    border-color: Look.edge;
+    background: Look.overlay;
+    drop-shadow-blur: 48px;
+    drop-shadow-offset-y: 18px;
+    drop-shadow-color: Look.shadow-deep;
+    transform-scale: 0.96 + 0.04 * root.come;
 
     // Clicks beside the field and the buttons must not reach what lies below.
     TouchArea { }
@@ -34,7 +38,7 @@ export component Rename inherits Rectangle {
         }
         Rectangle {
             height: 40px;
-            border-radius: 8px;
+            border-radius: Look.radius-small;
             border-width: 2px;
             border-color: Look.accent;
             background: Look.panel;

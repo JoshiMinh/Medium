@@ -161,6 +161,14 @@ impl Canvas {
         Ok(Some(texture))
     }
 
+    /// Lets go of both textures. The one that is on screen stays until the screen lets go of it.
+    pub fn rest(&self) {
+        self.spare.take();
+        self.shown.take();
+        // Frees them now. Without a new drawing nothing else would.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+    }
+
     fn new_texture(&self, size: wgpu::Extent3d) -> Layer {
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("interface"),

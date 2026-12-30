@@ -46,6 +46,9 @@ const PIXEL_STEPS: (f64, f64) = (0.033, 0.25);
 /// If the position doesn't move yet, look again after this time for the next subtitle.
 const SUBTITLE_STEP: Duration = Duration::from_millis(4);
 
+/// After this long without a drawing, the interface gives back the memory it draws into.
+const REST_AFTER: Duration = Duration::from_secs(2);
+
 /// What the interface shows, except the position, which it asks the stage for.
 #[derive(Clone, PartialEq)]
 pub struct State {
@@ -306,6 +309,8 @@ struct Drawer<'a, R> {
     /// The stage has something from us to lay over the picture.
     covers: bool,
     drawn: Option<Instant>,
+    /// Nothing was drawn for a while, so the textures are given back.
+    resting: bool,
     /// The position where the subtitles change next, during playback.
     subtitles_due: Option<f64>,
 }
@@ -334,6 +339,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             cursor: Cursor::Arrow,
             covers: false,
             drawn: None,
+            resting: false,
             subtitles_due: None,
         }
     }
@@ -605,6 +611,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             return Ok(Some(now + SHORTEST_STEP));
         }
         let layer = self.interface.draw()?;
+        let drew = layer.is_some();
         if layer.is_some() && self.drawn.replace(now).is_none() {
             (self.report)(Report::Drawn(Instant::now()));
         }
@@ -618,6 +625,13 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
         } else if layer.is_some() {
             self.covers = true;
             self.stage.cover(layer);
+        }
+        self.resting &= !drew;
+        let rests_at = self.drawn.filter(|_| !self.resting);
+        let mut rests_at = rests_at.map(|drawn| drawn + REST_AFTER);
+        if rests_at.is_some_and(|time| time <= now) {
+            self.interface.rest();
+            (self.resting, rests_at) = (true, None);
         }
         let step = state.duration.filter(|_| awake && state.playing);
         let step = step.map(|duration| {
@@ -644,6 +658,7 @@ impl<'a, R: Fn(Report)> Drawer<'a, R> {
             hides_at.filter(|_| awake),
             next_subtitle,
             note.map(|(_, until)| *until),
+            rests_at,
         ];
         Ok(changes.into_iter().flatten().min())
     }

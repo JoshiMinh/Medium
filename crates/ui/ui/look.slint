@@ -9,24 +9,47 @@ export global Look {
     /// No motion if the system asks for it.
     in property <bool> motion: true;
 
-    out property <color> back: contrast ? #000000 : dark ? #18181b : #fafafa;
-    out property <color> panel: contrast ? #000000 : dark ? #27272a : #ececef;
-    out property <color> line: contrast ? #ffffff : dark ? #3f3f46 : #d4d4d8;
+    /// The colour of the cover of the open song, or transparent.
+    in property <color> artwork: transparent;
+    /// What glows behind a page: the colour of its artwork, or else the accent.
+    out property <color> tint: artwork.alpha > 0 ? artwork : accent;
+
+    // Three surfaces, each above the one before.
+    out property <color> back: contrast ? #000000 : dark ? #0f0f13 : #f4f4f6;
+    out property <color> panel: contrast ? #000000 : dark ? #1d1d23 : #ffffff;
+    out property <color> overlay: contrast ? #000000 : dark ? #26262d : #ffffff;
+    out property <color> line: contrast ? #ffffff : dark ? #34343d : #dcdce1;
+    /// The faint outline of a surface.
+    out property <color> edge: contrast ? #ffffff : dark ? #ffffff14 : #18181b17;
     out property <color> ink: contrast ? #ffffff : dark ? #fafafa : #18181b;
     out property <color> quiet: contrast ? #ffffff : dark ? #b4b4bc : #52525b;
     /// Places that the user marked, unlike anything else on the seek bar.
     out property <color> bookmark: contrast ? #00ffff : dark ? #fbbf24 : #b45309;
     /// The part of a slider that is not filled. Also visible over pictures.
     out property <color> track: contrast ? #ffffff99 : dark ? #fafafa57 : #18181b38;
-    out property <color> hover: ink.with-alpha(14%);
-    out property <color> press: ink.with-alpha(24%);
+    out property <color> hover: ink.with-alpha(12%);
+    out property <color> press: ink.with-alpha(22%);
     out property <color> shade: #09090bdb;
     /// What floating controls and panels lie on.
-    out property <color> dock: contrast ? #000000 : dark ? #18181bf0 : #fffffff2;
+    out property <color> dock: contrast ? #000000 : dark ? #1d1d23f0 : #fffffff2;
 
-    out property <duration> fade: motion ? 150ms : 0ms;
+    // Below a card, and below what floats over everything. High contrast has no shadows.
+    out property <color> shadow: contrast ? transparent : dark ? #00000073 : #18181b24;
+    out property <color> shadow-deep: contrast ? transparent : dark ? #000000a6 : #18181b3d;
+
+    /// The pointer or a press changes something small.
+    out property <duration> quick: motion ? 120ms : 0ms;
+    /// Something moves a short way, or changes its size.
+    out property <duration> base: motion ? 200ms : 0ms;
+    /// Something large moves.
+    out property <duration> slow: motion ? 280ms : 0ms;
+    out property <duration> fade: motion ? 160ms : 0ms;
     /// How long a page, menu or box takes to come in. It goes at once.
-    out property <duration> appear: motion ? 180ms : 0ms;
+    out property <duration> appear: base;
+
+    out property <length> radius-small: 8px;
+    out property <length> radius: 12px;
+    out property <length> radius-large: 18px;
 
     out property <length> small: 13px;
     out property <length> body: 15px;

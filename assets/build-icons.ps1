@@ -15,6 +15,42 @@ function Write-BigEndian($stream, [int]$value) {
     $stream.Write($bytes, 0, 4)
 }
 
+# Stores the pictures of 128 pixels and more as PNG inside an .ico file. ImageMagick leaves some of
+# them uncompressed, which is most of the file, and the program carries it. The pixels stay the same.
+function Compress-IcoPictures([string]$path) {
+    $icon = [System.IO.File]::ReadAllBytes($path)
+    $count = [BitConverter]::ToUInt16($icon, 4)
+    $pictures = foreach ($i in 0..($count - 1)) {
+        $entry = 6 + 16 * $i
+        $size = [BitConverter]::ToUInt32($icon, $entry + 8)
+        $at = [BitConverter]::ToUInt32($icon, $entry + 12)
+        $data = [byte[]]::new($size)
+        [Array]::Copy($icon, $at, $data, 0, $size)
+        # A width of 0 means 256. A PNG starts with the byte 0x89.
+        $large = $icon[$entry] -eq 0 -or $icon[$entry] -ge 128
+        if ($large -and $data[0] -ne 0x89) {
+            $png = Join-Path $temp "entry-$i.png"
+            magick "${path}[$i]" -strip "PNG32:$png"
+            if ($LASTEXITCODE) { throw "magick failed for $path" }
+            $data = [System.IO.File]::ReadAllBytes($png)
+        }
+        @{ Head = $icon[$entry..($entry + 7)]; Data = $data }
+    }
+    # A 6-byte header, then 16 bytes per picture: 8 that stay, its size and its position.
+    $out = [System.IO.MemoryStream]::new()
+    $writer = [System.IO.BinaryWriter]::new($out)
+    $writer.Write($icon, 0, 6)
+    $at = 6 + 16 * $count
+    foreach ($picture in $pictures) {
+        $writer.Write([byte[]]$picture.Head)
+        $writer.Write([uint32]$picture.Data.Length)
+        $writer.Write([uint32]$at)
+        $at += $picture.Data.Length
+    }
+    foreach ($picture in $pictures) { $writer.Write([byte[]]$picture.Data) }
+    [System.IO.File]::WriteAllBytes($path, $out.ToArray())
+}
+
 try {
     # Windows
     $icoInputs = foreach ($s in 16, 20, 24, 32, 40, 48, 64, 128, 256) {
@@ -24,6 +60,7 @@ try {
     }
     magick $icoInputs (Join-Path $PSScriptRoot 'medium.ico')
     if ($LASTEXITCODE) { throw 'magick failed for medium.ico' }
+    Compress-IcoPictures (Join-Path $PSScriptRoot 'medium.ico')
 
     # The icon of files that Windows opens with Medium: the logo without its tile, as large as it
     # fits, with a dark edge so that it shows on light backgrounds too.
@@ -41,6 +78,7 @@ try {
     }
     magick $fileInputs (Join-Path $PSScriptRoot 'medium-file.ico')
     if ($LASTEXITCODE) { throw 'magick failed for medium-file.ico' }
+    Compress-IcoPictures (Join-Path $PSScriptRoot 'medium-file.ico')
 
     # The images of the Windows setup: the tall one of its first and last page, and the small one at
     # the top of the others. Three sizes each, for the scales of screens. BMP, which every version

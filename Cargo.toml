@@ -48,3 +48,44 @@ opt-level = 1
 # A smaller program, which also starts and decodes a little faster. Building takes longer.
 lto = "fat"
 codegen-units = 1
+
+# These are built for size, for a smaller program. The decoders, the renderer and audio stay built for
+# speed.
+[profile.release.package.medium]
+opt-level = "s"
+
+[profile.release.package.medium-core]
+opt-level = "s"
+
+[profile.release.package.medium-ui]
+opt-level = "s"
+
+[profile.release.package.i-slint-core]
+opt-level = "s"
+
+[profile.release.package.i-slint-common]
+opt-level = "s"
+
+[profile.release.package.parley]
+opt-level = "s"
+
+[profile.release.package.fontique]
+opt-level = "s"
+
+[profile.release.package.naga]
+opt-level = "s"
+
+[profile.release.package.wgpu]
+opt-level = "s"
+
+[profile.release.package.wgpu-core]
+opt-level = "s"
+
+[profile.release.package.winit]
+opt-level = "s"
+
+[profile.release.package.toml_edit]
+opt-level = "s"
+
+[profile.release.package.serde_json]
+opt-level = "s"

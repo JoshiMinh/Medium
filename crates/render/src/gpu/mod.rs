@@ -26,6 +26,9 @@ pub enum GpuChoice {
     Named(String),
 }
 
+/// The size of the blocks of GPU memory.
+const BLOCK: u64 = 8 << 20;
+
 pub struct Gpu {
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
@@ -46,7 +49,11 @@ impl Gpu {
         let request = adapter.request_device(&wgpu::DeviceDescriptor {
             required_features: useful & adapter.features(),
             required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            // Textures and buffers share blocks of this size, and larger ones get their own. wgpu's
+            // blocks would double up to 64 MB, mostly empty.
+            memory_hints: wgpu::MemoryHints::Manual {
+                suballocated_device_memory_block_size: BLOCK..BLOCK,
+            },
             ..Default::default()
         });
         let (device, queue) = pollster::block_on(request).map_err(|e| e.to_string())?;

@@ -72,17 +72,29 @@ component Card inherits VerticalLayout {
     property <bool> has-file: root.card.title != "";
     property <bool> has-picture: root.has-file && root.card.picture.width > 0;
 
+    property <bool> raised: root.has-file && (over.has-hover || tile.has-focus);
+    // One after the other.
+    property <float> arrived;
+    animate arrived {
+        duration: Look.slow;
+        delay: Look.motion ? root.number * 50ms : 0ms;
+        easing: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    property <float> come: Look.motion ? root.arrived : 1;
+    init => { root.arrived = 1; }
+
     width: root.wide;
     alignment: start;
     spacing: 4px;
+    opacity: root.come;
 
     Rectangle {
         width: root.wide;
         height: root.high;
         over := TouchArea {
             Rectangle {
-                y: root.has-file && (over.has-hover || tile.has-focus) ? -4px : 0px;
-                animate y { duration: Look.fade; easing: ease-out; }
+                y: (root.raised ? -6px : 0px) + (1 - root.come) * 16px;
+                animate y { duration: Look.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
                 // Several files look like cards on top of each other: two more peek out above.
                 for behind in root.has-file && root.card.is-stack ? 2 : 0: Rectangle {
                     // The first is drawn first, so it is the one furthest back.
@@ -99,7 +111,7 @@ component Card inherits VerticalLayout {
                 }
                 // The colour of the tile under the pointer lets through what lies behind it.
                 if root.has-file && root.card.is-stack: Rectangle {
-                    border-radius: 12px;
+                    border-radius: Look.radius-large;
                     background: Look.back;
                 }
 
@@ -109,8 +121,20 @@ component Card inherits VerticalLayout {
                     command: root.has-file ? root.card.command : "";
                     label: root.has-file ? root.card.kind + ": " + root.card.title + ", " + root.card.detail : root.card.kind;
                     enabled: root.has-file;
-                    border-radius: 12px;
-                    background: self.has-hover ? Look.hover : Look.panel;
+                    border-radius: Look.radius-large;
+                    background: Look.panel;
+                    drop-shadow-blur: root.raised ? 32px : 16px;
+                    drop-shadow-offset-y: root.raised ? 14px : 6px;
+                    drop-shadow-color: root.raised ? Look.shadow-deep : Look.shadow;
+                    animate drop-shadow-blur, drop-shadow-offset-y { duration: Look.base; }
+                    // Lights up under the pointer.
+                    Rectangle {
+                        border-radius: Look.radius-large;
+                        border-width: 1px;
+                        border-color: Look.edge;
+                        background: tile.has-hover ? Look.hover : transparent;
+                        animate background { duration: Look.quick; }
+                    }
                     if !root.has-picture: Icon {
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
@@ -119,18 +143,20 @@ component Card inherits VerticalLayout {
                         colour: root.has-file && !root.card.is-missing ? Look.ink : Look.quiet;
                     }
                     if root.has-picture: Rectangle {
-                        border-radius: 12px;
+                        border-radius: Look.radius-large;
                         clip: true;
                         Image {
                             width: 100%;
                             height: 100%;
                             source: root.card.picture;
                             image-fit: cover;
+                            transform-scale: root.raised && Look.motion ? 1.06 : 1;
+                            animate transform-scale { duration: Look.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
                         }
                     }
                     // The picture hides the colour that says where the pointer is.
                     if root.has-picture && tile.has-hover: Rectangle {
-                        border-radius: 12px;
+                        border-radius: Look.radius-large;
                         border-width: 2px;
                         border-color: Look.accent;
                     }
@@ -162,10 +188,12 @@ component Card inherits VerticalLayout {
     }
     Rectangle {
         height: 4px;
+        border-radius: 2px;
         background: root.has-file && root.card.progress >= 0 ? Look.track : transparent;
         if root.has-file && root.card.progress >= 0: Rectangle {
             x: 0;
             width: parent.width * root.card.progress;
+            border-radius: 2px;
             background: Look.accent;
         }
     }
@@ -212,19 +240,38 @@ component Start {
         y: root.has-cards ? 48px : 16px;
         width: root.inner;
         height: root.has-cards ? 232px : max(0px, root.height - (root.has-line ? 72px : 32px));
-        border-radius: 16px;
-        border-width: 2px;
-        border-color: Look.line;
+        border-radius: Look.radius-large;
+        border-width: Look.contrast ? 2px : 1px;
+        border-color: Look.edge;
+        background: Look.contrast ? Look.back : @linear-gradient(170deg, Look.panel 0%, Look.back 100%);
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Look.shadow;
+        if !Look.contrast: Rectangle {
+            border-radius: parent.border-radius;
+            background: @radial-gradient(circle, Look.accent.with-alpha(10%) 0%, Look.accent.with-alpha(0%) 100%);
+        }
         VerticalLayout {
             alignment: center;
             spacing: 16px;
             padding: 16px;
             if zone.height >= 220px: HorizontalLayout {
                 alignment: center;
-                Icon {
+                Rectangle {
                     width: 32px;
-                    shape: Icons.folder;
-                    colour: Look.accent;
+                    height: 32px;
+                    // Larger than its place, so that nothing below moves.
+                    if !Look.contrast: Rectangle {
+                        width: 48px;
+                        height: 48px;
+                        border-radius: 24px;
+                        background: Look.accent.with-alpha(14%);
+                    }
+                    Icon {
+                        width: 32px;
+                        shape: Icons.folder;
+                        colour: Look.accent;
+                    }
                 }
             }
             Text {
@@ -430,7 +477,8 @@ component Controls {
     if root.over-picture: Rectangle {
         y: root.height - self.height;
         height: root.mini ? 112px : root.has-strip ? 260px : 200px;
-        background: @linear-gradient(180deg, transparent 0%, Look.shade 100%);
+        background: @linear-gradient(180deg, Look.shade.with-alpha(0%) 0%, Look.shade.with-alpha(18%) 30%,
+            Look.shade.with-alpha(55%) 62%, Look.shade 100%);
     }
     // A shade is not enough for high contrast.
     if root.over-picture && Look.contrast: Rectangle {
@@ -541,7 +589,9 @@ component Controls {
         if root.can-play: IconButton {
             command: "Play or pause";
             label: root.playing ? @tr("Pause") : @tr("Play");
-            shape: root.playing ? Icons.pause : Icons.play;
+            shape: Icons.play;
+            alternate: Icons.pause;
+            alternated: root.playing;
             filled: true;
         }
         if root.can-browse: Centred {
@@ -566,7 +616,9 @@ component Controls {
             IconButton {
                 command: "Mute";
                 label: root.muted ? @tr("Turn sound on") : @tr("Mute");
-                shape: root.muted ? Icons.muted : Icons.volume;
+                shape: Icons.volume;
+                alternate: Icons.muted;
+                alternated: root.muted;
             }
         }
         if root.has-sound && root.width >= 640px: Centred {
@@ -701,7 +753,9 @@ component Controls {
         Centred {
             IconButton {
                 command: "Full screen";
-                shape: root.fills-screen ? Icons.leave-screen : Icons.fill-screen;
+                shape: Icons.fill-screen;
+                alternate: Icons.leave-screen;
+                alternated: root.fills-screen;
                 at-edge: true;
             }
         }
@@ -977,7 +1031,8 @@ export component Main inherits Window {
         if root.over-picture && (root.fills-screen || root.bar > 0px || root.home): Rectangle {
             y: 0;
             height: 96px;
-            background: @linear-gradient(180deg, Look.shade 0%, transparent 100%);
+            background: @linear-gradient(180deg, Look.shade 0%, Look.shade.with-alpha(55%) 38%,
+                Look.shade.with-alpha(18%) 70%, Look.shade.with-alpha(0%) 100%);
         }
         // Full screen has no title bar.
         if root.fills-screen: Rectangle {
@@ -1052,6 +1107,16 @@ export component Main inherits Window {
     }
 
     // Over the controls, which span the page.
+    // The colour of the cover lights the page of a song.
+    if root.page == Page.sound && !root.editing && !Look.contrast: Rectangle {
+        property <color> glow: Look.tint;
+        animate glow { duration: Look.slow; }
+        width: 100%;
+        height: 100%;
+        background: @radial-gradient(circle, self.glow.with-alpha(20%) 0%, self.glow.with-alpha(7%) 55%,
+            self.glow.with-alpha(0%) 100%);
+    }
+
     if root.has-art: Music {
         property <length> margin: max(root.width * 5%, 32px);
         property <length> list: min(456px, root.width * 40%);
@@ -1174,6 +1239,12 @@ export component Main inherits Window {
         animate opacity { duration: Look.fade; }
     }
 
+    // The page steps back behind the box.
+    if root.renaming && !Look.contrast: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #09090b66;
+    }
     if root.renaming: Rename {
         width: min(480px, root.width - 32px);
         x: (root.width - self.width) / 2;
