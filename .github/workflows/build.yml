@@ -58,8 +58,13 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install stable --profile minimal
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
           rustup default stable
+
+      # Needs no libraries, so it says at once what is wrong.
+      - name: Check the format
+        if: env.TESTING == 'true'
+        run: cargo fmt --all --check
 
       # Before FFmpeg is put into target: after a change of Cargo.lock, this cleans that folder and
       # would take files of FFmpeg with it.
@@ -179,6 +184,10 @@ jobs:
 
       - name: Build
         run: cargo build --workspace --locked ${{ env.TESTING == 'true' && '--all-targets' || '' }}
+
+      - name: Lint
+        if: env.TESTING == 'true'
+        run: cargo clippy --workspace --all-targets --locked
 
       - name: Test
         if: env.TESTING == 'true'
