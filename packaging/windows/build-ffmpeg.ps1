@@ -10,8 +10,6 @@
 #   vcpkg install dav1d:x64-mingw-static-release zlib:x64-mingw-static-release
 #       bzip2:x64-mingw-static-release mp3lame:x64-mingw-static-release
 #       opus:x64-mingw-static-release aom:x64-mingw-static-release --host-triplet=x64-windows
-#       --overlay-triplets=packaging\windows\triplets
-# The overlay builds libaom without its decoder, which dav1d replaces.
 
 #Requires -Version 7
 $ErrorActionPreference = 'Stop'
@@ -68,11 +66,9 @@ $options = @(
     '--disable-programs', '--disable-doc', '--disable-debug', '--disable-network'
     '--disable-avdevice', '--disable-avfilter', '--disable-encoders', '--disable-muxers'
     '--enable-libmp3lame', '--enable-libopus', '--enable-libaom'
-    # libaom only encodes: dav1d decodes AV1.
-    '--disable-decoder=libaom_av1'
     '--enable-encoder=libmp3lame,libopus,libaom_av1,flac,pcm_s16le,pcm_s24le'
     '--enable-muxer=mp4,mov,ipod,matroska,matroska_audio,webm,mp3,flac,wav,ogg,opus,adts,ac3'
-    '--enable-w32threads', '--enable-d3d11va', '--enable-d3d12va'
+    '--enable-w32threads', '--enable-d3d11va', '--enable-d3d12va', '--enable-dxva2'
     '--enable-zlib', '--enable-bzlib', '--enable-libdav1d'
     '--pkg-config=pkgconf', '--pkg-config-flags=--static'
     '--extra-cflags=-I../deps/include'

@@ -18,7 +18,6 @@ on:
       # A test holds its tables of formats and the registry together.
       - docs/PLAN.md
       - packaging/windows/build-ffmpeg.ps1
-      - packaging/windows/triplets/**
       - packaging/ffmpeg.txt
       - .github/test.ps1
       - .github/workflows/build.yml
@@ -71,7 +70,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # The bindings are made from the headers of this FFmpeg.
-          key: ${{ hashFiles('packaging/windows/build-ffmpeg.ps1', 'packaging/windows/triplets/**', 'packaging/ffmpeg.txt') }}
+          key: ${{ hashFiles('packaging/windows/build-ffmpeg.ps1', 'packaging/ffmpeg.txt') }}
 
       # The library that the app is built with, and that the installer ships.
       - name: Look for FFmpeg
@@ -79,7 +78,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: target/ffmpeg/ffmpeg-9.1-lgpl-x64
-          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1', 'packaging/windows/triplets/**', 'packaging/ffmpeg.txt') }}
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/build-ffmpeg.ps1', 'packaging/ffmpeg.txt') }}
 
       - name: Look for libass
         id: libass
@@ -110,8 +109,7 @@ jobs:
           & "$env:VCPKG_ROOT\vcpkg.exe" install dav1d:x64-mingw-static-release `
               zlib:x64-mingw-static-release bzip2:x64-mingw-static-release `
               mp3lame:x64-mingw-static-release opus:x64-mingw-static-release `
-              aom:x64-mingw-static-release --host-triplet=x64-windows `
-              --overlay-triplets=packaging/windows/triplets
+              aom:x64-mingw-static-release --host-triplet=x64-windows
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./packaging/windows/build-ffmpeg.ps1
 
